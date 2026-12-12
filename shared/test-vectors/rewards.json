@@ -1,0 +1,23 @@
+{
+  "description": "SHARED_RULES.md section 2.",
+  "earned_minutes": [
+    { "active_minutes": 40, "quiz_score": 80, "earn_rate": 0.5, "expect": 20 },
+    { "active_minutes": 41, "quiz_score": 60, "earn_rate": 0.5, "expect": 20 },
+    { "active_minutes": 40, "quiz_score": 59, "earn_rate": 0.5, "expect": 0 },
+    { "active_minutes": 40, "quiz_score": null, "earn_rate": 0.5, "expect": 0 },
+    { "active_minutes": 25, "quiz_score": 100, "earn_rate": 0.75, "expect": 18 },
+    { "active_minutes": 30, "quiz_score": 90, "earn_rate": 0.1, "expect": 3 },
+    { "active_minutes": 0, "quiz_score": 90, "earn_rate": 0.5, "expect": 0 }
+  ],
+  "spend_allowed": [
+    { "used_today": 100, "daily_cap": 120, "requested": 30, "balance": 50, "bedtime": false, "expect": 20 },
+    { "used_today": 0, "daily_cap": 120, "requested": 30, "balance": 10, "bedtime": false, "expect": 10 },
+    { "used_today": 120, "daily_cap": 120, "requested": 5, "balance": 50, "bedtime": false, "expect": 0 },
+    { "used_today": 0, "daily_cap": 120, "requested": 30, "balance": 50, "bedtime": true, "expect": 0 }
+  ],
+  "rollover_expired": [
+    { "balance": 90, "rollover_cap": 60, "expect": 30 },
+    { "balance": 40, "rollover_cap": 60, "expect": 0 },
+    { "balance": 60, "rollover_cap": 60, "expect": 0 }
+  ]
+}

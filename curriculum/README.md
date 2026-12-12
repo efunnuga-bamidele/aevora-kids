@@ -36,6 +36,17 @@ curriculum/
 }
 ```
 
+**Standard term pattern** (used by every file so far): weeks 1–5 `lesson`, week 6 `midterm_break`, weeks 7–11 `lesson`, week 12 `revision`, week 13 `exam` — 10 lesson weeks per term.
+
+## Loading into the database
+
+```
+node scripts/validate-curriculum.mjs      # must print ALL VALID
+node scripts/build-curriculum-seed.mjs    # writes supabase/seed/nerdc-2025/*.sql and expected.json
+```
+
+Run `00-subjects.sql` first, then the subject files. The seed can be re-run: it replaces draft topics. Before any topic is approved or has lessons or progress, the seed must be changed to leave approved topics untouched. Review notes for the current drafts: `docs/CURRICULUM_REVIEW.md`.
+
 Rules (checked by `node scripts/validate-curriculum.mjs`):
 
 - 3 terms, numbered 1–3; each term has weeks 1–13 in order, no gaps.

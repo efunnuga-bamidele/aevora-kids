@@ -1,0 +1,56 @@
+{
+  "description": "SHARED_RULES.md section 1. Secret is the RFC 4226/6238 test key: ASCII \"12345678901234567890\" (hex 3132333435363738393031323334353637383930).",
+  "secret_ascii": "12345678901234567890",
+  "hotp": [
+    { "counter": 0, "code": "755224" },
+    { "counter": 1, "code": "287082" },
+    { "counter": 2, "code": "359152" },
+    { "counter": 3, "code": "969429" },
+    { "counter": 4, "code": "338314" },
+    { "counter": 5, "code": "254676" },
+    { "counter": 9, "code": "520489" }
+  ],
+  "totp": [
+    { "unix_seconds": 59, "code": "287082" },
+    { "unix_seconds": 1111111109, "code": "081804" },
+    { "unix_seconds": 1111111111, "code": "050471" },
+    { "unix_seconds": 1234567890, "code": "005924" },
+    { "unix_seconds": 2000000000, "code": "279037" },
+    { "unix_seconds": 20000000000, "code": "353130" }
+  ],
+  "hotp_accept": [
+    { "last_used": 3, "code": "254676", "accepted_counter": 5, "why": "counter 5 is inside the window" },
+    { "last_used": 3, "code": "969429", "accepted_counter": null, "why": "counter 3 already used" },
+    { "last_used": 3, "code": "574561", "accepted_counter": 23, "why": "counter 23 = last_used + 20, last in window" },
+    { "last_used": 3, "code": "797908", "accepted_counter": null, "why": "counter 24 is beyond the window" }
+  ],
+  "totp_accept": [
+    { "unix_seconds": 59, "code": "287082", "accepted": true, "why": "current step" },
+    { "unix_seconds": 89, "code": "287082", "accepted": true, "why": "previous step" },
+    { "unix_seconds": 29, "code": "287082", "accepted": true, "why": "next step" },
+    { "unix_seconds": 119, "code": "287082", "accepted": false, "why": "two steps old" }
+  ],
+  "parse_sms": [
+    { "text": "AEVORA LOCK 123456", "expect": { "result": "ok", "command": "LOCK", "argument": null, "code": "123456" } },
+    { "text": "  aevora   bonus 30   654321 ", "expect": { "result": "ok", "command": "BONUS", "argument": "30", "code": "654321" } },
+    { "text": "AEVORA DATA +50 111111", "expect": { "result": "ok", "command": "DATA", "argument": "+50", "code": "111111" } },
+    { "text": "Aevora data off 111111", "expect": { "result": "ok", "command": "DATA", "argument": "OFF", "code": "111111" } },
+    { "text": "AEVORA STATUS 000001", "expect": { "result": "ok", "command": "STATUS", "argument": null, "code": "000001" } },
+    { "text": "AEVORA BONUS 0 111111", "expect": { "result": "bad_argument" } },
+    { "text": "AEVORA BONUS 241 111111", "expect": { "result": "bad_argument" } },
+    { "text": "AEVORA DATA +0 111111", "expect": { "result": "bad_argument" } },
+    { "text": "AEVORA DATA 123456", "expect": { "result": "bad_argument" } },
+    { "text": "AEVORA LOCK now 123456", "expect": { "result": "bad_argument" } },
+    { "text": "AEVORA FLY 111111", "expect": { "result": "unknown_command" } },
+    { "text": "AEVORA LOCK 12345", "expect": { "result": "bad_code_format" } },
+    { "text": "AEVORA LOCK", "expect": { "result": "bad_code_format" } },
+    { "text": "Hello AEVORA LOCK 123456", "expect": { "result": "not_aevora" } }
+  ],
+  "normalise_phone": [
+    { "raw": "08031234567", "expect": "+2348031234567" },
+    { "raw": "2348031234567", "expect": "+2348031234567" },
+    { "raw": "+234 803 123 4567", "expect": "+2348031234567" },
+    { "raw": "0803-123-4567", "expect": "+2348031234567" },
+    { "raw": "+44 7700 900123", "expect": "+447700900123" }
+  ]
+}

@@ -2,7 +2,7 @@
 
 A family learning and parental-control system for Nigerian school children: the full school curriculum class by class, study techniques, and fun time earned by real learning, all managed by parents from anywhere.
 
-> **Status:** planning. No code yet. The plan and feature list are in [`docs/`](docs/).
+> **Status:** Phase 0 (foundations). Database schema in [`supabase/migrations/`](supabase/migrations/); JSS1 and JSS2 topic lists (draft, 720 topics) in [`curriculum/`](curriculum/). No app code yet. Plan and feature list in [`docs/`](docs/).
 
 ## What it does
 
