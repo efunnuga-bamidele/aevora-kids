@@ -1,0 +1,481 @@
+{
+  "curriculum": "NERDC-2025",
+  "class_level": "JSS1",
+  "subject_code": "BUS",
+  "subject_name": "Business Studies",
+  "status": "draft",
+  "sources": [
+    "https://syllabus.ng/jss1-scheme-of-work/business-studies",
+    "https://schoolings.org/scheme-of-work-for-business-studies-jss-1-1st-term-2nd-term-3rd-term/"
+  ],
+  "notes": "Draft built from the Lagos unified JSS1 scheme (syllabus.ng) with extra items from schoolings.org. Term 1 week 10 and term 2 week 10 were filled from schoolings.org to reach 10 lesson weeks. \"Ethics and control in sourcing chemicals\" appears in the Lagos scheme as listed; it may not appear in the NERDC-2025 version. Entrepreneurship is in term 2 per source. Not verified against NERDC-2025 or the child's school scheme; subtopics follow source descriptions loosely.",
+  "terms": [
+    {
+      "term": 1,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Introduction to Business Studies",
+              "subtopics": [
+                "Meaning and importance of business studies",
+                "Components or branches of business studies",
+                "Career opportunities"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The office",
+              "subtopics": [
+                "Meaning and types of office",
+                "Officers in an organisation and their functions",
+                "Offices in the school"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Office staff",
+              "subtopics": [
+                "Clerical staff and their functions",
+                "Qualities of a good clerical staff",
+                "Keeping office information confidential"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Right attitude to work",
+              "subtopics": [
+                "Punctuality and regularity",
+                "Devotion to duty and its effect on productivity",
+                "Rewards and punishment"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Departments in an organisation",
+              "subtopics": [
+                "Types of departments",
+                "Functions of each department"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Introduction to commerce",
+              "subtopics": [
+                "Meaning and importance of commerce",
+                "Activities that aid commerce"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Divisions of commerce",
+              "subtopics": [
+                "Home trade and foreign trade",
+                "Imports and exports",
+                "Products in each trade"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Production",
+              "subtopics": [
+                "Meaning and types of production",
+                "Effects of production on the environment and society"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Business transactions",
+              "subtopics": [
+                "Cash and credit transactions",
+                "Sales and purchases"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Source documents",
+              "subtopics": [
+                "Meaning and uses of invoices, receipts and cheques",
+                "Why cheques are dishonoured",
+                "Extracting information for bookkeeping"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 2,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Factors of production",
+              "subtopics": [
+                "Land, labour, capital and entrepreneur",
+                "Features of each factor",
+                "Importance to business"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Types of occupation",
+              "subtopics": [
+                "Industrial, commercial and direct and indirect services",
+                "Factors affecting choice of occupation"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Honesty in business",
+              "subtopics": [
+                "Truthfulness and fair play",
+                "Causes and consequences of lying",
+                "Rewards of honesty"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Entrepreneurship",
+              "subtopics": [
+                "Meaning of enterprise and self-employment",
+                "Facilities for self-employment",
+                "Successful local, national and international entrepreneurs"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Importance of entrepreneurship",
+              "subtopics": [
+                "Functions of an entrepreneur",
+                "Benefits to the individual and the nation"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Forms of business organisation",
+              "subtopics": [
+                "Sole proprietorship, partnership, limited company and cooperative",
+                "Advantages and disadvantages of each form"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Consumer, market and society",
+              "subtopics": [
+                "Who a consumer is",
+                "Meaning of market and society",
+                "Need for consumer education"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Ethics and control in sourcing chemicals",
+              "subtopics": [
+                "Meaning of ethics in sourcing chemicals",
+                "Suitable and unsuitable chemicals",
+                "Need for monitoring and control"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Introduction to bookkeeping",
+              "subtopics": [
+                "Meaning and importance of bookkeeping",
+                "Qualities of a bookkeeper",
+                "Common practices"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Source documents and journals",
+              "subtopics": [
+                "Types and uses of source documents",
+                "Books of original entry",
+                "Using source documents to make journal entries"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 3,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Journal",
+              "subtopics": [
+                "Meaning and correct form of the journal",
+                "Types of journal",
+                "Recording from source documents"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Double entry bookkeeping",
+              "subtopics": [
+                "Meaning of double entry",
+                "Treatment of assets, liabilities and expenses",
+                "Matching debits and credits"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The ledger",
+              "subtopics": [
+                "Meaning, properties and classes of ledger",
+                "Classification of accounts",
+                "Posting from journals to ledgers"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Introduction to keyboarding",
+              "subtopics": [
+                "Meaning and importance of keyboarding",
+                "Correct sitting position"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Parts of the computer keyboard",
+              "subtopics": [
+                "Identifying keys and their uses",
+                "Similarities with the typewriter"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Care of the computer",
+              "subtopics": [
+                "How to care for the computer",
+                "Items used for care",
+                "Demonstration"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Correct keyboarding techniques",
+              "subtopics": [
+                "The four rows and two divisions of the keyboard",
+                "Correct finger position"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Home row keys",
+              "subtopics": [
+                "Uses of the home row",
+                "Finger placement drills"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Alphanumeric keys",
+              "subtopics": [
+                "Identifying alphanumeric keys",
+                "Soft touch manipulation"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Service keys, spacing and punctuation",
+              "subtopics": [
+                "Finger placement for service keys",
+                "Spacing keys and correct spacing after punctuation marks"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    }
+  ]
+}

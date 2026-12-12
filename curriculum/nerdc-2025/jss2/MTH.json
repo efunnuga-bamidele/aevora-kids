@@ -1,0 +1,484 @@
+{
+  "curriculum": "NERDC-2025",
+  "class_level": "JSS2",
+  "subject_code": "MTH",
+  "subject_name": "Mathematics",
+  "status": "draft",
+  "sources": [
+    "https://schoolings.org/scheme-of-work-for-mathematics-jss-2-first-term-2nd-term-and-3rd-term/",
+    "https://schoolings.org/government-approved-scheme-of-work-for-junior-secondary-schools-in-nigeria-jss1-jss3-for-all-subjects/"
+  ],
+  "notes": "Draft built mainly from the schoolings.org JSS2 scheme, which lists topics per term without week numbers or subtopics. Week allocation, subtopics and the \"II\" extensions (to avoid repeating JSS1) are my own judgement and unconfirmed. Not verified against the NERDC-2025 document or the child's school scheme. A syllabus.ng JSS2 maths page was opened but was a JAMB syllabus, so it was not used.",
+  "terms": [
+    {
+      "term": 1,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Whole numbers and decimals",
+              "subtopics": [
+                "Place value of whole numbers and decimals",
+                "Operations on decimals",
+                "Converting between fractions and decimals"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Prime factors",
+              "subtopics": [
+                "Writing numbers as products of prime factors",
+                "Index form of prime factors"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "LCM and HCF II",
+              "subtopics": [
+                "Finding LCM and HCF by prime factorisation",
+                "Word problems on LCM and HCF"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Square roots",
+              "subtopics": [
+                "Meaning of squares and square roots",
+                "Finding square roots by factorisation",
+                "Square roots of decimals and use of tables"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Ratios",
+              "subtopics": [
+                "Meaning and simplifying ratios",
+                "Sharing in a given ratio",
+                "Ratio word problems with Naira"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Fractions, decimals and percentages",
+              "subtopics": [
+                "Converting between the three forms",
+                "Percentage of a quantity",
+                "Percentage increase and decrease"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Commercial arithmetic I",
+              "subtopics": [
+                "Profit, loss and percentage profit or loss",
+                "Cost price and selling price in Naira"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Commercial arithmetic II",
+              "subtopics": [
+                "Simple interest",
+                "Discount, commission and VAT",
+                "Bills and receipts"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Approximation II",
+              "subtopics": [
+                "Significant figures in calculations",
+                "Rounding answers to a stated accuracy",
+                "Estimating answers to check working"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Directed numbers: multiplication and division",
+              "subtopics": [
+                "Multiplying positive and negative numbers",
+                "Dividing positive and negative numbers",
+                "Mixed operations with directed numbers"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 2,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Algebraic expressions I",
+              "subtopics": [
+                "Forming expressions from word statements",
+                "Substitution into expressions",
+                "Simplifying expressions"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Algebraic expressions II",
+              "subtopics": [
+                "Expanding brackets",
+                "Factorisation by common factors",
+                "Algebraic fractions (simple)"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Simple equations II",
+              "subtopics": [
+                "Equations with brackets and fractions",
+                "Forming and solving equations from word problems"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Linear inequalities",
+              "subtopics": [
+                "Meaning of inequality symbols",
+                "Solving linear inequalities",
+                "Showing solutions on a number line"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Graphs of linear inequalities",
+              "subtopics": [
+                "Cartesian plane and plotting points",
+                "Graphing linear inequalities in one variable",
+                "Shading regions"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Plane shapes II: polygons and quadrilaterals",
+              "subtopics": [
+                "Properties of quadrilaterals",
+                "Regular and irregular polygons",
+                "Symmetry of plane shapes"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Perimeter and area of composite shapes",
+              "subtopics": [
+                "Areas of trapeziums and parallelograms",
+                "Circumference and area of circles",
+                "Composite figures"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Scale drawing",
+              "subtopics": [
+                "Meaning of scale and representative fraction",
+                "Drawing plane figures to scale"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Scale drawing: maps and plans",
+              "subtopics": [
+                "Reading distances from a map",
+                "Scale plans of a room or compound",
+                "Word problems"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Estimation II",
+              "subtopics": [
+                "Estimating measurements and costs",
+                "Checking reasonableness of answers"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 3,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Angles between lines",
+              "subtopics": [
+                "Parallel lines and a transversal",
+                "Corresponding, alternate and co-interior angles"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Angles in a polygon",
+              "subtopics": [
+                "Interior and exterior angles",
+                "Sum of angles of a polygon",
+                "Regular polygons"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Pythagoras theorem",
+              "subtopics": [
+                "Statement of the theorem",
+                "Finding the hypotenuse and a shorter side",
+                "Pythagorean triples"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Statistics II: data handling",
+              "subtopics": [
+                "Frequency tables with tally",
+                "Pictograms, bar charts and pie charts",
+                "Interpreting graphs"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Averages II: mean, median and mode",
+              "subtopics": [
+                "Mean, median and mode of raw data",
+                "Averages from a frequency table"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Probability I",
+              "subtopics": [
+                "Meaning of probability",
+                "Sample space and outcomes",
+                "Probability scale from 0 to 1"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Probability II",
+              "subtopics": [
+                "Experimental and theoretical probability",
+                "Probability of simple events",
+                "Word problems with coins, dice and cards"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Area and volume of a cylinder",
+              "subtopics": [
+                "Curved surface area and total surface area",
+                "Volume of a cylinder",
+                "Word problems"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Volume of a cone",
+              "subtopics": [
+                "Formula for the volume of a cone",
+                "Volume of a cone and composite solids"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Mensuration problem solving",
+              "subtopics": [
+                "Mixed problems on area and volume",
+                "Costing problems in Naira (e.g. tanks, paint)"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    }
+  ]
+}
