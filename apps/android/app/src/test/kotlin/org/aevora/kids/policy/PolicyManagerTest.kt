@@ -23,7 +23,7 @@ class PolicyManagerTest {
         policy.lockNow()
 
         assertEquals(emptySet<String>(), dpm.restrictions)
-        assertFalse(dpm.uninstallBlocked)
+        assertFalse(dpm.uninstallBlockedFlag)
         assertEquals(emptySet<String>(), dpm.suspended)
         assertEquals(emptySet<String>(), dpm.granted)
         assertEquals(0, dpm.lockCount)
@@ -38,7 +38,7 @@ class PolicyManagerTest {
         assertTrue(policy.applyProtections())
         assertTrue(policy.grantSmsPermission())
 
-        assertTrue(dpm.uninstallBlocked)
+        assertTrue(dpm.uninstallBlockedFlag)
         assertEquals(Protection.entries.map { it.restriction }.toSet(), dpm.restrictions)
         assertEquals(Protection.entries.toSet(), policy.activeProtections())
         assertEquals(setOf(Manifest.permission.RECEIVE_SMS), dpm.granted)
@@ -55,7 +55,7 @@ class PolicyManagerTest {
 
         assertFalse(Protection.DEBUGGING.restriction in dpm.restrictions)
         assertTrue(Protection.FACTORY_RESET.restriction in dpm.restrictions)
-        assertTrue(dpm.uninstallBlocked)
+        assertTrue(dpm.uninstallBlockedFlag)
     }
 
     @Test
