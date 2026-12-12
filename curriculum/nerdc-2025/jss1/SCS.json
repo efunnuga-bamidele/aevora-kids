@@ -1,0 +1,493 @@
+{
+  "curriculum": "NERDC-2025",
+  "class_level": "JSS1",
+  "subject_code": "SCS",
+  "subject_name": "Social and Citizenship Studies",
+  "status": "draft",
+  "sources": [
+    "https://schemeofwork.com/?p=21558"
+  ],
+  "notes": "Social and Citizenship Studies is new in 2025 and reported to merge Social Studies and Civic Education. No official NERDC outline was found or opened. The structure follows the third-party 'unified' JSS1 scheme at schemeofwork.com, which is titled Social and Citizenship Studies (8 teaching topics per term). Each term is stretched to 10 lesson weeks with editorial additions drawn from the old JSS Social Studies/Civic Education schemes (national symbols, ethnic groups and unity, natural resources, road safety and first aid, online behaviour, saving and budgeting). Check against the school's scheme.",
+  "terms": [
+    {
+      "term": 1,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Citizenship",
+              "subtopics": [
+                "Meaning of citizenship",
+                "Who is a Nigerian citizen",
+                "Benefits of being a citizen"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Rights and duties of citizens",
+              "subtopics": [
+                "Meaning of rights and duties",
+                "Examples of each",
+                "Why they go together"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "National symbols and values",
+              "subtopics": [
+                "Flag, coat of arms, anthem and pledge",
+                "National values",
+                "Respect for national symbols"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The family as a primary social group",
+              "subtopics": [
+                "Types of family",
+                "Roles of family members",
+                "Importance of family"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Culture and identity",
+              "subtopics": [
+                "Meaning and elements of culture",
+                "Cultural diversity in Nigeria",
+                "Respect for other cultures"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Ethnic groups and national unity",
+              "subtopics": [
+                "Major groups and regions",
+                "Living together in diversity",
+                "Promoting national unity"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Socialization",
+              "subtopics": [
+                "Meaning of socialization",
+                "Agents: family, school, peers, media",
+                "Positive and negative influences"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Social conflict",
+              "subtopics": [
+                "Meaning and causes",
+                "Types of conflict",
+                "Effects on individuals and community"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Peace education",
+              "subtopics": [
+                "Meaning of peace",
+                "Values that build peace",
+                "Peace in school and community"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Conflict prevention and resolution",
+              "subtopics": [
+                "Ways of preventing conflict",
+                "Negotiation, mediation and arbitration",
+                "Role of leaders and elders"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 2,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Environment and sustainability",
+              "subtopics": [
+                "Meaning of environment",
+                "Sustainable use of resources",
+                "Human activities and the environment"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Natural resources and their management",
+              "subtopics": [
+                "Types of natural resources",
+                "Conservation",
+                "Local examples in Nigeria"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Climate change",
+              "subtopics": [
+                "Meaning and causes",
+                "Effects in Nigeria",
+                "What individuals can do"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Disaster risk reduction",
+              "subtopics": [
+                "Meaning of disaster",
+                "Natural and human-made disasters",
+                "Reducing risk"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Disaster forecasting and early warning signs",
+              "subtopics": [
+                "Warning signs of floods and other hazards",
+                "Emergency agencies",
+                "Preparing a family plan"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Environmental protection",
+              "subtopics": [
+                "Pollution and its types",
+                "Waste management",
+                "Tree planting and cleanliness"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Response to epidemics",
+              "subtopics": [
+                "Meaning of epidemic",
+                "Prevention and hygiene",
+                "Where to get help"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Promoting safety in our community",
+              "subtopics": [
+                "Home, school and community safety",
+                "Road safety",
+                "Basic first aid"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Harmful traditional practices",
+              "subtopics": [
+                "Meaning and examples",
+                "Effects on health and rights",
+                "Positive alternatives"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Community responsibility for safety",
+              "subtopics": [
+                "Community watch and reporting",
+                "Roles of security agencies",
+                "Looking out for each other"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 3,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Digital technologies",
+              "subtopics": [
+                "Common digital devices",
+                "Uses in learning and daily life",
+                "Benefits and limits"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Cyber and digital security",
+              "subtopics": [
+                "Strong passwords",
+                "Scams and phishing",
+                "Protecting personal information"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Online behaviour and cyberbullying",
+              "subtopics": [
+                "Respectful online conduct",
+                "What cyberbullying is",
+                "Reporting and getting help"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Benefits and ideals of money",
+              "subtopics": [
+                "Meaning and functions of money",
+                "Earning, saving and spending",
+                "Honesty with money"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Financial risks and rewards",
+              "subtopics": [
+                "Saving versus risky schemes",
+                "Borrowing and debt",
+                "Avoiding financial fraud"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Saving and budgeting for young people",
+              "subtopics": [
+                "Making a simple budget",
+                "Needs and wants",
+                "Setting savings goals"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Migration",
+              "subtopics": [
+                "Meaning and types of migration",
+                "Reasons people move",
+                "Effects on places of origin and arrival"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Smuggling of migrants and irregular migration",
+              "subtopics": [
+                "Meaning and dangers",
+                "Legal migration routes",
+                "Staying informed and safe"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Human trafficking",
+              "subtopics": [
+                "Meaning and forms",
+                "Warning signs",
+                "Reporting and protection"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "International relations",
+              "subtopics": [
+                "Why countries cooperate",
+                "Nigeria and its neighbours",
+                "International organisations"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    }
+  ]
+}

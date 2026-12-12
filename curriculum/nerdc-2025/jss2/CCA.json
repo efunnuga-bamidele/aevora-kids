@@ -1,0 +1,493 @@
+{
+  "curriculum": "NERDC-2025",
+  "class_level": "JSS2",
+  "subject_code": "CCA",
+  "subject_name": "Cultural & Creative Arts",
+  "status": "draft",
+  "sources": [
+    "https://schemeofwork.com/?p=21562"
+  ],
+  "notes": "Built from the third-party 'unified' JSS2 scheme at schemeofwork.com (read only to its first 100,000 characters; not an official NERDC document). Source has 8 teaching topics per term; two editorial additions per term fill the 10 weeks (drawing practical, Nigerian art traditions, painting practical, instruments, costume/make-up, regional dances). Bead work is an explicit continuation of JSS1 term 2 (jewellery production and uses). Singing in JSS2 builds on JSS1 music theory and ear training.",
+  "terms": [
+    {
+      "term": 1,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Elements of design",
+              "subtopics": [
+                "Line, shape and colour",
+                "Texture, space, form and value",
+                "Using elements in artwork"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Principles of design",
+              "subtopics": [
+                "Balance and contrast",
+                "Harmony, rhythm and proportion",
+                "Unity"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Crafts: materials, tools and equipment",
+              "subtopics": [
+                "Materials and tools by craft",
+                "Craft centres in Nigeria",
+                "Care of equipment"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The study of colours I",
+              "subtopics": [
+                "Meaning and classification of colours",
+                "Primary, secondary and tertiary colours",
+                "Colour mixing"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The study of colours II",
+              "subtopics": [
+                "Local colours and their sources",
+                "Attributes of colour: hue, value, intensity",
+                "Uses of colour"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The study of colours III: the colour wheel",
+              "subtopics": [
+                "Making a colour wheel",
+                "Warm and cool colours",
+                "Colour harmony"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Colour application in crafts",
+              "subtopics": [
+                "Producing colours",
+                "Applying colour in crafts",
+                "Colour and meaning in Nigerian cultures"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Drawing",
+              "subtopics": [
+                "Meaning and types of drawing",
+                "Media and shading techniques",
+                "Purposes of drawing"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Drawing practical",
+              "subtopics": [
+                "Drawing from observation",
+                "Shading and texture",
+                "Presenting a drawing"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Nigerian art traditions",
+              "subtopics": [
+                "Uli, Adire and Nsibidi",
+                "Ife, Benin and Nok art",
+                "Contemporary Nigerian artists"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 2,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Painting I",
+              "subtopics": [
+                "Meaning and kinds of painting",
+                "Painting from observation",
+                "Steps in painting"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Painting II",
+              "subtopics": [
+                "Using colour",
+                "Types of paint and painting",
+                "Care of brushes and paints"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Painting practical",
+              "subtopics": [
+                "Choosing a subject",
+                "Painting a landscape or still life",
+                "Display and discussion"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Production of patterns and design I",
+              "subtopics": [
+                "Meaning of pattern",
+                "Processes of printing and stencilling",
+                "Repeat patterns"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Production of patterns and design II",
+              "subtopics": [
+                "Sources of motifs",
+                "Types of pattern",
+                "Designing a fabric or wall pattern"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Bead work (continued): jewellery production",
+              "subtopics": [
+                "Bead types and jewellery media",
+                "Designing and producing jewellery",
+                "Uses of beads"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "History of music",
+              "subtopics": [
+                "Origins of music",
+                "Early musical forms around the world",
+                "Music in Nigerian history"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Musical practices: listening I",
+              "subtopics": [
+                "Popular Nigerian music in transition",
+                "Listening and describing music",
+                "Music and society"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Musical practices: listening II",
+              "subtopics": [
+                "Music styles and instruments",
+                "Early forms",
+                "Comparing styles"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Classes of Nigerian musical instruments",
+              "subtopics": [
+                "Idiophones and membranophones",
+                "Aerophones and chordophones",
+                "Instruments in different regions"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 3,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Singing I",
+              "subtopics": [
+                "Meaning of singing",
+                "The running scale",
+                "Pitch identification"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Singing II",
+              "subtopics": [
+                "Types of voices",
+                "Breathing exercises",
+                "Posture and tone"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Singing III: the National Anthem",
+              "subtopics": [
+                "Solfa notes of the anthem",
+                "Singing with correct pitch",
+                "Meaning of the anthem"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Design in the theatre",
+              "subtopics": [
+                "Meaning and areas of theatre design",
+                "Elements of design in theatre",
+                "Importance of design"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Costume, make-up and props",
+              "subtopics": [
+                "Costume and make-up",
+                "Stage props",
+                "Making simple props"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Rehearsal",
+              "subtopics": [
+                "Meaning and stages of rehearsal",
+                "Rehearsal activities",
+                "Uses of rehearsal"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Types of dance",
+              "subtopics": [
+                "Traditional, modern and creative dance",
+                "Elements of dance",
+                "Dance and society"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Traditional dances of the Nigerian regions",
+              "subtopics": [
+                "Examples from different regions",
+                "Occasions and meanings",
+                "Costumes and music"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Dance as a career",
+              "subtopics": [
+                "Career prospects in dance",
+                "Nigerian dance artists",
+                "Training and discipline"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Self-control",
+              "subtopics": [
+                "Meaning of self-control",
+                "How to practise it",
+                "Benefits for artists and learners"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    }
+  ]
+}
