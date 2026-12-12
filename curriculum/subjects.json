@@ -1,0 +1,35 @@
+{
+  "curriculum": "NERDC-2025",
+  "note": "Revised national curriculum approved by NERDC (September 2025). Takes effect at the start of each cycle (Primary 1, Primary 4, JSS1, SS1). Subject list taken from press reports of the NERDC notice; to be checked against each child's school timetable.",
+  "sources": [
+    "https://www.legit.ng/education/1673327-fg-publishes-approved-subjects-basic-senior-secondary-schools",
+    "https://education.gov.ng/wp-content/uploads/2025/09/FG-OVERHAULS-CURRICULUM-1.pdf"
+  ],
+  "jss": {
+    "subject_count": { "min": 12, "max": 14 },
+    "subjects": [
+      { "code": "ENG", "name": "English Studies", "category": "core", "status": "drafting" },
+      { "code": "MTH", "name": "Mathematics", "category": "core", "status": "drafting" },
+      { "code": "ISC", "name": "Intermediate Science", "category": "core", "status": "drafting" },
+      { "code": "PHE", "name": "Physical & Health Education", "category": "core", "status": "drafting" },
+      { "code": "DGT", "name": "Digital Technologies", "category": "core", "status": "drafting" },
+      { "code": "NHS", "name": "Nigerian History", "category": "core", "status": "drafting" },
+      { "code": "SCS", "name": "Social and Citizenship Studies", "category": "core", "status": "drafting" },
+      { "code": "CCA", "name": "Cultural & Creative Arts", "category": "core", "status": "drafting" },
+      { "code": "BUS", "name": "Business Studies", "category": "core", "status": "drafting" },
+      { "code": "CRS", "name": "Christian Religious Studies", "category": "religion", "status": "drafting", "choose_one_of": "religion" },
+      { "code": "IRS", "name": "Islamic Studies", "category": "religion", "status": "drafting", "choose_one_of": "religion" },
+      { "code": "YOR", "name": "Yoruba", "category": "nigerian_language", "status": "waiting_for_parent_choice", "choose_one_of": "nigerian_language" },
+      { "code": "IGB", "name": "Igbo", "category": "nigerian_language", "status": "waiting_for_parent_choice", "choose_one_of": "nigerian_language" },
+      { "code": "HAU", "name": "Hausa", "category": "nigerian_language", "status": "waiting_for_parent_choice", "choose_one_of": "nigerian_language" },
+      { "code": "TSP", "name": "Solar Photovoltaic Installation & Maintenance", "category": "trade", "status": "waiting_for_parent_choice", "choose_one_of": "trade" },
+      { "code": "TFG", "name": "Fashion Design & Garment Making", "category": "trade", "status": "waiting_for_parent_choice", "choose_one_of": "trade" },
+      { "code": "TLV", "name": "Livestock Farming", "category": "trade", "status": "waiting_for_parent_choice", "choose_one_of": "trade" },
+      { "code": "TBC", "name": "Beauty & Cosmetology", "category": "trade", "status": "waiting_for_parent_choice", "choose_one_of": "trade" },
+      { "code": "TCH", "name": "Computer Hardware & GSM Repairs", "category": "trade", "status": "waiting_for_parent_choice", "choose_one_of": "trade" },
+      { "code": "THC", "name": "Horticulture & Crop Production", "category": "trade", "status": "waiting_for_parent_choice", "choose_one_of": "trade" },
+      { "code": "FRN", "name": "French", "category": "optional", "status": "waiting_for_parent_choice" },
+      { "code": "ARB", "name": "Arabic Language", "category": "optional", "status": "waiting_for_parent_choice" }
+    ]
+  }
+}
