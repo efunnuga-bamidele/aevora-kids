@@ -199,8 +199,8 @@ A short **"How to Study" course** unlocks at the start of each class level, suit
 - Every command is **signed**, so only the parent's account can control the device.
 - **No data on the child's phone?** The same commands can go by **SMS** (see 7.8).
 
-### 7.3 When there is no internet (the normal case at home)
-Internet at home is rare, so **offline is the normal mode**, not a fallback.
+### 7.3 With little or no internet
+Internet at home may be limited. Mobile data **can be provided** to the children, as long as its use is **strictly controlled** by the data rules in 7.9. Everything below keeps working whether or not data is available, so the family is never dependent on it.
 
 **Works fully offline:**
 - All lessons, quizzes and study plans (stored on the device).
@@ -330,6 +330,7 @@ Both JSS children's phones have SIM cards, so the phones can obey **SMS commands
 | `AEVORA BEDTIME <code>` | Starts bedtime mode now |
 | `AEVORA BONUS 30 <code>` | Adds 30 minutes of fun time |
 | `AEVORA DATA +50 <code>` | Adds 50 MB to today's data allowance |
+| `AEVORA DATA ON <code>` / `OFF` | Allows or stops all mobile data |
 | `AEVORA STATUS <code>` | Phone texts back a short status |
 
 - Accepted **only from the parents' numbers**; every other sender is ignored.
@@ -350,6 +351,10 @@ Both JSS children's phones have SIM cards, so the phones can obey **SMS commands
 ### 7.9 Data usage limits
 Mobile data is scarce and costs money, so the parent controls it like screen time.
 
+**Strict data mode (default):** mobile data is **blocked for every app unless the parent allows it**. The parent picks exactly which apps may use data (for example Aevora Kids, WhatsApp from approved contacts, and an online class app), how much, and when. A new or unknown app never gets data until approved.
+
+**Data as a reward (optional):** extra MB can be earned by studying, like fun time, or bought with stars in the Reward Store.
+
 **Limits the parent can set:**
 
 | Limit | Example |
@@ -359,7 +364,8 @@ Mobile data is scarce and costs money, so the parent controls it like screen tim
 | **Weekly / monthly total** | 1 GB per month, matching the data bundle bought |
 | **Per-app limit** | YouTube 0 MB on mobile data; games 20 MB/day; WhatsApp unlimited |
 | **Mobile data vs Wi-Fi** | Limits apply to mobile data; Wi-Fi can be unlimited or limited separately |
-| **Time windows** | No mobile data during school hours or bedtime |
+| **Time windows** | Data only 4–7pm; none during school hours or bedtime |
+| **Data on/off from afar** | Parent turns a child's mobile data on or off from the dashboard or by SMS (`AEVORA DATA ON/OFF <code>`) |
 
 **Always allowed (not counted against the child):** Aevora Kids sync (tiny), WhatsApp messages from approved contacts, calls and SMS.
 
