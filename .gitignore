@@ -1,0 +1,14 @@
+# Family-only files: never uploaded
+private/
+
+# Build scratch
+docs/.pdfbuild/
+node_modules/
+
+# Secrets and signing keys
+.env
+.env.*
+*.jks
+*.keystore
+*.pfx
+*.p12
