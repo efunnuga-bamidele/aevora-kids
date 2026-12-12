@@ -1,0 +1,480 @@
+{
+  "curriculum": "NERDC-2025",
+  "class_level": "JSS1",
+  "subject_code": "CRS",
+  "subject_name": "Christian Religious Studies",
+  "status": "draft",
+  "sources": [
+    "https://syllabus.ng/jss1-scheme-of-work/christian-religious-studies"
+  ],
+  "notes": "Topic order and titles follow the published JSS schemes of work (NERDC-based, 10 teaching weeks per term; revision and exam weeks fixed at 12 and 13). No official NERDC-2025 revised CRS/IRS scheme was found, so this should be checked against the child's school scheme before use. The source has 9 topics in term 1 and 8-9 in term 2; to fill 10 lesson weeks, creation (term 1) is split into Genesis 1 and 2, and in term 2 Abraham (Genesis 12 and 22) and the church lessons (church members, then their roles) are each split in two. Some scripture references in the source look inconsistent (Joseph given as Genesis 34; a Jonah reference under David's repentance) and were left out or generalised; verify against a Bible.",
+  "terms": [
+    {
+      "term": 1,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Sovereignty of God",
+              "subtopics": [
+                "Who God is according to the Bible",
+                "Names of God in Nigerian languages",
+                "Attributes of God"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The creation story (Genesis 1)",
+              "subtopics": [
+                "The first account of creation",
+                "The order of the days of creation",
+                "Reasons God created all things"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The creation story (Genesis 2)",
+              "subtopics": [
+                "The second account of creation",
+                "The garden and the care of creation",
+                "Our responsibility toward creation"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The destiny of man in God's creation (Genesis 1:26-29)",
+              "subtopics": [
+                "Man made in the image of God",
+                "Man's significance and duties among creatures"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Man's power in creation",
+              "subtopics": [
+                "Man's functions in God's creation",
+                "Advantages of accepting God's rule"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Christian marriage",
+              "subtopics": [
+                "Meaning and types of marriage",
+                "Functions and significance of marriage"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Problems in marriage: divorce",
+              "subtopics": [
+                "Meaning of divorce",
+                "Reasons for unstable marriages",
+                "Remedies for unstable marriages"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Disobedience: the first human disobedience (Genesis 3:1-19)",
+              "subtopics": [
+                "Meaning of disobedience",
+                "The biblical account",
+                "Consequences of disobedience"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Consequences of disobedience: King Saul (1 Samuel 15:1-26)",
+              "subtopics": [
+                "Saul's disobedience",
+                "Consequences for Saul",
+                "Moral lessons"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Call to repentance: Esau and Jacob reconciled",
+              "subtopics": [
+                "Meaning of reconciliation",
+                "The story of Esau and Jacob's meeting",
+                "Conditions for reconciliation"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 2,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Call to service",
+              "subtopics": [
+                "Meaning of call to service",
+                "Examples: Joseph, Moses and Joshua",
+                "People who served society faithfully"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Joseph responds to the call to service",
+              "subtopics": [
+                "Joseph in Egypt",
+                "Moral lessons from Joseph's service"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The call of Moses (Exodus 3)",
+              "subtopics": [
+                "The story of Moses' call",
+                "Moses' response",
+                "Significance of the call"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The call of Joshua (Joshua 1)",
+              "subtopics": [
+                "The story of Joshua's call",
+                "Significance of Joshua's response"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Call to obedience: Abraham (Genesis 12)",
+              "subtopics": [
+                "Meaning of call to obedience",
+                "Abraham's response to God's call",
+                "Lessons from Abraham's obedience"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Abraham's obedience tested (Genesis 22)",
+              "subtopics": [
+                "The offering of Isaac",
+                "Lessons on trust and obedience"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Relationship in the family",
+              "subtopics": [
+                "Meaning of family",
+                "Types of family",
+                "Family members and their roles"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Relationship in the school community",
+              "subtopics": [
+                "Principal, teachers and friends",
+                "Factors that help in choosing friends"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Relationship in the church",
+              "subtopics": [
+                "Church members and their names",
+                "Why we belong to a church community"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Roles of individual members in the church",
+              "subtopics": [
+                "Duties of leaders and members",
+                "Ways children can serve in church"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 3,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Call to freedom",
+              "subtopics": [
+                "Meaning of freedom",
+                "Reasons for the call to freedom",
+                "Types of freedom"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Political freedom for the Israelites (Exodus 2-3)",
+              "subtopics": [
+                "Meaning of political freedom",
+                "Its significance for individuals and the nation"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Deborah and Barak lead their people to freedom (Judges 4)",
+              "subtopics": [
+                "The story of Deborah and Barak",
+                "Moral lessons from Deborah's response"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Eminent Nigerians who obtained freedom (1)",
+              "subtopics": [
+                "Herbert Macaulay and Nnamdi Azikiwe",
+                "Tafawa Balewa and Obafemi Awolowo",
+                "Their roles in the freedom struggle"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Eminent Nigerians who obtained freedom (2)",
+              "subtopics": [
+                "Other independence fighters",
+                "Organisations that defend people's rights"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Call to repentance: King David (2 Samuel 12:7-13; Psalm 51)",
+              "subtopics": [
+                "Meaning of repentance",
+                "The story of David's repentance",
+                "Importance of repentance"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Call to repentance: steps and examples",
+              "subtopics": [
+                "Steps for repentance",
+                "John the Baptist (Matthew 3:1-12)",
+                "The Prodigal Son (Luke 15:11-32)"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Living in a community under God's law",
+              "subtopics": [
+                "Meaning of law",
+                "Laws, rules, regulations and commands",
+                "Importance of law in society"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "God's law in the Old Testament (Exodus 20:1-17)",
+              "subtopics": [
+                "The Ten Commandments",
+                "Meaning of each commandment"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "God's law in the New Testament (Matthew 5:17-48)",
+              "subtopics": [
+                "The Sermon on the Mount",
+                "Examples of God's law in the New Testament",
+                "Relationship between Old and New Testament law"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    }
+  ]
+}

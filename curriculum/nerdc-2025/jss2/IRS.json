@@ -1,0 +1,475 @@
+{
+  "curriculum": "NERDC-2025",
+  "class_level": "JSS2",
+  "subject_code": "IRS",
+  "subject_name": "Islamic Studies",
+  "status": "draft",
+  "sources": [
+    "https://syllabus.ng/jss2-scheme-of-work/islamic-religious-studies"
+  ],
+  "notes": "Topic order and titles follow the published JSS schemes of work (NERDC-based, 10 teaching weeks per term; revision and exam weeks fixed at 12 and 13). No official NERDC-2025 revised CRS/IRS scheme was found, so this should be checked against the child's school scheme before use. Based on the JSS2 IRS scheme on syllabus.ng, which starts from Suratul-Jinn and differs in lineage from the Lagos JSS1 scheme, so some overlap with JSS1 is possible. Overlaps handled: JSS1 already covers the five daily prayers, Hadith 1, 5 and 6, and the Prophet's early life; here Salah is extended to non-obligatory and special prayers, and the source's \"Hadith 1 and 2\" is listed as Hadith 2 only. Angels appears in term 1 and again in term 2 (as an article of faith) and environmental sanitation in terms 1 and 3 in the source; kept as continuations. The source text for Child's Rights was cut off; subtopics there are partly inferred from its heading.",
+  "terms": [
+    {
+      "term": 1,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Suratul-Jinn (Q. 72:1-5)",
+              "subtopics": [
+                "Reading",
+                "Meaning and translation",
+                "Lessons"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The Prophets of Allah",
+              "subtopics": [
+                "Need for prophets",
+                "Roles and qualities of prophets",
+                "The prophets named in the Qur'an and Ulul-Azm",
+                "The seal of prophethood"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "As-Salat in Islam: further study",
+              "subtopics": [
+                "Importance and times of Salah",
+                "Obligatory, non-obligatory and special prayers"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The Angels",
+              "subtopics": [
+                "Definition and nature of angels",
+                "Their roles and duties"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Environmental sanitation",
+              "subtopics": [
+                "Bathing and washing",
+                "Cleaning the environment",
+                "Examples in daily life"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Child's rights in Islam",
+              "subtopics": [
+                "Protection and participation",
+                "Education and guidance"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Prophet Muhammad's public preaching",
+              "subtopics": [
+                "Early public preaching",
+                "Reaction of the Makkans",
+                "Persecution of Muslims"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Hadith 2 of An-Nawawi's collection",
+              "subtopics": [
+                "Translation",
+                "Subject matter and lessons"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Suratul-Jinn (Q. 72:6-10)",
+              "subtopics": [
+                "Reading",
+                "Meaning and translation",
+                "Lessons"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The Prophet at Ta'if and the Hijrah to Abyssinia",
+              "subtopics": [
+                "The Prophet's preaching at Ta'if",
+                "Migration of Muslims to Abyssinia",
+                "Lessons from the migration"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 2,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Suratul-Jinn (Q. 72:11-15)",
+              "subtopics": [
+                "Reading",
+                "Meaning and translation",
+                "Lessons"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The Glorious Qur'an",
+              "subtopics": [
+                "Definition and importance",
+                "The four holy books revealed by Allah",
+                "Special features of the Qur'an"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Sawm (fasting in Islam)",
+              "subtopics": [
+                "Time and how to fast",
+                "Significance of fasting in Ramadan"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Suratul-Jinn (Q. 72:16-20)",
+              "subtopics": [
+                "Reading",
+                "Meaning and translation",
+                "Lessons"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Belief in angels as an article of faith",
+              "subtopics": [
+                "Nature and examples of angels",
+                "Their duties",
+                "Effects of belief on conduct"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Hadith 3 and 7 of An-Nawawi's collection",
+              "subtopics": [
+                "Translation",
+                "Subject matter and lessons"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The Jinn",
+              "subtopics": [
+                "Nature of the Jinn",
+                "Satan and his disobedience to Allah"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Belief in Prophet Muhammad (SAW)",
+              "subtopics": [
+                "Muhammad (SAW) as the seal of the prophets",
+                "Meaning of belief in the Prophet"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The Hijrah to Madinah",
+              "subtopics": [
+                "Events of the Hijrah",
+                "Its importance to Islam"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Salatul-Jumu'ah",
+              "subtopics": [
+                "Form and conditions",
+                "Moral objectives and social values"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 3,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Suratul-Jinn (Q. 72:21-28)",
+              "subtopics": [
+                "Reading",
+                "Meaning and translation",
+                "Lessons"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Hadith 4 of An-Nawawi's collection",
+              "subtopics": [
+                "Translation",
+                "Subject matter and lessons"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Environmental sanitation in Islam (continued)",
+              "subtopics": [
+                "Significance of sanitation in Islam",
+                "Keeping the home and community clean"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The foundation of the Ummah in Madinah",
+              "subtopics": [
+                "Establishment of the Ummah",
+                "The Battle of Badr"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Hadith 8 of An-Nawawi's collection",
+              "subtopics": [
+                "Translation",
+                "Subject matter and lessons"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The battles of Uhud and Khandaq",
+              "subtopics": [
+                "Causes",
+                "Effects and lessons"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Hadith 9 of An-Nawawi's collection",
+              "subtopics": [
+                "Translation",
+                "Subject matter and lessons"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The Treaty of Hudaibiyyah",
+              "subtopics": [
+                "What led to the treaty",
+                "Terms and results of the treaty"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The conquest of Makkah",
+              "subtopics": [
+                "How the victory came about",
+                "The Prophet's conduct in victory"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Hadith 10 of An-Nawawi's collection",
+              "subtopics": [
+                "Translation",
+                "Subject matter and lessons"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    }
+  ]
+}

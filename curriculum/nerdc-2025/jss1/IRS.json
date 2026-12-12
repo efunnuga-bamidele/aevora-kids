@@ -1,0 +1,480 @@
+{
+  "curriculum": "NERDC-2025",
+  "class_level": "JSS1",
+  "subject_code": "IRS",
+  "subject_name": "Islamic Studies",
+  "status": "draft",
+  "sources": [
+    "https://schemeofwork.com/?p=17816"
+  ],
+  "notes": "Topic order and titles follow the published JSS schemes of work (NERDC-based, 10 teaching weeks per term; revision and exam weeks fixed at 12 and 13). No official NERDC-2025 revised CRS/IRS scheme was found, so this should be checked against the child's school scheme before use. Based on the Lagos State JSS1 scheme (listed on schemeofwork.com). The source has 9 or 10 topics per term; the Pillars of Islam (term 1) and the five daily prayers (term 3) are each split over two weeks to fill 10 lesson weeks. The source runs to 14 weeks in term 2 (extra revision) and its term 3 week 11 is general revision; these were fitted to the 13-week pattern. Arabic transliteration spelling varies by school.",
+  "terms": [
+    {
+      "term": 1,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Suratul-Fatihah (Chapter 1)",
+              "subtopics": [
+                "Reading and translation into English",
+                "The three divisions of the Surah according to a Hadith",
+                "Lessons from the Surah"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The Pillars of Islam (1)",
+              "subtopics": [
+                "Meaning of each pillar",
+                "Arranging the pillars in order"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The Pillars of Islam (2)",
+              "subtopics": [
+                "Significance of the five pillars",
+                "How the pillars shape daily life"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Hadith and Sunnah",
+              "subtopics": [
+                "Difference between Hadith and Sunnah",
+                "Components of Hadith: Isnad, Matn and Rawi",
+                "Categories: Sahih, Hasan and Da'if"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "At-Taharah (purification)",
+              "subtopics": [
+                "Importance of purification in worship",
+                "Classification: Najasah and Hadath",
+                "Methods of purification"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Al-Wudu (ablution)",
+              "subtopics": [
+                "Meaning and what necessitates Wudu",
+                "What invalidates Wudu",
+                "Demonstration of Wudu"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Arabia before Islam",
+              "subtopics": [
+                "Meaning of Jahiliyyah",
+                "Characteristics of the Jahiliyyah period",
+                "Changes brought by Islam"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Iman (faith)",
+              "subtopics": [
+                "Articles of the Islamic faith",
+                "Kalimatush-Shahadah and its conditions"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Suratun-Nas (Q. 114)",
+              "subtopics": [
+                "Reading",
+                "Meaning and translation"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Suratul-Falaq (Q. 113)",
+              "subtopics": [
+                "Reading",
+                "Meaning and lessons",
+                "Spiritual benefits"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 2,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Suratul-Ikhlas (Q. 112)",
+              "subtopics": [
+                "Reading and meaning",
+                "Lessons contained in the Surah"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The Year of the Elephant",
+              "subtopics": [
+                "Abraha's attack on the Ka'bah",
+                "Aftermath of the attack",
+                "Lessons, with reference to Suratul-Fil"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Collection of Hadith",
+              "subtopics": [
+                "How Hadith were collected and preserved",
+                "The six famous collectors",
+                "Contribution of each collector"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Hadith 1 of An-Nawawi's collection",
+              "subtopics": [
+                "Intention precedes action",
+                "Translation and discussion"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Attributes of Allah (first 15)",
+              "subtopics": [
+                "Meaning of the attributes",
+                "English translation of the names",
+                "Significance of each attribute"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Birth of the Prophet (SAW)",
+              "subtopics": [
+                "Events of the year of his birth",
+                "His childhood up to guardianship under Abu Talib",
+                "Lessons from his early life"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The Prophet (SAW): youth and marriage to Khadijah",
+              "subtopics": [
+                "His character in youth",
+                "His relationship with Khadijah"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Hadith 5 of An-Nawawi's collection",
+              "subtopics": [
+                "Muslims' actions must agree with the Qur'an and Hadith",
+                "Translation, discussion and lessons"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "At-Tayammum",
+              "subtopics": [
+                "Meaning and what necessitates it",
+                "What invalidates it",
+                "Demonstration of Tayammum"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Relationship between Muslims and non-Muslims",
+              "subtopics": [
+                "Definitions of a Muslim and a non-Muslim",
+                "Expectations of Muslims toward others",
+                "Limits of the relationship"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 3,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Suratul-Masad (Q. 111)",
+              "subtopics": [
+                "Reading and meaning",
+                "Translation and lessons"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The five daily prayers (1)",
+              "subtopics": [
+                "Definition of Salah and the second pillar",
+                "Conditions for observing Salah"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The five daily prayers (2)",
+              "subtopics": [
+                "Demonstration of a complete Rak'ah",
+                "Things that invalidate Salah"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Hadith 6 of An-Nawawi's collection",
+              "subtopics": [
+                "Translation and subject matter",
+                "Lessons and application to daily life"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "A child's responsibility to parents and relations",
+              "subtopics": [
+                "Meaning of responsibility to parents",
+                "Specific responsibilities (Q. 17:23)",
+                "Effects on life and society"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Human relations in Islam: greeting",
+              "subtopics": [
+                "Meaning of human relations in Islam",
+                "Forms of Islamic greeting and responding",
+                "Rulings on greeting"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Adhan and Iqamah",
+              "subtopics": [
+                "Differences between Adhan and Iqamah",
+                "Importance of both",
+                "Practice in calling Adhan and Iqamah"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Prophet Muhammad's call to prophethood",
+              "subtopics": [
+                "How the call came",
+                "The first revelation (Q. 96:1-5)",
+                "Khadijah's role"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Suratun-Nasr (Q. 110)",
+              "subtopics": [
+                "Reading and meaning",
+                "Translation and lessons"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Attributes of Allah (16-30)",
+              "subtopics": [
+                "Recalling attributes 1-15",
+                "English translation of attributes 16-30",
+                "Significance of the attributes"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    }
+  ]
+}
