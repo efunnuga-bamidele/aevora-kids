@@ -9,7 +9,7 @@ namespace Aevora.Rules;
 public static class Codes
 {
     /// <summary>Look-ahead window for SMS command codes: last_used + 1 ... last_used + 20.</summary>
-    public const int HotpWindow = 19;
+    public const int HotpWindow = 20;
 
     public const int Digits = 6;
     public const int TotpStepSeconds = 30;
