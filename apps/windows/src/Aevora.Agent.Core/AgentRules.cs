@@ -1,0 +1,112 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Aevora.Agent.Core;
+
+public enum AppCategory { Unlisted, Always, Study, Fun, Blocked }
+
+public enum ScheduleMode { Free, Study, Bedtime }
+
+public sealed class AppLists
+{
+    public List<string> Always { get; set; } = [];
+    public List<string> Study { get; set; } = [];
+    public List<string> Fun { get; set; } = [];
+    public List<string> Blocked { get; set; } = [];
+}
+
+public sealed class ScheduleEntry
+{
+    /// <summary>"study" or "bedtime".</summary>
+    public string Mode { get; set; } = "";
+    /// <summary>ISO weekdays the window starts on, Monday = 1 ... Sunday = 7.</summary>
+    public List<int> Days { get; set; } = [];
+    public string From { get; set; } = "";
+    public string To { get; set; } = "";
+}
+
+public sealed class FunSettings
+{
+    public int DailyCapSchoolDay { get; set; } = Aevora.Rules.Rewards.DefaultDailyCapSchoolDay;
+    public int DailyCapWeekend { get; set; } = Aevora.Rules.Rewards.DefaultDailyCapWeekend;
+    public int RolloverCap { get; set; } = Aevora.Rules.Rewards.DefaultRolloverCap;
+}
+
+/// <summary>%ProgramData%\Aevora\rules.json. Format: docs/WINDOWS_RULES_FORMAT.md.</summary>
+public sealed class AgentRules
+{
+    /// <summary>Always blocked, whatever rules.json says: WhatsApp Desktop and Phone Link (PLAN.md 7.6).</summary>
+    public static readonly IReadOnlyList<string> BuiltInBlockedExe = ["whatsapp", "whatsapp.root", "phoneexperiencehost", "yourphone", "yourphoneserver"];
+
+    /// <summary>Always sinkholed in the hosts file, whatever rules.json says.</summary>
+    public static readonly IReadOnlyList<string> BuiltInBlockedDomains = ["web.whatsapp.com"];
+
+    public static readonly JsonSerializerOptions Json = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true,
+        WriteIndented = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    public int Version { get; set; } = 1;
+    /// <summary>Windows account names the rules apply to. Empty = every interactive session.</summary>
+    public List<string> ChildAccounts { get; set; } = [];
+    public AppLists Apps { get; set; } = new();
+    public List<ScheduleEntry> Schedule { get; set; } = [];
+    public List<string> BlockedDomains { get; set; } = [];
+    public FunSettings Fun { get; set; } = new();
+    public int OfflineUnlockMinutes { get; set; } = 30;
+
+    public static AgentRules Parse(string json) => JsonSerializer.Deserialize<AgentRules>(json, Json) ?? new AgentRules();
+
+    /// <summary>Lower-case executable name without ".exe".</summary>
+    public static string NormaliseExe(string name)
+    {
+        var n = name.Trim().ToLowerInvariant();
+        return n.EndsWith(".exe", StringComparison.Ordinal) ? n[..^4] : n;
+    }
+
+    public AppCategory CategoryOf(string exe)
+    {
+        var n = NormaliseExe(exe);
+        bool In(List<string> list) => list.Any(x => NormaliseExe(x) == n);
+        if (BuiltInBlockedExe.Contains(n) || In(Apps.Blocked)) return AppCategory.Blocked;
+        if (In(Apps.Always)) return AppCategory.Always;
+        if (In(Apps.Study)) return AppCategory.Study;
+        if (In(Apps.Fun)) return AppCategory.Fun;
+        return AppCategory.Unlisted;
+    }
+
+    public bool AppliesToAccount(string? user)
+        => ChildAccounts.Count == 0 || (user is not null && ChildAccounts.Any(a => string.Equals(a, user, StringComparison.OrdinalIgnoreCase)));
+
+    public int DailyCap(DateTime local)
+        => local.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ? Fun.DailyCapWeekend : Fun.DailyCapSchoolDay;
+
+    /// <summary>Bedtime beats study beats free. A window with From &gt; To runs past midnight.</summary>
+    public ScheduleMode ModeAt(DateTime local)
+    {
+        var mode = ScheduleMode.Free;
+        foreach (var e in Schedule)
+        {
+            var m = e.Mode.ToLowerInvariant() switch { "bedtime" => ScheduleMode.Bedtime, "study" => ScheduleMode.Study, _ => ScheduleMode.Free };
+            if (m > mode && IsActive(e, local)) mode = m;
+        }
+        return mode;
+    }
+
+    private static bool IsActive(ScheduleEntry e, DateTime local)
+    {
+        string t = local.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        int today = Iso(local.DayOfWeek);
+        int yesterday = Iso(local.AddDays(-1).DayOfWeek);
+        int cmp = string.CompareOrdinal(e.From, e.To);
+        if (cmp < 0) return e.Days.Contains(today) && string.CompareOrdinal(t, e.From) >= 0 && string.CompareOrdinal(t, e.To) < 0;
+        if (cmp > 0) return (e.Days.Contains(today) && string.CompareOrdinal(t, e.From) >= 0) || (e.Days.Contains(yesterday) && string.CompareOrdinal(t, e.To) < 0);
+        return false;
+    }
+
+    private static int Iso(DayOfWeek d) => d == DayOfWeek.Sunday ? 7 : (int)d;
+}

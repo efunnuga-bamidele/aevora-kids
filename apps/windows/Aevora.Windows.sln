@@ -1,0 +1,52 @@
+
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Aevora.Rules", "src\Aevora.Rules\Aevora.Rules.csproj", "{09F01F7E-F334-5E90-8567-8ED0A032853C}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Aevora.Agent.Core", "src\Aevora.Agent.Core\Aevora.Agent.Core.csproj", "{4B28C604-5F44-5DFF-A4B1-50530AEAEEDC}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Aevora.Agent", "src\Aevora.Agent\Aevora.Agent.csproj", "{488F1933-1C72-59EB-81E0-6CE5C4C37FCC}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Aevora.Tray", "src\Aevora.Tray\Aevora.Tray.csproj", "{0DDF8203-A755-5F05-ACFD-6B811FCBBF9D}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Aevora.Rules.Tests", "tests\Aevora.Rules.Tests\Aevora.Rules.Tests.csproj", "{14D98B1E-20E5-5BC0-8FFC-92C9095BF445}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Aevora.Agent.Tests", "tests\Aevora.Agent.Tests\Aevora.Agent.Tests.csproj", "{34BD7810-8685-5219-918B-FADF7A7C3632}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{09F01F7E-F334-5E90-8567-8ED0A032853C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{09F01F7E-F334-5E90-8567-8ED0A032853C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{09F01F7E-F334-5E90-8567-8ED0A032853C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{09F01F7E-F334-5E90-8567-8ED0A032853C}.Release|Any CPU.Build.0 = Release|Any CPU
+		{4B28C604-5F44-5DFF-A4B1-50530AEAEEDC}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{4B28C604-5F44-5DFF-A4B1-50530AEAEEDC}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{4B28C604-5F44-5DFF-A4B1-50530AEAEEDC}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{4B28C604-5F44-5DFF-A4B1-50530AEAEEDC}.Release|Any CPU.Build.0 = Release|Any CPU
+		{488F1933-1C72-59EB-81E0-6CE5C4C37FCC}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{488F1933-1C72-59EB-81E0-6CE5C4C37FCC}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{488F1933-1C72-59EB-81E0-6CE5C4C37FCC}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{488F1933-1C72-59EB-81E0-6CE5C4C37FCC}.Release|Any CPU.Build.0 = Release|Any CPU
+		{0DDF8203-A755-5F05-ACFD-6B811FCBBF9D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{0DDF8203-A755-5F05-ACFD-6B811FCBBF9D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{0DDF8203-A755-5F05-ACFD-6B811FCBBF9D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{0DDF8203-A755-5F05-ACFD-6B811FCBBF9D}.Release|Any CPU.Build.0 = Release|Any CPU
+		{14D98B1E-20E5-5BC0-8FFC-92C9095BF445}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{14D98B1E-20E5-5BC0-8FFC-92C9095BF445}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{14D98B1E-20E5-5BC0-8FFC-92C9095BF445}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{14D98B1E-20E5-5BC0-8FFC-92C9095BF445}.Release|Any CPU.Build.0 = Release|Any CPU
+		{34BD7810-8685-5219-918B-FADF7A7C3632}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{34BD7810-8685-5219-918B-FADF7A7C3632}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{34BD7810-8685-5219-918B-FADF7A7C3632}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{34BD7810-8685-5219-918B-FADF7A7C3632}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+EndGlobal

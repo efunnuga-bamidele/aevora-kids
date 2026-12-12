@@ -1,0 +1,40 @@
+name: windows
+
+on:
+  push:
+    paths: ['apps/windows/**', 'shared/**', '.github/workflows/windows.yml']
+  pull_request:
+    paths: ['apps/windows/**', 'shared/**', '.github/workflows/windows.yml']
+
+jobs:
+  rules-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - name: Shared rules vectors (Aevora.Rules.Tests)
+        run: dotnet test apps/windows/tests/Aevora.Rules.Tests/Aevora.Rules.Tests.csproj --logger "console;verbosity=normal"
+      - name: Agent logic (Aevora.Agent.Tests)
+        run: dotnet test apps/windows/tests/Aevora.Agent.Tests/Aevora.Agent.Tests.csproj --logger "console;verbosity=normal"
+
+  windows-build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build solution
+        run: dotnet build apps/windows/Aevora.Windows.sln -c Release
+      - name: Test solution
+        run: dotnet test apps/windows/Aevora.Windows.sln -c Release --no-build
+      - name: Publish agent and tray (win-x64, self-contained)
+        run: |
+          dotnet publish apps/windows/src/Aevora.Agent/Aevora.Agent.csproj -c Release -r win-x64 --self-contained true -o publish/agent
+          dotnet publish apps/windows/src/Aevora.Tray/Aevora.Tray.csproj -c Release -r win-x64 --self-contained true -o publish/tray
+      - uses: actions/upload-artifact@v7
+        with:
+          name: aevora-windows-win-x64
+          path: publish/
