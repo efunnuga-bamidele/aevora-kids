@@ -1,0 +1,489 @@
+{
+  "curriculum": "NERDC-2025",
+  "class_level": "JSS1",
+  "subject_code": "MTH",
+  "subject_name": "Mathematics",
+  "status": "draft",
+  "sources": [
+    "https://syllabus.ng/jss1-scheme-of-work/math/",
+    "https://schoolings.org/scheme-of-work-for-mathematics-jss-1-first-term-2nd-term-and-3rd-term/"
+  ],
+  "notes": "Draft built from the Lagos unified JSS1 scheme (syllabus.ng) cross-checked with schoolings.org. Sources give topic order, not subtopics; subtopics are written from the topic descriptions and are unconfirmed. Source schemes have 10-11 teaching weeks, so some topics were split or merged to fit 10 lesson weeks per term (e.g. term 2 week 1 revision dropped; term 3 revision merged). Not verified against the NERDC-2025 document itself or the child's school scheme.",
+  "terms": [
+    {
+      "term": 1,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Whole numbers: counting and writing numbers",
+              "subtopics": [
+                "Counting in millions, billions and trillions",
+                "Writing numbers in figures and in words",
+                "Place value of digits"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Whole numbers: problem solving",
+              "subtopics": [
+                "Word problems with large numbers",
+                "Quantitative aptitude reasoning with large numbers",
+                "Naira and kobo problems using large sums"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "LCM and HCF of whole numbers",
+              "subtopics": [
+                "Concept of multiples and factors",
+                "Finding LCM and HCF by inspection and by formula",
+                "LCM and HCF word problems"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Fractions: types and meaning",
+              "subtopics": [
+                "Meaning of a fraction",
+                "Proper, improper and mixed fractions",
+                "Converting between improper and mixed fractions"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Equivalent fractions",
+              "subtopics": [
+                "Finding equivalent fractions",
+                "Applications with commodities",
+                "Word problems on equivalent fractions"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Ordering and converting fractions",
+              "subtopics": [
+                "Arranging fractions in order of size",
+                "Converting between fractions, decimals and percentages"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Addition and subtraction of fractions",
+              "subtopics": [
+                "Fractions with the same and different denominators",
+                "Mixed numbers",
+                "Word problems on addition and subtraction of fractions"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Multiplication and division of fractions",
+              "subtopics": [
+                "Multiplying fractions and mixed numbers",
+                "Dividing by fractions",
+                "Word problems"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Prime numbers and factors",
+              "subtopics": [
+                "Identifying prime and composite numbers",
+                "Listing factors of a number",
+                "Sieve of Eratosthenes"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Estimation",
+              "subtopics": [
+                "Concept and reasons for estimating",
+                "Estimating length, distance, capacity, mass, age and time",
+                "Estimation in everyday reasoning problems"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 2,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Approximation",
+              "subtopics": [
+                "Degree of accuracy",
+                "Rounding to the nearest whole number, ten, hundred and thousand",
+                "Rounding to decimal places and significant figures"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Approximation: operations and everyday use",
+              "subtopics": [
+                "Approximating sums, differences, products and quotients",
+                "Approximation in everyday problems (e.g. prices in Naira)"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Number bases: binary numbers",
+              "subtopics": [
+                "Counting in base two",
+                "Converting base ten to binary and back",
+                "Addition and subtraction of binary numbers"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Number bases: multiplication and applications",
+              "subtopics": [
+                "Multiplying binary numbers",
+                "Conversion problems",
+                "Real-life uses of binary (e.g. computers)"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Basic operations and place value",
+              "subtopics": [
+                "Addition and subtraction using place value",
+                "Using a spike abacus",
+                "Addition and subtraction on a number line"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Directed numbers (integers)",
+              "subtopics": [
+                "Positive and negative integers on a number line",
+                "Adding and subtracting integers",
+                "Everyday applications such as temperature and money owed"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Decimals and BODMAS",
+              "subtopics": [
+                "Addition and subtraction of decimals",
+                "Order of operations (BODMAS)",
+                "Word problems"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Algebraic processes I",
+              "subtopics": [
+                "Use of letters and symbols",
+                "Open sentences",
+                "Coefficients and like terms"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Algebraic processes II",
+              "subtopics": [
+                "Collecting like terms",
+                "Using brackets",
+                "Operations on algebraic expressions"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Word problems in algebra",
+              "subtopics": [
+                "Translating word problems into algebraic expressions",
+                "Problem solving with symbols and brackets"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 3,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Simple equations",
+              "subtopics": [
+                "Translating word problems into equations",
+                "Balance (seesaw) idea of equality",
+                "Solving simple equations"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Plane shapes",
+              "subtopics": [
+                "Squares, rectangles, triangles, trapeziums, parallelograms and circles",
+                "Properties, similarities and differences"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Perimeter and area of plane shapes",
+              "subtopics": [
+                "Perimeter of polygons and circles",
+                "Area of squares, rectangles, triangles and other plane shapes",
+                "Word problems"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Three-dimensional shapes",
+              "subtopics": [
+                "Identifying cubes, cuboids, cylinders and spheres",
+                "Properties of solid shapes",
+                "Volume of cubes and cuboids"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Angles",
+              "subtopics": [
+                "Types of angles",
+                "Vertically opposite, adjacent, alternate and corresponding angles"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Angle theorems",
+              "subtopics": [
+                "Angles on a straight line",
+                "Complementary and supplementary angles",
+                "Sum of angles in a triangle"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Construction",
+              "subtopics": [
+                "Parallel and perpendicular lines",
+                "Bisecting a line segment",
+                "Constructing 90 and 60 degree angles"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Statistics I: collecting and organising data",
+              "subtopics": [
+                "Meaning and uses of statistics",
+                "Data collection and sources",
+                "Frequency distribution tables"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Graphical presentation of data",
+              "subtopics": [
+                "Bar charts",
+                "Pie charts",
+                "Histograms"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Statistics II: averages",
+              "subtopics": [
+                "The arithmetic mean",
+                "The mode",
+                "Simple word problems on averages"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    }
+  ]
+}

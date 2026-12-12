@@ -1,0 +1,480 @@
+{
+  "curriculum": "NERDC-2025",
+  "class_level": "JSS2",
+  "subject_code": "BUS",
+  "subject_name": "Business Studies",
+  "status": "draft",
+  "sources": [
+    "https://syllabus.ng/jss2-scheme-of-work/business-studies",
+    "https://schoolings.org/scheme-of-work-for-business-studies-jss-2-1st-term-2nd-term-3rd-term/"
+  ],
+  "notes": "Draft built from the Lagos unified JSS2 scheme (syllabus.ng), cross-checked with schoolings.org. Term 3 week 10 (\"Entrepreneurship project: simple business plan\") is NOT from either source; it was added because the 2025 revision stresses entrepreneurship. Source schemes have 9-10 teaching weeks per term. Not verified against NERDC-2025 or the child's school scheme.",
+  "terms": [
+    {
+      "term": 1,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The reception office",
+              "subtopics": [
+                "Duties and qualities of a receptionist",
+                "Treating visitors and telephone procedure",
+                "Documents handled in reception and a visitor's book"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Office correspondence",
+              "subtopics": [
+                "Types and uses of correspondence records",
+                "Ways mail enters an organisation",
+                "Handling incoming and outgoing mail"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Office documents",
+              "subtopics": [
+                "Sales documents and their uses",
+                "Purchase documents and their uses"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Trade II",
+              "subtopics": [
+                "Importance of trade",
+                "Home trade and foreign trade in more detail"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Aids to trade",
+              "subtopics": [
+                "Banking, insurance, advertising, communication, transport and warehousing",
+                "Roles of customs and distribution channels"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Markets",
+              "subtopics": [
+                "Definition and features of a market",
+                "Capital market and money market",
+                "Instruments traded in each"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Careers in the capital market",
+              "subtopics": [
+                "Career opportunities",
+                "Buying and selling on cash or credit",
+                "Cost of sales, mark-up, turnover, profit and loss"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Distribution",
+              "subtopics": [
+                "Meaning of distribution",
+                "Channels: producer, wholesaler, retailer, consumer",
+                "Functions of each channel"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Distribution II: safe handling of chemicals",
+              "subtopics": [
+                "Licensed chemical vendors",
+                "Safe handling and distribution of chemicals",
+                "Effects of mishandling"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Bank services",
+              "subtopics": [
+                "Meaning of commercial banks",
+                "Services provided by commercial banks",
+                "Ethical issues in banking"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 2,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Insurance",
+              "subtopics": [
+                "Meaning of insurance",
+                "Types: fire, vehicle, burglary, money, life, pension and health",
+                "Benefits of insurance"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Personal qualities of an entrepreneur",
+              "subtopics": [
+                "Qualities required of entrepreneurs",
+                "Local examples"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Business opportunities",
+              "subtopics": [
+                "Meaning of business opportunity",
+                "Local, national and international opportunities"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Consumer rights",
+              "subtopics": [
+                "Meaning and origin of consumerism",
+                "The eight universal consumer rights",
+                "Applying consumer rights in the community"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Consumer responsibilities",
+              "subtopics": [
+                "Meaning of consumer responsibilities",
+                "Types of responsibility and their explanation"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Shopping tips",
+              "subtopics": [
+                "Needs versus wants",
+                "Steps in decision making and impulse buying",
+                "After-sales services, warranties and installation"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Bookkeeping ethics",
+              "subtopics": [
+                "Transparency, accountability and probity",
+                "Challenges from their absence and solutions"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Ledger entries II",
+              "subtopics": [
+                "Items recorded in a ledger",
+                "Recording cash receipts and payments",
+                "Discounts received and allowed, contra entries"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Petty cash book",
+              "subtopics": [
+                "Meaning, columns and format",
+                "Imprest system",
+                "Recording receipts and payments"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Cash book",
+              "subtopics": [
+                "Single-column and two-column cash books",
+                "Cash, bank and discount columns",
+                "Differences from the petty cash book"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 3,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Printer's correction signs",
+              "subtopics": [
+                "Identifying proofreading marks",
+                "Using correction signs on a draft"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Speed and accuracy skills",
+              "subtopics": [
+                "Alphabetic and sentence drills",
+                "Speed bursts toward 20 words per minute at 98 percent accuracy"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Keyboarding techniques II",
+              "subtopics": [
+                "Typing tables",
+                "Spacing regulator and the Enter key",
+                "Inserting tables"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Paragraphing",
+              "subtopics": [
+                "Methods of paragraphing",
+                "Demonstrating each method"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Page setup",
+              "subtopics": [
+                "Types of page setup",
+                "Alignment: left, centre, right and justified",
+                "Producing documents"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Memorandum",
+              "subtopics": [
+                "Definition and features",
+                "Format and procedure"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Emails",
+              "subtopics": [
+                "Definition and features of an email",
+                "Formatting and sending an email"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Office procedure",
+              "subtopics": [
+                "Meaning and importance",
+                "Preparing bills, invoices and receipts"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Office equipment",
+              "subtopics": [
+                "Identifying and types of equipment",
+                "Uses, care and maintenance"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Entrepreneurship project: simple business plan",
+              "subtopics": [
+                "Choosing a small business idea",
+                "Costing and pricing in Naira",
+                "Presenting the plan"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    }
+  ]
+}

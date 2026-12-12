@@ -1,0 +1,706 @@
+{
+  "curriculum": "NERDC-2025",
+  "class_level": "JSS1",
+  "subject_code": "ENG",
+  "subject_name": "English Studies",
+  "status": "draft",
+  "sources": [
+    "https://classhall.com/lesson/english-studies-scheme-of-work-for-jss1-first-term/",
+    "https://schoolings.org/scheme-of-work-for-english-language-jss-1-first-second-and-third-term/",
+    "https://syllabus.ng/jss1-scheme-of-work/english/"
+  ],
+  "notes": "Draft. Term 1 from classhall.com (weeks 1-8) and schoolings.org (weeks 1-9); terms 2 and 3 from the Lagos unified scheme (syllabus.ng). The syllabus.ng term 1 table was an image and could not be read. Each lesson week has 2 topics (language; reading, writing and literature) to cover the 5 strands of Nigerian English schemes. Term 1 weeks 9-10, term 2 week 10 and term 3 week 10 are my own consolidation of nearby source items. Recommended literature texts vary by state and are not named. Phonetic symbols (IPA) were typed from the source descriptions and are unverified. Not verified against NERDC-2025 or the child's school scheme.",
+  "terms": [
+    {
+      "term": 1,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Speech work and nouns: vowels and consonants",
+              "subtopics": [
+                "Producing vowel and consonant sounds",
+                "Nouns: features and functions",
+                "Vocabulary for building"
+              ]
+            },
+            {
+              "title": "Reading, composition and literature: getting started",
+              "subtopics": [
+                "Developing reading and writing skills",
+                "Types of composition: narrative, descriptive, argumentative, expository",
+                "Introduction to literature: functions and purposes"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Speech work and verbs: long and short vowels",
+              "subtopics": [
+                "Monophthongs /iː/ and /ɪ/",
+                "Verbs: features and functions",
+                "Transport vocabulary"
+              ]
+            },
+            {
+              "title": "Reading for main ideas, composition stages and genres",
+              "subtopics": [
+                "Reading for main ideas",
+                "Elements and stages of composition",
+                "Genres of literature: prose, poetry and drama"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Speech work and adverbs: /ɔː/ and /ɒ/",
+              "subtopics": [
+                "Long and short vowels /ɔː/ and /ɒ/",
+                "Adverbs of frequency, manner, time and purpose"
+              ]
+            },
+            {
+              "title": "Supporting ideas, outlines and prose",
+              "subtopics": [
+                "Reading for supporting ideas",
+                "Writing outlines in logical sequence",
+                "Prose: narrative and descriptive"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Speech work and adjectives: /ɑː/ and /æ/",
+              "subtopics": [
+                "Vowel sounds /ɑː/ and /æ/",
+                "Adjectives: features and functions",
+                "Vocabulary for home and family"
+              ]
+            },
+            {
+              "title": "Specific questions, letters and oral literature",
+              "subtopics": [
+                "Reading to answer specific questions",
+                "Formal and informal letters: introduction",
+                "Oral and written literature"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Speech work, conjunctions and prepositions",
+              "subtopics": [
+                "Vowel sounds /ʌ/ and /ɒ/",
+                "Conjunctions and prepositions"
+              ]
+            },
+            {
+              "title": "Informal letters and folktales",
+              "subtopics": [
+                "Format and features of an informal letter",
+                "Folktales: African and non-African",
+                "Recommended text"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Speech work and tenses",
+              "subtopics": [
+                "Consonant sounds /b/ and /p/",
+                "Tenses: present, past and future",
+                "School vocabulary"
+              ]
+            },
+            {
+              "title": "Intensive reading, guided informal letter and folktale themes",
+              "subtopics": [
+                "Intensive reading for retention and recall",
+                "Guided writing of informal letters",
+                "Features and themes of folktales"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Speech work and intensifiers",
+              "subtopics": [
+                "Consonant sounds /t/ and /d/",
+                "Intensifiers",
+                "Noun phrases and quantifiers"
+              ]
+            },
+            {
+              "title": "Narrative composition and figures of speech",
+              "subtopics": [
+                "Features and outline of a narrative composition",
+                "Simile and metaphor"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Speech work, tenses and adverbials",
+              "subtopics": [
+                "Consonant sounds /k/ and /g/",
+                "Tenses and adverbials",
+                "Articles"
+              ]
+            },
+            {
+              "title": "Descriptive composition and prose elements",
+              "subtopics": [
+                "Features and outline of a descriptive composition",
+                "Main and supporting ideas",
+                "Plot, characterisation, style, setting and theme"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Speech work and the simple sentence",
+              "subtopics": [
+                "Consonant sounds /f/ and /v/",
+                "The simple English sentence"
+              ]
+            },
+            {
+              "title": "Paragraphing and poetry",
+              "subtopics": [
+                "Writing simple sentences and paragraphs",
+                "Poem analysis",
+                "Features of drama"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Consolidation: speech work and grammar",
+              "subtopics": [
+                "Practice on vowels and consonants covered",
+                "Practice on parts of speech"
+              ]
+            },
+            {
+              "title": "Consolidation: reading, composition and literature",
+              "subtopics": [
+                "Writing an informal letter and a short narrative",
+                "Class discussion of the recommended prose and drama texts"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 2,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Grammar revision",
+              "subtopics": [
+                "Revision of first term work with emphasis on grammar",
+                "Parts of speech and the simple sentence"
+              ]
+            },
+            {
+              "title": "Reading and writing revision",
+              "subtopics": [
+                "Revising paragraph writing and letter format",
+                "Revising folktale and prose terms"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Speech work and adverbials: /ʊ/ and /uː/",
+              "subtopics": [
+                "Vowel sounds /ʊ/ and /uː/",
+                "Adverbials of frequency and manner"
+              ]
+            },
+            {
+              "title": "Drawing conclusions, formal letters and African folktales",
+              "subtopics": [
+                "Asking questions that lead to conclusions",
+                "Formal letter: letter of permission to the principal",
+                "African folktales: features and themes"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Speech work and simple present tense",
+              "subtopics": [
+                "Vowel sound /uː/",
+                "Simple present tense"
+              ]
+            },
+            {
+              "title": "Projection, library vocabulary, formal letters and poetry",
+              "subtopics": [
+                "Questions requiring projection; vocabulary of the library",
+                "Formal letter to a school authority",
+                "Introduction to poetry and its features"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Speech work and simple past tense",
+              "subtopics": [
+                "Vowel sound /ʌ/",
+                "Simple past tense"
+              ]
+            },
+            {
+              "title": "Recall, guided composition and types of poetry",
+              "subtopics": [
+                "Questions requiring recall; vocabulary on marriage",
+                "Guided composition on road safety",
+                "Types of poetry: epic and lyric; oral and written poetry"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Speech work and present continuous tense",
+              "subtopics": [
+                "Vowel sound /ɜː/",
+                "Present continuous tense"
+              ]
+            },
+            {
+              "title": "Mood and tone, narrative essay and drama",
+              "subtopics": [
+                "Identifying the author's mood and tone",
+                "Narrative essay: the most memorable day of my life",
+                "Features of drama"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Speech work and past continuous tense",
+              "subtopics": [
+                "The schwa /ə/",
+                "Past continuous tense"
+              ]
+            },
+            {
+              "title": "Author's attitude, argumentative essay and prose",
+              "subtopics": [
+                "Reading between the lines; vocabulary on child labour and trafficking",
+                "Argumentative essay: road versus air transport",
+                "Recommended prose text"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Speech work and sentence practice",
+              "subtopics": [
+                "Contrasting /ɒ/ with /ɜː/ and /ɑː/ with /æ/",
+                "Sentences in the simple present and past tenses"
+              ]
+            },
+            {
+              "title": "Author's style, expository essay and myths and legends",
+              "subtopics": [
+                "Overall impression created by an author's style",
+                "Expository essay on a health topic",
+                "Myths and legends compared; recommended drama"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Speech work and future tense",
+              "subtopics": [
+                "Contrasting /e/ and /ə/",
+                "Future tense with will and shall"
+              ]
+            },
+            {
+              "title": "Diagrams, prefixes, argumentative essay and drama",
+              "subtopics": [
+                "Interpreting diagrams, maps and sketches; prefixes",
+                "Argumentative essay with ideas in logical order",
+                "Recommended drama; myths, magic and superstition"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Speech work: introduction to diphthongs",
+              "subtopics": [
+                "Introduction to diphthongs",
+                "Simple past sentences"
+              ]
+            },
+            {
+              "title": "Guided composition and dramatisation",
+              "subtopics": [
+                "How diagrams clarify reading material",
+                "Guided composition: a village festival",
+                "Dramatising scenes from the drama text"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Consolidation: tenses",
+              "subtopics": [
+                "Practice on simple, continuous and future tenses",
+                "Spelling practice"
+              ]
+            },
+            {
+              "title": "Consolidation: essays and literature",
+              "subtopics": [
+                "Practice with narrative, argumentative and expository essays",
+                "Review of recommended texts"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 3,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Speech work: diphthongs and active and passive voice",
+              "subtopics": [
+                "Diphthongs /eɪ/, /əʊ/, /aʊ/, /ɪə/, /eə/, /ɔɪ/, /aɪ/, /ʊə/",
+                "Introduction to active and passive voice"
+              ]
+            },
+            {
+              "title": "Spatial description, expository essays and prose",
+              "subtopics": [
+                "Spatial description; air transport vocabulary",
+                "Introduction to expository essays",
+                "Prose: theme and characterisation"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Speech work: identifying diphthongs and active voice",
+              "subtopics": [
+                "Identifying diphthongs in words",
+                "Active voice"
+              ]
+            },
+            {
+              "title": "Introductions and conclusions, essay elements and prose",
+              "subtopics": [
+                "Appropriate introductions and conclusions; fishing vocabulary",
+                "Elements of writing",
+                "Prose: setting and plot"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Speech work: consonants and passive voice",
+              "subtopics": [
+                "Introduction to consonant sounds",
+                "Use of the passive voice"
+              ]
+            },
+            {
+              "title": "Direction keywords, expository essay and poetry",
+              "subtopics": [
+                "Keywords that signal direction; kitchen vocabulary",
+                "Guided expository essay",
+                "Language of a selected poem"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Speech work: syllables and active voice exercises",
+              "subtopics": [
+                "Syllables in two-, three- and four-syllable words",
+                "Active voice exercises"
+              ]
+            },
+            {
+              "title": "Spatial description, argumentative essay and drama",
+              "subtopics": [
+                "Spatial description; sick bay vocabulary",
+                "Argumentative essay on a social issue",
+                "Moral lessons in a legend; recommended drama"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Speech work: syllables and passive voice exercises",
+              "subtopics": [
+                "Syllable practice",
+                "Passive voice exercises"
+              ]
+            },
+            {
+              "title": "Reading, argumentative essay and poetry",
+              "subtopics": [
+                "Reading practice; cooking vocabulary",
+                "Argumentative essay: traditional values",
+                "Meaning of a selected poem; figures of speech"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Speech work: consonant clusters and tag questions",
+              "subtopics": [
+                "Consonant clusters",
+                "Statements and tag questions"
+              ]
+            },
+            {
+              "title": "Topic sentences, essay types and drama",
+              "subtopics": [
+                "Identifying topic sentences; vocabulary of teaching",
+                "Argumentative versus expository essays",
+                "Recommended drama; writing a short play or story"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Speech work: word boundaries and questions",
+              "subtopics": [
+                "Word boundaries and linking sounds",
+                "Polar questions versus tag questions"
+              ]
+            },
+            {
+              "title": "Spelling, expository essay and figures of speech",
+              "subtopics": [
+                "Spelling drills",
+                "Expository essay: planting trees",
+                "Using similes and metaphors"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Speech work: contrasting diphthongs and adverbials",
+              "subtopics": [
+                "Contrasting /eɪ/ and /ɪə/",
+                "Adverbials: exercises"
+              ]
+            },
+            {
+              "title": "Spelling, oral composition and literature",
+              "subtopics": [
+                "Spelling drills",
+                "Oral composition: school rules",
+                "Dramatising an act; converting similes to metaphors"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Speech work: /ʊə/ and /əʊ/ and grammar revision",
+              "subtopics": [
+                "Contrasting /ʊə/ and /əʊ/",
+                "Revision of nouns, pronouns, verbs and adjectives"
+              ]
+            },
+            {
+              "title": "Reading for evaluation, essays and literary devices",
+              "subtopics": [
+                "Reading for evaluation",
+                "Revision of all essay types",
+                "Euphemism and punning"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Consolidation: speech work and grammar",
+              "subtopics": [
+                "Revision of vowels, diphthongs and consonants",
+                "Revision of active and passive voice"
+              ]
+            },
+            {
+              "title": "Consolidation: reading, composition and literature",
+              "subtopics": [
+                "Revision of letter and essay types",
+                "Review of recommended texts"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    }
+  ]
+}
