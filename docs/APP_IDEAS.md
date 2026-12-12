@@ -1,4 +1,4 @@
-# App Ideas for the Family — 43 Suggestions
+# App Ideas for the Family — 45 Suggestions
 
 *For children in **JSS1**, **JSS2** and **KG2** (Nigerian school system). 12 December 2026.*
 
@@ -12,7 +12,7 @@ The ideas cover study, daily learning guides, full-curriculum learning, parental
 | D. Study skills and daily learning guides | 27–31 | JSS1, JSS2 |
 | E. Early learning for KG2 | 32–37 | KG2 |
 | F. Family and life skills | 38–40 | Whole family |
-| G. Device-specific controls | 41–43 | Phones, laptops, iPad |
+| G. Device-specific controls | 41–45 | Phones, laptops, iPad |
 
 ---
 
@@ -31,7 +31,7 @@ Modes such as School hours, Homework (e.g. 4–6pm), Siesta, Dinner, Bedtime and
 Sort every app into Always allowed (calculator, dictionary), Study, Fun (needs earned time) or Blocked. New apps stay blocked until you approve them.
 
 ### 5. Weekly Parent Report
-Hours studied per subject, quiz scores, weak topics, fun time used and blocked attempts. Can be sent to you on WhatsApp or email every Sunday evening.
+Hours studied per subject, quiz scores, weak topics, fun time used and blocked attempts. Sent to you as an app notification and email every Sunday evening (free), or as a short SMS summary when the devices have no internet.
 
 ### 6. Device Guard and Location
 Shows each device's location, battery and online status. Alerts you if a device goes offline unexpectedly, the SIM is changed, or someone tries to tamper with the app.
@@ -168,20 +168,26 @@ WhatsApp stays installed but cannot be opened. Incoming messages from **approved
 ### 42. Laptop Guard (Windows)
 Each child uses a **standard Windows account**; only you hold the admin password. Our background service runs as SYSTEM, so it cannot be ended, disabled or uninstalled by the child. It enforces schedules, fun-app limits from the **same earned-time balance as the phone**, a web filter for every browser, and blocks WhatsApp Desktop, WhatsApp Web and Phone Link.
 
-### 43. iPad Kid Setup (Apple)
+### 43. iPad Kid Setup (Apple) — ⏸ paused
 A guided checklist that sets up the KG2 child's iPad with Apple's own tools: Family Sharing, Screen Time passcode, **Deleting Apps: Don't Allow**, Downtime, Ask to Buy and **Guided Access** to keep the child inside the learning app. Their phonics, numbers and stories run as a web app that reports to the parent dashboard.
+
+### 44. Data Usage Manager
+Daily, specific-day (e.g. Saturday or a set date), weekly, monthly and per-app mobile data limits, on phones and laptops. Warnings at 80%, non-essential apps blocked at 100%, and an **"Ask for more data"** button. Aevora sync, calls, SMS and approved WhatsApp keep working. The dashboard shows data per child, per app and per day, and can check the remaining data bundle.
+
+### 45. SMS Remote Control
+Lock, unlock, bedtime, bonus time and extra data by **text message from a parent's number**, so control works even when the child's phone has no internet. A changing code stops reused or forwarded messages. The phone can text back a short status, and texts a parent if the SIM is removed.
 
 ---
 
 ## Recommendation: Aevora Kids — one family app with three profiles
 
-Rather than 43 separate apps, the strongest option is **one family app, Aevora Kids**, with a parent dashboard called **Aevora Parent**, that grows over time.
+Rather than 45 separate apps, the strongest option is **one family app, Aevora Kids**, with a parent dashboard called **Aevora Parent**, that grows over time.
 
 | Profile | Ideas to include first | Ideas to add later |
 |---|---|---|
-| **Parent** | 1, 2, 3, 4, 5, 7, 41, 42 | 6, 8, 40 |
+| **Parent** | 1, 2, 3, 4, 5, 7, 41, 42, 44, 45 | 6, 8, 40 |
 | **JSS1 / JSS2** | 9, 10, 15, 16, 17, 18, 28 | 19–27, 29–31, 39 |
-| **KG2** | 32, 33, 35, 36, 43 | 34, 37, 38 |
+| **KG2** ⏸ paused with the iPad | 32, 33, 35, 36, 43 | 34, 37, 38 |
 
 ### Building for Nigeria
 - **Offline first:** lessons and quizzes are stored on the device and sync when there is data.

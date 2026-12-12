@@ -20,7 +20,9 @@ First users: three children in **JSS1**, **JSS2** and **KG2**.
 | G6 | Fun time is **earned by real learning** | Fun apps unlock only after verified study minutes plus passed quizzes |
 | G7 | Works under **Nigerian conditions** | Lessons work offline; runs on budget Android tablets; low data use |
 
-**Not in scope for version 1:** a custom iPad control app (the iPad uses Apple's own Screen Time in version 1), SS1–SS3 content, teacher/school accounts, payments.
+**Not in scope for version 1:** a custom iPad control app, SS1–SS3 content, teacher/school accounts, payments.
+
+> **⏸ iPad work is paused** until the parent says to resume. This covers the iPad setup and the KG2 web app; KG2 lessons wait with it.
 
 ---
 
@@ -40,7 +42,7 @@ Each child has **one learner record for life**, which moves through the class la
 |---|---|---|---|---|
 | Child 1 | JSS | **Infinix Note 8** (Android 10, XOS) | Windows | Our Android app as Device Owner + our Windows service |
 | Child 2 | JSS | **Xiaomi Redmi 13C** (Android 13/14, MIUI/HyperOS) | Windows | Our Android app as Device Owner + our Windows service |
-| Child 3 | KG2 | **iPad Air** | — | Apple Screen Time + Family Sharing + Guided Access, with KG2 learning as a web app |
+| Child 3 | KG2 | **iPad Air** | — | **⏸ Paused.** When resumed: Apple Screen Time + Family Sharing + Guided Access, with KG2 learning as a web app |
 
 All devices report to **one parent dashboard**. Each child has **one study record and one earned-time balance** shared across all of their devices.
 
@@ -104,7 +106,9 @@ Phonics & Literacy (Jolly-Phonics-style letter sounds) · Numeracy (1–100, sim
 ### 4.3 Content packs (offline-first)
 - Each **class level is a downloadable pack** (lessons, questions, images, audio) with a version number.
 - Packs are stored on the device, so learning works with **no internet**.
-- Updates download as small differences, **on Wi-Fi only** by default, to save data.
+- The first packs are **preloaded inside the app**; later packs can be copied by **USB cable or memory card**.
+- Online updates download as small differences, **on Wi-Fi only** by default, to save data.
+- Packs are hosted for free on **GitHub Releases**.
 - Audio for KG content is pre-recorded, not streamed.
 
 ### 4.4 How the content gets made
@@ -193,10 +197,33 @@ A short **"How to Study" course** unlocks at the start of each class level, suit
 - The device carries out the command and reports back; the parent sees "Done".
 - If the device is offline, it picks up waiting commands as soon as it reconnects.
 - Every command is **signed**, so only the parent's account can control the device.
+- **No data on the child's phone?** The same commands can go by **SMS** (see 7.8).
 
-### 7.3 When there is no internet
-- The device keeps following its last rules (schedules, limits) offline.
+### 7.3 When there is no internet (the normal case at home)
+Internet at home is rare, so **offline is the normal mode**, not a fallback.
+
+**Works fully offline:**
+- All lessons, quizzes and study plans (stored on the device).
+- Learn-to-earn: earned time is counted on the device.
+- Schedules, bedtime lock, app locks, uninstall protection, data limits.
+- **Clock cheating blocked:** Android blocks date/time changes (`DISALLOW_CONFIG_DATE_TIME`); Windows standard users cannot change the clock.
+- **On-site parent PIN:** the parent at home has her own PIN to lock, unlock and approve on the device itself.
 - **Offline unlock code:** the parent app shows a 6-digit code that changes every 30 seconds (like a bank token). Typing it on the child device unlocks parent settings without internet.
+
+**Saves now, sends later:**
+- Scores, study time, messages and data usage are stored on the device and sent all together whenever any connection appears.
+- About **10 MB a month per device**, so a small weekly data bundle is enough.
+- The dashboard shows **"Last synced: …"** for each device.
+
+**Phone ↔ laptop without internet:**
+- The laptop joins the phone's **hotspot with mobile data off** (no data used) and the two sync records and the earned-time balance locally.
+- If they never connect, each device keeps its own balance until they do.
+
+**Lesson packs without home internet:**
+- The first packs are **preloaded inside the app** at install.
+- New packs can be **copied from the laptop by USB cable or memory card** after the parent downloads them once wherever there is internet.
+
+**Needs internet (honest limits):** live progress for the parent far away (seen at next sync); laptop remote lock (laptops follow saved rules + on-site PIN); WhatsApp messages (WhatsApp itself needs internet); first-time phone setup.
 
 ### 7.4 Making the child app impossible to remove (Android phones)
 The child app is installed as the device's **Device Owner** — the strongest control Android offers to an app.
@@ -231,7 +258,9 @@ Removing Device Owner needs the parent's PIN **and** a remote approval from the 
 
 Phone calls and SMS to and from family stay **Always allowed** on both phones.
 
-### 7.5 iPad Air (KG2)
+### 7.5 iPad Air (KG2) — ⏸ PAUSED
+*This section is on hold until the parent says to resume. It is kept here so nothing is lost.*
+
 Apple does not allow any app to take Device-Owner-style control, so version 1 uses Apple's own tools, which are free and strong:
 
 | Need | Apple feature |
@@ -291,6 +320,65 @@ WhatsApp has no receive-only setting, so the child app creates one:
 
 ---
 
+### 7.8 SIM cards and SMS commands (Android phones)
+Both JSS children's phones have SIM cards, so the phones can obey **SMS commands with no data**.
+
+| Parent texts the child's phone | Result |
+|---|---|
+| `AEVORA LOCK <code>` | Locks the phone |
+| `AEVORA UNLOCK <code>` | Unlocks it |
+| `AEVORA BEDTIME <code>` | Starts bedtime mode now |
+| `AEVORA BONUS 30 <code>` | Adds 30 minutes of fun time |
+| `AEVORA DATA +50 <code>` | Adds 50 MB to today's data allowance |
+| `AEVORA STATUS <code>` | Phone texts back a short status |
+
+- Accepted **only from the parents' numbers**; every other sender is ignored.
+- The `<code>` changes every time (shown in the parent app), so a forwarded or screenshotted SMS cannot be reused.
+- Optional **status reply** by SMS (uses the child's airtime), e.g. "Locked ✓ · Today: 50 min study, 20 min fun, 35 MB data".
+- **Tamper alerts by SMS:** SIM removed, many wrong PINs.
+- **Cost:** the parent's normal SMS rate (a few naira in Nigeria, more from abroad). The parent at home can send commands from her own number. Receiving is free.
+- Laptops cannot receive SMS; they follow saved rules and the on-site PIN.
+
+**SIM safety (set once):**
+- **SIM removed or swapped →** the phone locks at once and alerts the parent at the next chance.
+- **SIM PIN** known only to the parents, so the SIM cannot be used in another phone.
+- **Mobile network settings locked** (`DISALLOW_CONFIG_MOBILE_NETWORKS`).
+- **USSD airtime/data purchases** (e.g. data bundle codes) can be blocked or allowed by rule.
+- Calls and SMS to family are **always allowed**.
+- SIMs should be **NIN-registered in a parent's name**, so only a parent can request a replacement.
+
+### 7.9 Data usage limits
+Mobile data is scarce and costs money, so the parent controls it like screen time.
+
+**Limits the parent can set:**
+
+| Limit | Example |
+|---|---|
+| **Daily limit** | 50 MB per day on school days |
+| **Specific day** | Saturday 200 MB; or a one-off date, e.g. 15 March = 300 MB for an online class |
+| **Weekly / monthly total** | 1 GB per month, matching the data bundle bought |
+| **Per-app limit** | YouTube 0 MB on mobile data; games 20 MB/day; WhatsApp unlimited |
+| **Mobile data vs Wi-Fi** | Limits apply to mobile data; Wi-Fi can be unlimited or limited separately |
+| **Time windows** | No mobile data during school hours or bedtime |
+
+**Always allowed (not counted against the child):** Aevora Kids sync (tiny), WhatsApp messages from approved contacts, calls and SMS.
+
+**What happens as the limit approaches:**
+1. At **80%** the child sees a warning.
+2. At **100%** all non-essential apps lose mobile data until the next day (or next period). Study, sync and approved WhatsApp keep working.
+3. The child can tap **"Ask for more data"**; the parent approves in the app or by SMS (`AEVORA DATA +50 <code>`).
+4. Extra data can also be a **Reward Store** item (e.g. 100 stars = 50 MB).
+
+**Managing data overall (parent dashboard):**
+- Data used per child, per day, per app, on mobile vs Wi-Fi, with weekly and monthly charts.
+- Remaining allowance for today, this week and this month.
+- **Bundle balance check:** the phone can run the network's balance code (set by the parent) once a day and report the remaining bundle in the dashboard or by SMS.
+- Alerts: limit reached, unusual use (e.g. 100 MB in an hour), attempts to buy data.
+
+**How it works on Android:** the child app runs a **local firewall (Android VPN service, nothing leaves the phone)** set as **always-on and locked** by Device Owner, so it cannot be turned off. It counts data per app and blocks an app's traffic when its limit is reached. **Hotspot** is off by default (`DISALLOW_CONFIG_TETHERING`), because traffic shared to another device cannot be counted per app; the parent can allow it for phone ↔ laptop sync with mobile data off.
+
+**How it works on Windows:** the Aevora service counts data per program and uses **Windows Firewall rules** to block programs that pass their limit. Phone hotspots and mobile connections are marked **metered**, so Windows Update and other background downloads wait for Wi-Fi.
+
 ## 8. Learn-to-earn rewards
 
 ### 8.1 Rules (parent can change all numbers)
@@ -327,9 +415,11 @@ WhatsApp has no receive-only setting, so the child app creates one:
 8. Promotion — end-of-session summary and decision
 9. Reward Store setup and redemptions
 10. Content review queue
-11. Device setup — QR code to add an Android phone; installer link and steps for a Windows laptop; Screen Time checklist for the iPad
+11. Device setup — QR code to add an Android phone; installer link and steps for a Windows laptop; (iPad checklist paused)
 12. Offline unlock code
 13. Messages — every WhatsApp message received, approved contacts list, "Ask to reply" requests
+14. Data — usage per child, per app and per day; daily, specific-day, monthly and per-app limits; bundle balance; "Ask for more data" requests
+15. SMS commands — the current command code and a list of commands
 
 ### Senior learner (JSS)
 1. Home — today's plan checklist, earned time, streak
@@ -342,6 +432,7 @@ WhatsApp has no receive-only setting, so the child app creates one:
 8. Rewards — earned minutes, stars, Reward Store, request more time
 9. My records — past classes and report cards (read-only)
 10. Messages (phone only) — read-only WhatsApp inbox, "Ask to reply" button
+11. Data — today's data left, "Ask for more data"
 
 ### Windows laptop (tray app)
 1. Today's plan and earned time
@@ -349,7 +440,7 @@ WhatsApp has no receive-only setting, so the child app creates one:
 3. "Time's up" / bedtime lock screen
 4. Study opens the same lessons and quizzes in a full-screen window
 
-### Early learner (KG2)
+### Early learner (KG2) — ⏸ paused with the iPad
 1. Kid room — 4 big picture buttons only
 2. Phonics — hear, trace, blend
 3. Numbers — count, trace, simple sums
@@ -368,11 +459,14 @@ WhatsApp has no receive-only setting, so the child app creates one:
 | **Child app** (Android phones) | Kotlin + Jetpack Compose | Device Owner, kiosk mode, app suspending and the WhatsApp notification inbox need native Android code |
 | **Child local storage** | Room (SQLite) | Offline lessons, progress, rules and messages |
 | **Windows child program** | C# .NET: Windows service (SYSTEM) + tray app | Cannot be stopped by a standard user; enforces rules and blocks apps/sites |
-| **KG2 learning on iPad** | Installable web app (same codebase as the learner web views) | Runs inside Apple's Screen Time and Guided Access; no Mac needed |
-| **Aevora Parent** (parent app) | Next.js web app, installable (PWA) | One app works on any phone or computer, from anywhere; no app store needed |
-| **Backend** | Supabase (Postgres, sign-in, realtime, file storage) | Accounts, records, rules, commands, content packs |
-| **Push to devices** | Firebase Cloud Messaging | Wakes the child device for remote commands |
-| **Content drafting** | Claude (claude-opus-5-5) run as a build-time script | Drafts lessons and questions for review; nothing generated live on the child's device |
+| **KG2 learning on iPad** ⏸ paused | Installable web app (same codebase as the learner web views) | Runs inside Apple's Screen Time and Guided Access; no Mac needed |
+| **Aevora Parent** (parent app) | Next.js web app, installable (PWA), hosted on **Vercel (free Hobby plan)** | One app works on any phone or computer, from anywhere; no app store needed; free `*.vercel.app` address |
+| **Backend** | **Supabase (free plan)**: Postgres, sign-in, realtime | Accounts, records, rules, commands, messages, data usage |
+| **Push to devices** | Firebase Cloud Messaging (free) | Wakes the child device for remote commands when it has internet |
+| **SMS commands** | The phones' own SIM cards | Remote commands with no data |
+| **Code, builds, downloads** | **GitHub** (public repo), **GitHub Actions**, **GitHub Releases** | Builds the apps; hosts the Android app, Windows installer and lesson packs for download |
+| **Backups** | **Google Drive** (parent's account) | Weekly database backup and report-card PDFs, saved by a scheduled GitHub Action |
+| **Content drafting** | Drafted with Claude during development sessions (no separate API bill) | Lessons and questions are reviewed, then shipped in packs; nothing generated live on the child's device |
 
 ### 10.2 Main data (database tables)
 
@@ -400,6 +494,10 @@ reward_ledger     id, child_id, kind (earn | spend | bonus | stars), amount, rea
 reward_item       id, family_id, name, star_cost
 approved_contact  id, child_id, name, phone, allow_messages, allow_calls
 message           id, child_id, device_id, source (whatsapp), sender, approved, text, media_kind, received_at
+data_rule         id, child_id, kind (daily | date | weekly | monthly | per_app | window), network (mobile | wifi), app, date, weekday, limit_mb, window
+data_usage        id, device_id, date, app, network, bytes
+parent_number     id, family_id, phone, can_send_sms_commands
+sms_command       id, device_id, from_number, command, code_ok, received_at, result
 report_card       id, enrolment_id, term, data (JSON), pdf_url
 content_pack      id, class_level_id, version, url, size
 ```
@@ -407,7 +505,8 @@ content_pack      id, class_level_id, version, url, size
 Records are **never deleted**: archived enrolments keep all their attempts, progress and report cards.
 
 ### 10.3 Security and privacy
-- Parent sign-in with password + phone one-time code.
+- Parent sign-in with **Sign in with Google** (free; no SMS one-time codes, which cost money).
+- SMS commands accepted only from registered parent numbers, with a changing command code.
 - Row-level security: a family can only ever see its own data.
 - Device commands signed; devices accept commands only from their own family.
 - Children's data kept to what the app needs; location optional.
@@ -415,6 +514,24 @@ Records are **never deleted**: archived enrolments keep all their attempts, prog
 - Homework Helper (later phase) sends questions to AI only when online, shows **hints only**, and logs every question for the parent.
 
 ---
+
+### 10.4 Running cost: ₦0
+
+| Service | Free limit | Our use |
+|---|---|---|
+| GitHub (public repo, Actions, Releases) | Unlimited for public repos; files up to 2 GB | Code, builds, app downloads, lesson packs |
+| Vercel Hobby | 100 GB traffic/month | Aevora Parent + children's web app |
+| Supabase free | 500 MB database | About 50 MB/year for three children |
+| Firebase Cloud Messaging | Free | Push commands |
+| Google Drive | 15 GB | Weekly backups, report cards |
+
+**Notes on free plans:**
+- Supabase pauses a free project after 7 days without use; devices sync regularly, so it stays active.
+- Supabase's free plan has **no automatic backups**; the weekly Google Drive backup covers this.
+- Free plans can change; code on GitHub and backups on Drive mean nothing is lost if we move.
+- Only optional costs: parent's SMS commands (normal SMS rate); own web address (~₦15,000–25,000/year).
+- Windows installer signing: apply to **SignPath Foundation** (free for open-source); until then, setup shows "More info → Run anyway" once.
+- Android developer verification (expected 2027): register using Google's free option for personal/hobby apps.
 
 ## 11. Delivery phases
 
@@ -424,15 +541,18 @@ Records are **never deleted**: archived enrolments keep all their attempts, prog
 - Set up backend, sign-in, database.
 - **Done when:** every subject and topic for the three classes exists in the database.
 
-### Phase 1 — Control + first learning (6 weeks)
+### Phase 1 — Control + first learning (8 weeks)
 - Android child app as Device Owner on the **Infinix Note 8** and **Xiaomi Redmi 13C**: uninstall block, app suspend, schedules.
 - **WhatsApp receive-only** inbox with approved contacts and "Ask to reply".
 - **Windows child program** on both laptops: SYSTEM service, standard child accounts, schedules, app/site blocking, WhatsApp Desktop/Web blocked.
-- **iPad Air** set up with Screen Time, Family Sharing and Guided Access; KG2 learning web app installed.
+- **Offline-first:** on-site parent PIN, store-and-send sync, phone ↔ laptop hotspot sync, preloaded lesson packs.
+- **SMS commands** and SIM safety on both phones.
+- **Data usage limits:** daily, specific-day, monthly and per-app limits on phones and laptops; usage dashboard; "Ask for more data".
+- *(iPad setup ⏸ paused.)*
 - Parent app: dashboard, Lock/Unlock, Approval Inbox, rules, device setup, Messages, offline unlock code.
 - Learn-to-earn timer and rules, with one balance per child across phone and laptop.
-- Content: full JSS1 + JSS2 **Mathematics and English** (1st term first), KG2 **Phonics and Numeracy**.
-- **Done when:** all five devices are set up; on the phones and laptops the child cannot remove or stop our program; fun apps unlock only after passed study sessions; WhatsApp messages from approved contacts appear read-only and cannot be replied to without approval.
+- Content: full JSS1 + JSS2 **Mathematics and English** (1st term first). *(KG2 Phonics and Numeracy ⏸ paused with the iPad.)*
+- **Done when:** both phones and both laptops are set up and work with no internet; on the phones and laptops the child cannot remove or stop our program; fun apps unlock only after passed study sessions; WhatsApp messages from approved contacts appear read-only and cannot be replied to without approval; an SMS from a parent number locks a phone with mobile data off; a phone stops using mobile data for non-essential apps once its daily limit is reached.
 
 ### Phase 2 — Full subjects + plans (8 weeks)
 - All remaining JSS1/JSS2 subjects and all KG2 areas, all three terms.
@@ -449,6 +569,7 @@ Records are **never deleted**: archived enrolments keep all their attempts, prog
 
 ### Phase 4 — Extras (later)
 - Homework Helper (hints only), Sibling Quiz Duel, Nigerian-language games.
+- When the iPad is resumed: iPad setup + KG2 web app and lessons.
 - Native iPad control app (needs a Mac or Mac build service, an Apple Developer account, and Apple's Family Controls permission).
 - SS1–SS3 content with streams; WAEC/NECO/JAMB practice.
 
@@ -468,16 +589,20 @@ Records are **never deleted**: archived enrolments keep all their attempts, prog
 | Xiaomi / Infinix kill the child app in the background | Controls stop | Autostart on, no battery restrictions, locked in recents; parent alert if the device stops checking in |
 | WhatsApp update changes its notifications | Inbox misses messages | Regular testing; parent alert if no messages are captured for an unusual time |
 | Laptop booted from USB or reset outside Windows | Controls bypassed | BIOS/UEFI password, USB boot off, service runs in Safe Mode |
+| Free plan terms change | Service limits or costs | Code on GitHub and weekly Drive backups allow moving elsewhere |
+| Long periods without internet | Parent sees old information | SMS status replies; "Last synced" shown; all rules enforced offline |
+| Child turns off the data-limit firewall | Data limits bypassed | Always-on, locked VPN set by Device Owner cannot be switched off |
 | Child learns the admin or Screen Time passcode | Controls bypassed | Passwords never typed in front of children; change them periodically |
 
 ---
 
 ## 13. Decisions needed from you
 
-1. **Devices (known):** Infinix Note 8, Xiaomi Redmi 13C, iPad Air, and Windows laptops for the two JSS children. Still needed: does each JSS child have their own laptop, or do they share one? Both phones must be backed up and reset once for setup.
-2. **WhatsApp contacts:** the approved list for each child, and whether WhatsApp calls are allowed from them.
-3. **School timetables:** the subject list from each child's school (especially CRS/IRS, French, which Nigerian language).
-4. **School calendar:** current session dates (resumption, mid-term, exams).
-5. **Reward numbers:** earn rate, daily fun-time caps, bedtime.
-6. **Content review:** will you review topics yourself, or can a teacher help?
-7. **Name** for the app.
+1. **Devices (known):** Infinix Note 8, Xiaomi Redmi 13C, Windows laptops for the two JSS children, and an iPad Air (⏸ paused). Still needed: does each JSS child have their own laptop, or do they share one? Both phones must be backed up and reset once for setup.
+2. **Data limits:** daily and monthly data allowance for each child, and the size of the data bundle usually bought.
+3. **Parent numbers for SMS commands:** which phone numbers may send commands.
+4. **WhatsApp contacts:** the approved list for each child, and whether WhatsApp calls are allowed from them.
+5. **School timetables:** the subject list from each child's school (especially CRS/IRS, French, which Nigerian language).
+6. **School calendar:** current session dates (resumption, mid-term, exams).
+7. **Reward numbers:** earn rate, daily fun-time caps, bedtime.
+8. **Content review:** will you review topics yourself, or can a teacher help?
