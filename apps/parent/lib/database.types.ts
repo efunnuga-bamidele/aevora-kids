@@ -24,6 +24,10 @@ export type Database = {
     Views: { [_ in never]: never };
     Functions: {
       create_family: { Args: { family_name: string; parent_name: string }; Returns: string };
+      add_child: {
+        Args: { p_name: string; p_birth_year: number | null; p_profile: string; p_class_level: string; p_session: string; p_subject_ids: string[] };
+        Returns: string;
+      };
     };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };

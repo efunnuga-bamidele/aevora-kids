@@ -6,7 +6,7 @@ import type { ChildFormState } from "@/components/ChildForm";
 
 /** Adds a child (childId null) or edits one. Also keeps the active 2026/2027 enrolment and its subjects in step. */
 export async function saveChild(childId: string | null, _prev: ChildFormState, form: FormData): Promise<ChildFormState> {
-  const { supabase, parent } = await requireParent();
+  const { supabase } = await requireParent();
   const [levels, subjects] = await Promise.all([
     supabase.from("class_level").select("code"),
     supabase.from("subject").select("id, class_level, code, name, category, choose_group").eq("curriculum_id", CURRICULUM_ID),
@@ -25,19 +25,12 @@ export async function saveChild(childId: string | null, _prev: ChildFormState, f
   const childRow = { name: v.name, birth_year: v.birthYear, profile_type: v.profileType, current_class_level: v.classLevel };
 
   if (childId === null) {
-    const { data: child, error } = await supabase.from("child")
-      .insert({ ...childRow, family_id: parent.family_id, curriculum_id: CURRICULUM_ID }).select("id").single();
-    if (error) return fail("Could not add the child. Please try again.");
-    const { data: enr, error: e2 } = await supabase.from("enrolment")
-      .insert({ child_id: child.id, class_level: v.classLevel, session: CURRENT_SESSION, status: "active" }).select("id").single();
-    const e3 = enr && v.subjectIds.length
-      ? (await supabase.from("child_subject").insert(v.subjectIds.map((subject_id) => ({ enrolment_id: enr.id, subject_id })))).error
-      : null;
-    if (e2 || e3) {
-      // No multi-table transaction over the REST API: undo the child (enrolment and subjects cascade).
-      await supabase.from("child").delete().eq("id", child.id);
-      return fail("Could not set up the child's subjects. Nothing was saved; please try again.");
-    }
+    // One transaction: child, active enrolment and subjects are all saved or none are.
+    const { error } = await supabase.rpc("add_child", {
+      p_name: v.name, p_birth_year: v.birthYear, p_profile: v.profileType,
+      p_class_level: v.classLevel, p_session: CURRENT_SESSION, p_subject_ids: v.subjectIds,
+    });
+    if (error) return fail("Could not add the child. Nothing was saved; please try again.");
     redirect("/");
   }
 
