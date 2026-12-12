@@ -1,0 +1,480 @@
+{
+  "curriculum": "NERDC-2025",
+  "class_level": "JSS2",
+  "subject_code": "CRS",
+  "subject_name": "Christian Religious Studies",
+  "status": "draft",
+  "sources": [
+    "https://syllabus.ng/jss2-scheme-of-work/crs/"
+  ],
+  "notes": "Topic order and titles follow the published JSS schemes of work (NERDC-based, 10 teaching weeks per term; revision and exam weeks fixed at 12 and 13). No official NERDC-2025 revised CRS/IRS scheme was found, so this should be checked against the child's school scheme before use. Source has 9 topics per term; a tenth is made by splitting (term 1: birth, wise men and presentation in the Temple made separate weeks; term 2: types of parables and the unforgiving servant made separate weeks; term 3: Peter's denial). Term 3 adds \"The Resurrection of Jesus\" (Matthew 28, Luke 24) because the Great Commission follows it; this topic is NOT in the source and may belong to another class. Some references in the source look inconsistent (unforgiving servant as Matthew 28:21-33; Great Commission paired with Mark 15) and were corrected or omitted; verify against a Bible.",
+  "terms": [
+    {
+      "term": 1,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The birth of Jesus",
+              "subtopics": [
+                "The Annunciation",
+                "The birth story",
+                "Importance of the birth of Jesus"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The visit of the wise men",
+              "subtopics": [
+                "The wise men and their gifts",
+                "Importance of the visit"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The presentation of Jesus in the Temple",
+              "subtopics": [
+                "Simeon and Anna (Luke 2:25-40)",
+                "Significance of the presentation"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The baptism of Jesus",
+              "subtopics": [
+                "John the Baptist as forerunner",
+                "Jesus' baptism in the River Jordan (Mark 1:9-11)",
+                "Significance of the baptism"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The temptation of Jesus (Matthew 4:1-11)",
+              "subtopics": [
+                "Meaning of temptation",
+                "The temptation story",
+                "Moral lessons"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Call of the disciples",
+              "subtopics": [
+                "Meaning of a disciple",
+                "The call of the first four disciples (Matthew 4:18-22)",
+                "The twelve disciples",
+                "Demands of discipleship"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Jesus meets sinners",
+              "subtopics": [
+                "Jesus as merciful to sinners",
+                "Zacchaeus (Luke 19:1-10)",
+                "Moral lessons"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The Beatitudes (Matthew 5:1-12)",
+              "subtopics": [
+                "Meaning of the Beatitudes",
+                "The Beatitudes and their rewards"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Christians as light and salt of the world (Matthew 5:13-16)",
+              "subtopics": [
+                "Meaning of salt and light",
+                "Moral lessons"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Worldly possessions (Matthew 16:26; Luke 16:11)",
+              "subtopics": [
+                "Examples of possessions",
+                "Jesus' attitude to possessions",
+                "Right attitude of Christians to possessions"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 2,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Jesus' parables",
+              "subtopics": [
+                "Meaning of a parable",
+                "Reasons Jesus used parables"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Types of parables",
+              "subtopics": [
+                "Kingdom parables",
+                "Parables illustrating God's love",
+                "Parables on concern for one another"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Parables of the kingdom (Matthew 13)",
+              "subtopics": [
+                "The sower",
+                "The mustard seed",
+                "The wheat and tares"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Parables illustrating God's love",
+              "subtopics": [
+                "The lost sheep (Luke 15:3-7)",
+                "The lost coin (Luke 15:8-10)",
+                "The prodigal son (Luke 15:11-32)"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Parables illustrating concern for one another",
+              "subtopics": [
+                "The good Samaritan (Luke 10:25-37)",
+                "Lazarus and the rich man (Luke 16:19-31)",
+                "Moral lessons"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Parables on maturity and responsibility",
+              "subtopics": [
+                "The talents (Matthew 25:14-30)",
+                "The ten virgins (Matthew 25:1-13)"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The parable of the unforgiving servant (Matthew 18:21-35)",
+              "subtopics": [
+                "The story",
+                "Moral lessons on forgiveness"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Jesus Christ and the laws (1)",
+              "subtopics": [
+                "Meaning of law",
+                "Civil and religious laws in Jesus' time",
+                "How Jesus submitted to the laws, including paying tax"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Jesus Christ and the laws (2)",
+              "subtopics": [
+                "Sabbath observance (Mark 2:23-28; 3:1-6)",
+                "Corban (Mark 7:9-13)",
+                "Jesus' attitudes and reactions"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Jesus Christ improves upon the law (Matthew 5:21-48)",
+              "subtopics": [
+                "Teaching on murder and adultery",
+                "Teaching on swearing, retaliation and love of enemies"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 3,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The Triumphant Entry",
+              "subtopics": [
+                "Narrate the Triumphant Entry (Matthew 21:1-11; Luke 19:29-44)",
+                "Its significance"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The cleansing of the Temple (Matthew 21:12-17; John 2:12-21)",
+              "subtopics": [
+                "The story",
+                "Moral lessons"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The Last Supper (Mark 14:10-25)",
+              "subtopics": [
+                "The story",
+                "Sacredness of the Last Supper (1 Corinthians 11)",
+                "Its significance"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The betrayal and arrest of Jesus (Mark 14:26-52)",
+              "subtopics": [
+                "The arrest in Gethsemane",
+                "The disciples' reactions",
+                "Moral lessons"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Peter's denial (Luke 22:54-62)",
+              "subtopics": [
+                "The story",
+                "Reasons for Peter's denial"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The trial of Jesus (Matthew 26:57-68; Mark 14:55-65)",
+              "subtopics": [
+                "The trial",
+                "Allegations against Jesus"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The crucifixion of Jesus (Matthew 27:32-56)",
+              "subtopics": [
+                "The crucifixion",
+                "Importance of Christ's death"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The burial of Jesus (Matthew 27:57-66; John 19:38-42)",
+              "subtopics": [
+                "The burial",
+                "The role of Joseph of Arimathea"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The resurrection of Jesus (Matthew 28:1-10; Luke 24)",
+              "subtopics": [
+                "The empty tomb",
+                "The appearances of the risen Jesus",
+                "Significance of the resurrection"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The Great Commission (Matthew 28:19-20)",
+              "subtopics": [
+                "Meaning of the Great Commission",
+                "Memorising it",
+                "Its importance"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    }
+  ]
+}
