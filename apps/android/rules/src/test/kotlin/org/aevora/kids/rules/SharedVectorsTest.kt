@@ -22,7 +22,7 @@ import org.junit.jupiter.api.TestFactory
 import java.io.File
 
 /**
- * Runs every case in shared/test-vectors/*.json, the cross-platform contract for SHARED_RULES.md.
+ * Runs every case in the shared/test-vectors JSON files, the cross-platform contract for SHARED_RULES.md.
  * The directory comes from the `aevora.testVectorsDir` system property set in rules/build.gradle.kts.
  */
 class SharedVectorsTest {
