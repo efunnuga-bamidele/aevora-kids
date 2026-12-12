@@ -1,0 +1,32 @@
+package org.aevora.kids.sms
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.provider.Telephony
+import android.util.Log
+import org.aevora.kids.policy.AndroidDevicePolicyGateway
+import org.aevora.kids.policy.PolicyManager
+import org.aevora.kids.store.KeystoreStore
+import org.aevora.kids.store.Settings
+
+/** Receives every incoming SMS; [SmsCommandProcessor] decides whether it is a parent's command. */
+class SmsCommandReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
+        val parts = Telephony.Sms.Intents.getMessagesFromIntent(intent) ?: return
+        if (parts.isEmpty()) return
+        val sender = parts[0].originatingAddress ?: return
+        val body = parts.joinToString("") { it.messageBody ?: "" }
+
+        val settings = Settings(KeystoreStore(context))
+        val policy = PolicyManager(AndroidDevicePolicyGateway(context), settings)
+        val outcome = SmsCommandProcessor(settings, policy).process(sender, body)
+        // Never log the sender or body of a non-parent message.
+        if (outcome != SmsCommandProcessor.Outcome.IgnoredNotParent) Log.i(TAG, "SMS command: $outcome")
+    }
+
+    private companion object {
+        const val TAG = "AevoraSms"
+    }
+}

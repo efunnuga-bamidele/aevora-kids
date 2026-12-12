@@ -38,8 +38,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
 
       - name: Rules vectors, unit tests, debug APK
-        run: ./gradlew --console=plain :rules:test
+        run: ./gradlew --console=plain :rules:test :app:testDebugUnitTest :app:assembleDebug
 
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: aevora-kids-debug-apk
+          path: apps/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
 
       - name: Upload test reports
         if: failure()
