@@ -12,3 +12,6 @@ node_modules/
 *.keystore
 *.pfx
 *.p12
+
+# Claude Code local state and agent worktrees
+.claude/
