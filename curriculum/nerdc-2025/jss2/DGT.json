@@ -1,0 +1,493 @@
+{
+  "curriculum": "NERDC-2025",
+  "class_level": "JSS2",
+  "subject_code": "DGT",
+  "subject_name": "Digital Technologies",
+  "status": "draft",
+  "sources": [
+    "https://schemeofwork.com/?p=21562"
+  ],
+  "notes": "No official NERDC-2025 topic outline for Digital Technologies was found on nerdc.gov.ng or education.gov.ng. Week-by-week topic titles follow a third-party \"unified scheme of work\" page that claims to follow the new NERDC curriculum (not verified against any NERDC document); some commercial 2025/26 lesson-note bundles exist but were not opened. Where that scheme listed fewer than 10 lesson topics in a term, the gaps were filled by us from the earlier Computer Studies/ICT schemes and digital literacy practice. Subtopics are our own drafting. JSS2 themes: Term 1 networks, cloud, cybersecurity and spreadsheets; Term 2 programming and block coding; Term 3 robotics and artificial intelligence. Spreadsheet weeks (term 1 weeks 10-11), the events/functions and mini-project weeks in term 2, and the responsible-AI and project-presentation weeks in term 3 were added by us to reach 10 lesson weeks. To be checked against the child's school scheme of work.",
+  "terms": [
+    {
+      "term": 1,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Review of JSS1 work",
+              "subtopics": [
+                "Hardware, software and word processing",
+                "Internet and online safety",
+                "Presentations and graphic design"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Computer communication networks",
+              "subtopics": [
+                "Meaning and uses of networks",
+                "Network devices: router, switch, modem",
+                "Wired and wireless networks"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Components of a computer network",
+              "subtopics": [
+                "Clients, servers and network interface cards",
+                "Transmission media: cables and wireless",
+                "Network protocols in simple terms"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Network topologies",
+              "subtopics": [
+                "Bus, star, ring and mesh",
+                "Advantages and disadvantages of each",
+                "Choosing a topology for a school"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Internet and web services",
+              "subtopics": [
+                "Email, web hosting and online learning",
+                "Streaming and online banking",
+                "Mobile money and digital payments in Nigeria"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Cloud computing",
+              "subtopics": [
+                "Meaning of the cloud",
+                "Cloud storage and online apps",
+                "Benefits and risks"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Cybersecurity awareness",
+              "subtopics": [
+                "Common cyber attacks",
+                "Strong passwords and safe habits",
+                "Reporting cybercrime"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Data protection",
+              "subtopics": [
+                "Personal data and why it matters",
+                "Nigeria Data Protection Act basics",
+                "Protecting your data at home and school"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Spreadsheets: introduction",
+              "subtopics": [
+                "Parts of a spreadsheet: cells, rows, columns",
+                "Entering and formatting data",
+                "Simple tables"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Spreadsheets: formulas and charts",
+              "subtopics": [
+                "SUM and AVERAGE",
+                "Making bar and pie charts",
+                "Spreadsheet project, e.g. class results"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 2,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Introduction to programming",
+              "subtopics": [
+                "What a program is",
+                "Programming languages and their uses",
+                "Programmers and problem solving"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Basic algorithms",
+              "subtopics": [
+                "Meaning of an algorithm",
+                "Flowcharts and pseudocode",
+                "Writing algorithms for everyday tasks"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Block coding",
+              "subtopics": [
+                "Using a block coding environment such as Scratch",
+                "Sprites, motion and looks blocks",
+                "Building a first script"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Variables in programming",
+              "subtopics": [
+                "Meaning of a variable",
+                "Naming, setting and changing values",
+                "Using variables in a score counter"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Control with conditions",
+              "subtopics": [
+                "If and if-else statements",
+                "Comparing values",
+                "Decision-making programs"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Loops in programming",
+              "subtopics": [
+                "Repeat and forever loops",
+                "Choosing the right loop",
+                "Patterns and animations with loops"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Events and simple functions",
+              "subtopics": [
+                "Event blocks (when key pressed, when clicked)",
+                "Reusing code with custom blocks",
+                "Combining events with loops"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Game development with visual programming",
+              "subtopics": [
+                "Planning a game: goal, rules, characters",
+                "Building and testing a simple game",
+                "Scoring and levels"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Debugging",
+              "subtopics": [
+                "Meaning of bugs",
+                "Finding and fixing errors",
+                "Testing with different inputs"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Mini coding project",
+              "subtopics": [
+                "Choose and plan a project",
+                "Build, test and improve",
+                "Present to the class"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 3,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Introduction to robotics",
+              "subtopics": [
+                "What a robot is",
+                "Robots in industry, hospitals and homes",
+                "History of robots"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Parts and functions of a robot",
+              "subtopics": [
+                "Sensors, controller and actuators",
+                "Power supply and body",
+                "How the parts work together"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Basic robotic movements",
+              "subtopics": [
+                "Forward, backward, turning",
+                "Giving a robot step-by-step instructions",
+                "Programming movement in a simulator"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Artificial intelligence (AI)",
+              "subtopics": [
+                "Meaning of AI",
+                "How machines learn from data",
+                "Everyday AI: voice assistants and recommendations"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Difference between AI and robotics",
+              "subtopics": [
+                "What each one does",
+                "How they work together",
+                "Examples of each"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Real-life applications of AI",
+              "subtopics": [
+                "AI in health, farming, education and banking",
+                "Examples relevant to Nigeria",
+                "Benefits and limits"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Responsible and ethical use of AI",
+              "subtopics": [
+                "Bias and fairness",
+                "Fake images and misinformation",
+                "Using AI tools honestly for schoolwork"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Careers in robotics and AI",
+              "subtopics": [
+                "Robotics engineer, data scientist, AI developer",
+                "Skills to build now",
+                "Nigerian and African innovators"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Class project: building a simple robot (simulation)",
+              "subtopics": [
+                "Plan the robot and its task",
+                "Build and program in a simulator",
+                "Test and improve"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Project presentation and review",
+              "subtopics": [
+                "Present the robot project",
+                "Peer feedback",
+                "Review of the year"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    }
+  ]
+}

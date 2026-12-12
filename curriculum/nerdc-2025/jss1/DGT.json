@@ -1,0 +1,493 @@
+{
+  "curriculum": "NERDC-2025",
+  "class_level": "JSS1",
+  "subject_code": "DGT",
+  "subject_name": "Digital Technologies",
+  "status": "draft",
+  "sources": [
+    "https://schemeofwork.com/?p=21558"
+  ],
+  "notes": "No official NERDC-2025 topic outline for Digital Technologies was found on nerdc.gov.ng or education.gov.ng. Week-by-week topic titles follow a third-party \"unified scheme of work\" page that claims to follow the new NERDC curriculum (not verified against any NERDC document); some commercial 2025/26 lesson-note bundles exist but were not opened. Where that scheme listed fewer than 10 lesson topics in a term, the gaps were filled by us from the earlier Computer Studies/ICT schemes and digital literacy practice. Subtopics are our own drafting. JSS1 themes: Term 1 devices, hardware, software and word processing; Term 2 presentations, data, networks and the internet; Term 3 online conduct, security, graphic design and digital media. Term 1 weeks 4 and 10-11, term 2 weeks 2 and 11 and term 3 weeks 8 and 11 were split or added by us. To be checked against the child's school scheme of work.",
+  "terms": [
+    {
+      "term": 1,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Introduction to digital technology",
+              "subtopics": [
+                "Meaning of digital technology and digital devices",
+                "Examples at home, school and work (phones, computers, ATMs, POS terminals)",
+                "Importance of digital literacy"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Historical development of digital devices",
+              "subtopics": [
+                "Early counting devices and mechanical calculators",
+                "Generations of computers",
+                "Computers to smartphones and tablets"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Career opportunities in information technology",
+              "subtopics": [
+                "Programmer, network engineer, graphic designer, data analyst",
+                "Nigerian tech industry and start-ups",
+                "Skills needed"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Basic computer hardware I: input and output devices",
+              "subtopics": [
+                "Input devices: keyboard, mouse, scanner, microphone",
+                "Output devices: monitor, printer, speaker",
+                "Processing unit and system unit"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Basic computer hardware II: storage units",
+              "subtopics": [
+                "Bit, byte, kilobyte, megabyte, gigabyte",
+                "Storage devices: hard drive, flash drive, memory card, cloud",
+                "Choosing and caring for storage"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Basic software concepts",
+              "subtopics": [
+                "System software and operating systems",
+                "Application and utility software",
+                "Free and proprietary software"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Computer booting and shutdown processes",
+              "subtopics": [
+                "Cold and warm booting",
+                "Safe shutdown procedure",
+                "Basic file and folder management"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "MS Word: introduction",
+              "subtopics": [
+                "Opening and saving a document",
+                "Typing and editing text",
+                "Parts of the Word window"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "MS Word: formatting",
+              "subtopics": [
+                "Font, size, colour, alignment",
+                "Bullets, numbering and spacing",
+                "Spell check"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "MS Word: tables, pictures and printing",
+              "subtopics": [
+                "Inserting tables and images",
+                "Page setup and print preview",
+                "Printing a short school document"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 2,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "MS PowerPoint: introduction",
+              "subtopics": [
+                "Purpose of presentation software",
+                "Creating slides and choosing layouts",
+                "Adding text and pictures"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "MS PowerPoint: design and delivery",
+              "subtopics": [
+                "Themes, transitions and animations",
+                "Good slide design rules",
+                "Presenting a short talk"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "3D modelling with Paint 3D",
+              "subtopics": [
+                "Parts of the Paint 3D window",
+                "Drawing and combining 3D shapes",
+                "Making a simple 3D model"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Data processing",
+              "subtopics": [
+                "Meaning of data and information",
+                "Stages: collection, input, processing, output, storage",
+                "Examples such as school results and market sales"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Basic computer communication",
+              "subtopics": [
+                "Meaning of communication",
+                "Components: sender, message, medium, receiver",
+                "Wired and wireless media"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Introduction to computer networks",
+              "subtopics": [
+                "Meaning and purpose of networks",
+                "Types: LAN, WAN",
+                "Advantages of networking"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Basic internet concepts",
+              "subtopics": [
+                "What the internet and World Wide Web are",
+                "Browsers, websites and URLs",
+                "Internet access in Nigeria: data, Wi-Fi, mobile networks"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Online safety rules",
+              "subtopics": [
+                "Protecting personal information",
+                "Safe use of social media and chat",
+                "Cyberbullying and what to do"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Online privacy and security",
+              "subtopics": [
+                "Passwords and two-step verification",
+                "Privacy settings",
+                "Recognising unsafe websites"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Web search and reliable information",
+              "subtopics": [
+                "Using search engines effectively",
+                "Judging whether a source is reliable",
+                "Spotting fake news"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 3,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Internet communication practices",
+              "subtopics": [
+                "Email, messaging and video calls",
+                "Netiquette",
+                "Responsible sharing"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Spam and online threats",
+              "subtopics": [
+                "Spam, phishing and scams (e.g. fake bank alerts)",
+                "Malware and viruses",
+                "How to avoid and report threats"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Intellectual property",
+              "subtopics": [
+                "Copyright, patents and trademarks",
+                "Plagiarism and giving credit",
+                "Respecting other people's work online"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Safety and security features on digital devices",
+              "subtopics": [
+                "Screen locks, biometrics and antivirus",
+                "Updates and backups",
+                "Parental controls and safe settings"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Introduction to graphic design",
+              "subtopics": [
+                "Elements of design: colour, shape, text, space",
+                "Types of graphics: raster and vector",
+                "Uses of graphic design"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Introduction to Canva",
+              "subtopics": [
+                "Creating an account safely and navigating Canva",
+                "Templates and layouts",
+                "Adding text, images and elements"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Canva practical: designing a poster",
+              "subtopics": [
+                "Plan a poster for a school event",
+                "Apply design principles",
+                "Download and share responsibly"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Digital media",
+              "subtopics": [
+                "Text, image, audio and video",
+                "Creating and editing simple media",
+                "Sharing media responsibly"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Computer waste management",
+              "subtopics": [
+                "What e-waste is and why it is harmful",
+                "Recycling and safe disposal in Nigeria",
+                "Extending the life of devices"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Project: my digital portfolio",
+              "subtopics": [
+                "Collect work from the year",
+                "Present it in a document or slides",
+                "Self-evaluation"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    }
+  ]
+}

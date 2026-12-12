@@ -1,0 +1,493 @@
+{
+  "curriculum": "NERDC-2025",
+  "class_level": "JSS2",
+  "subject_code": "ISC",
+  "subject_name": "Intermediate Science",
+  "status": "draft",
+  "sources": [
+    "https://schemeofwork.com/?p=21562"
+  ],
+  "notes": "No official NERDC-2025 topic outline for Intermediate Science was found on nerdc.gov.ng or education.gov.ng. Week-by-week topic titles follow a third-party \"unified scheme of work\" page that claims to follow the new NERDC curriculum (not verified against any NERDC document). Where that scheme listed fewer than 10 lesson topics in a term, the gaps were filled from the earlier NERDC Basic Science / Basic Technology JSS schemes. Subtopics are drafted by us in the spirit of the new subject, with Nigerian examples. JSS2 continues JSS1 with deeper environment (Term 1), chemistry and biology (Term 2) and physics, machines and entrepreneurship (Term 3). Source titles \"Forms and Sources of Energy\" and \"Climate and Environmental Changes\" were reframed to avoid repeating JSS1 (Work, energy and power; Environmental change and sustainable development). Term 2 weeks 2 and 11, term 3 week 11 and term 1 weeks 1-2, 11 were added or split by us. To be checked against the child's school scheme of work.",
+  "terms": [
+    {
+      "term": 1,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Review of JSS1 science concepts",
+              "subtopics": [
+                "Matter, energy and force",
+                "Environmental degradation and protection",
+                "Laboratory and workshop safety"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Components of the environment",
+              "subtopics": [
+                "Biotic and abiotic components",
+                "Habitat, ecosystem and food chains",
+                "Interdependence of living things"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Soil formation and conservation",
+              "subtopics": [
+                "How soil is formed and the soil profile",
+                "Types of soil: sandy, clay, loamy",
+                "Soil conservation methods: cover crops, contour ridges, manure"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Environmental pollution",
+              "subtopics": [
+                "Meaning, pollutants and sources",
+                "Types: air, water, land, noise",
+                "Effects on health"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Air pollution",
+              "subtopics": [
+                "Sources: vehicle fumes, generators, gas flaring",
+                "Effects such as respiratory disease and acid rain",
+                "Control measures"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Water pollution and treatment",
+              "subtopics": [
+                "Sources: oil spills (e.g. Niger Delta), sewage, industrial waste",
+                "Water-borne diseases",
+                "Water purification: boiling, filtration, chlorination"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Waste and its management",
+              "subtopics": [
+                "Solid, liquid and e-waste",
+                "Recycling and waste-to-wealth ideas",
+                "Waste management in Nigerian cities"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Conservation of natural resources",
+              "subtopics": [
+                "Renewable and non-renewable resources",
+                "Wildlife and forest conservation",
+                "Role of government and citizens"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Environmental change and sustainable development",
+              "subtopics": [
+                "Desertification and deforestation",
+                "Meaning of sustainable development",
+                "Actions young people can take"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Environmental science project",
+              "subtopics": [
+                "Plan a community clean-up or school garden",
+                "Collect and record simple data",
+                "Present findings"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 2,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Elements, compounds and mixtures",
+              "subtopics": [
+                "Meaning of elements and symbols of common elements",
+                "Compounds and how they differ from mixtures",
+                "Examples from the kitchen and environment"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Separation of mixtures",
+              "subtopics": [
+                "Filtration, decantation, evaporation",
+                "Distillation and sieving",
+                "Magnetic separation; separating salt and sand"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Acids, bases and salts",
+              "subtopics": [
+                "Properties and examples",
+                "Indicators, including local ones such as hibiscus",
+                "Uses at home and in medicine"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The human body",
+              "subtopics": [
+                "Major organs and systems",
+                "Digestive and respiratory systems",
+                "Circulatory and skeletal systems"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Reproduction in plants and animals",
+              "subtopics": [
+                "Sexual and asexual reproduction",
+                "Flowers, pollination and seed dispersal",
+                "Reproduction in animals and life cycles"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Classification of living things",
+              "subtopics": [
+                "Why we classify",
+                "Kingdoms of living things",
+                "Using simple keys to identify organisms"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Cells as the basic units of life",
+              "subtopics": [
+                "Structure of plant and animal cells",
+                "Functions of cell parts",
+                "Using a microscope"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Growth and development",
+              "subtopics": [
+                "Growth in plants and animals",
+                "Factors affecting growth",
+                "Stages of human development"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Microorganisms",
+              "subtopics": [
+                "Bacteria, viruses, fungi and protozoa",
+                "Useful microbes (fermentation, yeast) and harmful microbes",
+                "Preventing spread of diseases"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Photosynthesis and plant nutrition",
+              "subtopics": [
+                "Raw materials and products of photosynthesis",
+                "Leaf structure",
+                "Simple experiments on light and chlorophyll"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 3,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Work, energy and power",
+              "subtopics": [
+                "Meaning of work and its unit",
+                "Kinetic and potential energy",
+                "Power and its unit (continuing from JSS1 forms of energy)"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Heat and temperature",
+              "subtopics": [
+                "Difference between heat and temperature",
+                "Thermometers and temperature scales",
+                "Heat transfer: conduction, convection, radiation"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Light and its properties",
+              "subtopics": [
+                "Sources of light; luminous and non-luminous",
+                "Reflection and mirrors",
+                "Refraction and lenses"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Sound",
+              "subtopics": [
+                "Production and transmission of sound",
+                "Pitch, loudness and echoes",
+                "Noise and hearing safety"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Magnetism",
+              "subtopics": [
+                "Magnets, poles and magnetic materials",
+                "Magnetic fields",
+                "Making and keeping magnets"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Electricity",
+              "subtopics": [
+                "Static and current electricity",
+                "Simple circuits: series and parallel",
+                "Conductors, insulators and electrical safety at home"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Machines",
+              "subtopics": [
+                "Meaning of a machine; load and effort",
+                "Simple machines: lever, pulley, inclined plane, wheel and axle",
+                "Mechanical advantage and everyday machines"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Science, technology and development",
+              "subtopics": [
+                "Impact of science and technology on Nigeria",
+                "Nigerian inventors and innovators",
+                "Advantages and dangers of technology"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Skill acquisition and entrepreneurship",
+              "subtopics": [
+                "Making liquid soap, detergent, pomade or polish",
+                "Costing and pricing a product",
+                "Packaging and selling safely"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Science project and review",
+              "subtopics": [
+                "Plan a simple science fair project",
+                "Carry out and record observations",
+                "Present and review the year's work"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    }
+  ]
+}

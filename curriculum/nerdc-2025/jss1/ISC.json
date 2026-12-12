@@ -1,0 +1,495 @@
+{
+  "curriculum": "NERDC-2025",
+  "class_level": "JSS1",
+  "subject_code": "ISC",
+  "subject_name": "Intermediate Science",
+  "status": "draft",
+  "sources": [
+    "https://schemeofwork.com/?p=21558"
+  ],
+  "notes": "No official NERDC-2025 topic outline for Intermediate Science was found on nerdc.gov.ng or education.gov.ng. Week-by-week topic titles follow a third-party \"unified scheme of work\" page that claims to follow the new NERDC curriculum (not verified against any NERDC document). Where that scheme listed fewer than 10 lesson topics in a term, the gaps were filled from the earlier NERDC Basic Science / Basic Technology JSS schemes. Subtopics are drafted by us in the spirit of the new subject, with Nigerian examples. JSS1 themes: Term 1 environment, Term 2 matter and energy, Term 3 skills, workshop safety, materials and tools (the Basic Technology part). Weeks 2 (scientific method) and 10 of term 1, week 9 of term 2 (force) and weeks 5-6, 10 of term 3 were split or added by us. To be checked against the child's school scheme of work.",
+  "terms": [
+    {
+      "term": 1,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Introduction to Intermediate Science",
+              "subtopics": [
+                "Meaning and branches of science (biology, chemistry, physics)",
+                "Why science matters in daily life in Nigeria",
+                "Scientific attitudes: curiosity, honesty, open-mindedness"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The scientific method and measurement",
+              "subtopics": [
+                "Steps of the scientific method",
+                "Measuring length, mass, time and volume with SI units",
+                "Common laboratory measuring instruments"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Environmental degradation: soil erosion",
+              "subtopics": [
+                "Meaning and types of erosion (sheet, rill, gully)",
+                "Causes of erosion, e.g. rainfall, deforestation, farming practices",
+                "Effects, with examples such as gully erosion in south-eastern Nigeria",
+                "Methods of control"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Environmental degradation: flooding",
+              "subtopics": [
+                "Meaning and causes of flooding",
+                "Effects on lives, farms and property (e.g. Lagos, Lokoja, Maiduguri floods)",
+                "Prevention and control: drainage, dams, early warning"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Environmental degradation: bush burning",
+              "subtopics": [
+                "Meaning and reasons people burn bush",
+                "Effects on soil, air, plants and animals",
+                "Control measures and fire safety"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Climate and weather",
+              "subtopics": [
+                "Difference between weather and climate",
+                "Elements of weather: temperature, rainfall, humidity, wind",
+                "Weather instruments (thermometer, rain gauge, wind vane)",
+                "Nigerian seasons: rainy season, dry season and harmattan"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Climate change",
+              "subtopics": [
+                "Greenhouse effect and global warming",
+                "Effects on Nigeria: desertification, flooding, rising temperatures",
+                "What communities can do: tree planting, Great Green Wall"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Environmental protection",
+              "subtopics": [
+                "Meaning of conservation",
+                "Afforestation and protected areas (Yankari, Cross River National Park)",
+                "Laws and everyday actions that protect the environment"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Sanitation and waste management",
+              "subtopics": [
+                "Types of waste (household, industrial, hazardous)",
+                "Reduce, reuse, recycle",
+                "Refuse disposal and composting",
+                "Good sanitation habits at home and school"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Review: environmental degradation and protection",
+              "subtopics": [
+                "Putting erosion, flooding, bush burning and climate together",
+                "Community environmental survey activity",
+                "Class discussion on local environmental problems"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 2,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Matter: basic concepts",
+              "subtopics": [
+                "Meaning of matter",
+                "States of matter: solid, liquid, gas",
+                "Particle nature of matter and properties of each state"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Changes of state and types of change",
+              "subtopics": [
+                "Melting, freezing, boiling, evaporation, condensation",
+                "Physical and chemical changes with everyday examples (cooking, rusting)"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Living matter",
+              "subtopics": [
+                "Characteristics of living things",
+                "Main groups: plants and animals",
+                "Examples from the Nigerian environment"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Non-living matter",
+              "subtopics": [
+                "Examples and differences from living things",
+                "Air, water and soil as non-living components",
+                "Composition and uses of air and water"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Energy",
+              "subtopics": [
+                "Meaning of energy",
+                "Forms of energy: heat, light, sound, electrical, chemical, mechanical",
+                "Sources of energy"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Renewable energy",
+              "subtopics": [
+                "Solar, wind, hydro and biomass energy",
+                "Hydroelectric dams in Nigeria (Kainji, Jebba, Shiroro)",
+                "Advantages of renewable energy"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Non-renewable energy",
+              "subtopics": [
+                "Crude oil, natural gas and coal",
+                "Where they are found in Nigeria (Niger Delta, Enugu coal)",
+                "Disadvantages and environmental effects"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Energy conversion and conservation",
+              "subtopics": [
+                "Examples of energy changing form (generator, fan, solar panel)",
+                "Law of conservation of energy",
+                "Saving energy at home and school"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Force and its effects",
+              "subtopics": [
+                "Meaning of force: push and pull",
+                "Friction and gravity",
+                "Effects of force on objects; weight and mass"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Review: matter and energy",
+              "subtopics": [
+                "Revision of states of matter, living and non-living things",
+                "Revision of energy forms, sources and conversion",
+                "Simple practical activity"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 3,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Skill acquisition",
+              "subtopics": [
+                "Meaning and importance of skills",
+                "Practical skills in Nigeria: tailoring, carpentry, welding, tie-dye, soap making",
+                "From skill to small business"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Ethical issues in science and development",
+              "subtopics": [
+                "Honesty and accuracy in science",
+                "Responsible use of scientific knowledge",
+                "Science and respect for people and the environment"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Familiarisation tour of the laboratory and workshop",
+              "subtopics": [
+                "Layout of the laboratory and workshop",
+                "Common equipment and their uses",
+                "Rules for behaviour in the laboratory and workshop"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Workshop accidents and safety",
+              "subtopics": [
+                "Causes of workshop accidents",
+                "Safety rules and protective clothing",
+                "Fire safety and first aid response"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Materials: wood",
+              "subtopics": [
+                "Types of wood (e.g. iroko, mahogany, obeche)",
+                "Properties and uses",
+                "Wood seasoning and preservation"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Materials: metals, ceramics and building materials",
+              "subtopics": [
+                "Common metals and their properties",
+                "Ceramics, plastics and rubber",
+                "Building materials: cement, sand, blocks, roofing sheets"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Workshop processes: drawing practice",
+              "subtopics": [
+                "Drawing instruments and their care",
+                "Types of lines and lettering",
+                "Drawing basic shapes"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Workshop processes: board practice",
+              "subtopics": [
+                "Drawing board, T-square and set squares",
+                "Setting up a drawing sheet and title block",
+                "Simple orthographic sketches"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Machines and tools: woodwork hand tools",
+              "subtopics": [
+                "Measuring and marking tools",
+                "Cutting tools: saws, chisels, planes",
+                "Striking and holding tools; correct and safe use"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Machines and tools: metalwork hand tools",
+              "subtopics": [
+                "Hacksaw, files, vice, punch",
+                "Care and maintenance of tools",
+                "Simple practical project"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    }
+  ]
+}

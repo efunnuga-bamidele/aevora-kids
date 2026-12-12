@@ -1,0 +1,494 @@
+{
+  "curriculum": "NERDC-2025",
+  "class_level": "JSS1",
+  "subject_code": "PHE",
+  "subject_name": "Physical & Health Education",
+  "status": "draft",
+  "sources": [
+    "https://schemeofwork.com/?p=21558",
+    "https://syllabus.ng/jss1-scheme-of-work/physical-health-education/"
+  ],
+  "notes": "Titles follow the unified PHE scheme on schemeofwork.com (which says it follows the new NERDC curriculum, unverified) cross-checked with the Lagos-style PHE scheme on syllabus.ng. No official NERDC-2025 PHE outline was found; the 2025 revision keeps Physical & Health Education as a core subject. Gaps to reach 10 lesson weeks per term were filled from the usual Nigerian JSS PHE scheme. Subtopics are our own drafting. JSS1 themes: fitness, personal and community health (Term 1); athletics, football, nutrition and disease (Term 2); volleyball, contact sports and healthy living (Term 3). To be checked against the child's school scheme of work.",
+  "terms": [
+    {
+      "term": 1,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Meaning and objectives of physical education",
+              "subtopics": [
+                "Meaning of physical education, health and education",
+                "Aims and objectives",
+                "Importance in school"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Physical fitness",
+              "subtopics": [
+                "Meaning of physical fitness",
+                "Components: strength, endurance, flexibility, speed, agility, balance",
+                "Health-related and skill-related fitness"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Characteristics and importance of physical fitness",
+              "subtopics": [
+                "Features of a physically fit person",
+                "Benefits to the body and mind",
+                "Fitness in daily Nigerian life, e.g. farming and trading"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Exercises for strength, endurance and flexibility",
+              "subtopics": [
+                "Press-ups, sit-ups, skipping, stretching",
+                "Fitness circuits",
+                "Planning a short exercise routine"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Safety precautions while exercising",
+              "subtopics": [
+                "Warm-up and cool-down",
+                "Suitable clothing and place",
+                "Water, rest and recognising injury"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Recreation, leisure and dance",
+              "subtopics": [
+                "Meanings of recreation, leisure and dance",
+                "Differences between them",
+                "Examples, including Nigerian dances"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Personal, school and community health",
+              "subtopics": [
+                "Personal hygiene habits",
+                "School health: toilets, classrooms, water",
+                "Community health responsibilities"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Sewage and refuse disposal",
+              "subtopics": [
+                "Meaning of sewage and refuse",
+                "Methods of disposal: pit latrine, septic tank, incinerator, landfill",
+                "Dangers of poor disposal"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Sources of water supply",
+              "subtopics": [
+                "Rain, wells, boreholes, rivers, pipe-borne water",
+                "Making water safe to drink",
+                "Water conservation"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Fitness tests and personal fitness plan",
+              "subtopics": [
+                "Simple fitness tests (run, jump, sit-and-reach)",
+                "Recording results",
+                "Setting personal goals"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 2,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Benefits of recreation and dance",
+              "subtopics": [
+                "Physical, social and emotional benefits",
+                "Nigerian dances (e.g. Atilogwu, Bata, Swange)",
+                "Basic dance steps and rhythm"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Athletics: shot put skills",
+              "subtopics": [
+                "Introduction to track and field",
+                "Grip, stance and putting action",
+                "Basic techniques"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Athletics: executing the shot put",
+              "subtopics": [
+                "Practice of the put",
+                "Common mistakes",
+                "Measuring distance"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Athletics: discus throw skills",
+              "subtopics": [
+                "Grip, stance and the throwing action",
+                "Safe throwing area",
+                "Basic techniques"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Athletics: executing the discus throw",
+              "subtopics": [
+                "Practice of the throw",
+                "Common mistakes and correction",
+                "Scoring and measuring"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Rules and safety in throwing events",
+              "subtopics": [
+                "Rules governing shot put and discus",
+                "Safety measures in track and field",
+                "Role of officials"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Football (soccer)",
+              "subtopics": [
+                "Basic skills: dribbling, passing, trapping, shooting",
+                "Simple rules of the game",
+                "Small-sided practice"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Food, nutrition and health",
+              "subtopics": [
+                "Meaning of food and nutrition",
+                "Classes of food: carbohydrates, proteins, fats, vitamins, minerals, water",
+                "Local food examples"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Functions of food nutrients and balanced diet",
+              "subtopics": [
+                "Functions of each food class",
+                "Balanced diet using Nigerian meals",
+                "Deficiency diseases (e.g. kwashiorkor)"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Pathogens, diseases and their prevention",
+              "subtopics": [
+                "Meaning of pathogens and communicable diseases",
+                "Examples: malaria, cholera, typhoid",
+                "Prevention: hygiene, immunisation, clean environment"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 3,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Volleyball: basic skills",
+              "subtopics": [
+                "Court and equipment",
+                "Serving, passing and setting",
+                "Basic rules"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Volleyball: practice and game play",
+              "subtopics": [
+                "Rotation and scoring",
+                "Team play",
+                "Practical performance"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Contact and non-contact sports",
+              "subtopics": [
+                "Meaning of each",
+                "Examples (wrestling, boxing; athletics, swimming)",
+                "Differences between them"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Benefits of contact and non-contact sports",
+              "subtopics": [
+                "Health and social benefits",
+                "Discipline and teamwork",
+                "Nigerian sporting heroes"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Skills and techniques in contact and non-contact sports",
+              "subtopics": [
+                "Basic skills of selected sports",
+                "Rules",
+                "Practice"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Safety measures in contact and non-contact sports",
+              "subtopics": [
+                "Protective equipment",
+                "Fair play and rules to prevent injury",
+                "Medical check-ups"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Determinants of health",
+              "subtopics": [
+                "Factors that affect health: food, environment, lifestyle, heredity",
+                "Role of income and access to health care",
+                "Taking responsibility for health"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Characteristics of a healthy person",
+              "subtopics": [
+                "Physical, mental and social signs",
+                "Staying healthy",
+                "Regular check-ups"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Healthy lifestyle and hygiene",
+              "subtopics": [
+                "Sleep, rest, exercise, cleanliness",
+                "Care of teeth, skin, hair and eyes",
+                "Good habits for school"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Inter-house sports: organisation and officials",
+              "subtopics": [
+                "Planning a sports day",
+                "Roles of officials and participants",
+                "Sportsmanship"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    }
+  ]
+}

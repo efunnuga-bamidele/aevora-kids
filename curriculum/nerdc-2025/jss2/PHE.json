@@ -1,0 +1,493 @@
+{
+  "curriculum": "NERDC-2025",
+  "class_level": "JSS2",
+  "subject_code": "PHE",
+  "subject_name": "Physical & Health Education",
+  "status": "draft",
+  "sources": [
+    "https://schemeofwork.com/?p=21562"
+  ],
+  "notes": "Titles follow the unified PHE scheme on schemeofwork.com (which says it follows the new NERDC curriculum, unverified) cross-checked with the Lagos-style PHE scheme on syllabus.ng. No official NERDC-2025 PHE outline was found; the 2025 revision keeps Physical & Health Education as a core subject. Gaps to reach 10 lesson weeks per term were filled from the usual Nigerian JSS PHE scheme. Subtopics are our own drafting. JSS2 themes: posture, sports laws and basketball (Term 1); recreation, dance, racket sports and gymnastics (Term 2); safety, first aid, health issues and drug abuse (Term 3). Recreation appears again as leisure planning and community recreation (continuation of JSS1 meaning/benefits). Basketball, gymnastics, sprints and relays, and the drug-abuse weeks (term 3 weeks 10-11) were added by us from the usual JSS PHE scheme. To be checked against the child's school scheme of work.",
+  "terms": [
+    {
+      "term": 1,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Posture",
+              "subtopics": [
+                "Meaning and importance of good posture",
+                "Factors affecting posture",
+                "Exercises that improve posture"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Posture in daily activities",
+              "subtopics": [
+                "Sitting, standing, walking",
+                "Lifting and carrying loads safely",
+                "Posture when using phones and computers"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Postural defects",
+              "subtopics": [
+                "Lordosis, scoliosis, kyphosis, flat foot",
+                "Causes and prevention",
+                "Corrective exercises"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Issues and challenges in physical and health education",
+              "subtopics": [
+                "Facilities and equipment",
+                "Funding and attitudes toward PHE",
+                "Possible solutions"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Human trafficking: meaning and health implications",
+              "subtopics": [
+                "Meaning and forms of trafficking",
+                "Causes and risk factors",
+                "Physical and mental effects"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Human trafficking: prevention",
+              "subtopics": [
+                "Role of NAPTIP and law enforcement",
+                "How to stay safe and report",
+                "Community and family roles"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Sports laws",
+              "subtopics": [
+                "Meaning of rules and laws in sport",
+                "Fair play and the role of sports bodies (e.g. NFF, Nigeria Olympic Committee)",
+                "Consequences of breaking rules"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Leisure planning and outdoor recreation",
+              "subtopics": [
+                "Planning leisure time",
+                "Outdoor activities: hiking, camping, picnics",
+                "Safety outdoors"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Basketball: basic skills",
+              "subtopics": [
+                "Court and equipment",
+                "Dribbling, passing, shooting",
+                "Simple rules"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Basketball: rules and game play",
+              "subtopics": [
+                "Scoring and fouls",
+                "Team positions",
+                "Practical game"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 2,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Recreational games",
+              "subtopics": [
+                "Indoor games (ayo, ludo, draughts)",
+                "Outdoor games",
+                "Benefits of recreational games"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Dance activities: creative rhythms",
+              "subtopics": [
+                "Dramatic and creative rhythms",
+                "Moving to music",
+                "Group creative dance"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Dance activities: types and choreography",
+              "subtopics": [
+                "Types of dance, including Nigerian traditional dances",
+                "Basic choreography",
+                "Performance"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Computer games",
+              "subtopics": [
+                "Meaning, types, benefits and risks",
+                "Screen time and health",
+                "Healthy gaming habits"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Table tennis: history and facilities",
+              "subtopics": [
+                "Brief history",
+                "Table, net, bat, ball",
+                "Basic grip and stance"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Table tennis: skills and officials",
+              "subtopics": [
+                "Service, push and drive",
+                "Scoring",
+                "Officials and their duties"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Tennis: history and equipment",
+              "subtopics": [
+                "Brief history",
+                "Court, racket, balls",
+                "Basic strokes"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Tennis: scoring, officials and terminology",
+              "subtopics": [
+                "Scoring system",
+                "Common terms",
+                "Officials and rules"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Gymnastics: floor exercises",
+              "subtopics": [
+                "Meaning and benefits",
+                "Forward roll, balances, stretches",
+                "Safety on mats"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Track events: sprints and relays",
+              "subtopics": [
+                "Sprint start and running form",
+                "Baton passing in relays",
+                "Rules and safety"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 3,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Accidents and safety",
+              "subtopics": [
+                "Meaning and causes of accidents",
+                "Accidents at home, school and on the road",
+                "Road safety and the role of FRSC"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Sports injuries",
+              "subtopics": [
+                "Sprains, strains, cramps, fractures",
+                "Causes",
+                "Prevention"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "First aid",
+              "subtopics": [
+                "Meaning and aims",
+                "Qualities of a first aider",
+                "Contents of a first-aid box"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "First aid procedures",
+              "subtopics": [
+                "Wounds and bleeding",
+                "Burns, fainting, nosebleed, choking",
+                "Snake and insect bites"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Preventive measures",
+              "subtopics": [
+                "Preventing accidents at home and school",
+                "Safety rules and emergency numbers",
+                "Reporting accidents"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "School health programme",
+              "subtopics": [
+                "Aims and components",
+                "The FRESH approach",
+                "Role of students"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Environmental pollution and health",
+              "subtopics": [
+                "Pollutants and their sources",
+                "Effects on health",
+                "Keeping the school environment clean"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Non-communicable diseases",
+              "subtopics": [
+                "Examples: hypertension, diabetes, sickle cell disease, cancer",
+                "Causes and risk factors",
+                "Prevention through lifestyle"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Drug use and abuse",
+              "subtopics": [
+                "Meaning of drug, drug use, misuse and abuse",
+                "Commonly abused substances (e.g. tramadol, codeine, cannabis)",
+                "Effects on health and school life"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Preventing substance abuse",
+              "subtopics": [
+                "Alcohol and tobacco",
+                "Refusal skills and peer pressure",
+                "Where to get help"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    }
+  ]
+}
