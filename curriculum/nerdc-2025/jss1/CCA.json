@@ -1,0 +1,493 @@
+{
+  "curriculum": "NERDC-2025",
+  "class_level": "JSS1",
+  "subject_code": "CCA",
+  "subject_name": "Cultural & Creative Arts",
+  "status": "draft",
+  "sources": [
+    "https://schemeofwork.com/?p=21558"
+  ],
+  "notes": "Built from the third-party 'unified' JSS1 scheme at schemeofwork.com (read only to its first 100,000 characters; the page labels it as a unified scheme, not an official NERDC document). Source has 7-8 teaching topics per term with many 'cont'd' weeks; the rest of each term's 10 weeks are editorial additions (arts branches, regional crafts, display and appreciation, music and drama practicals). Bead work in term 2 is a JSS1 first look; JSS2 revisits it as an explicit continuation.",
+  "terms": [
+    {
+      "term": 1,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Introduction to the arts",
+              "subtopics": [
+                "Meaning of cultural and creative arts",
+                "Branches: visual arts, music, drama and dance",
+                "Importance in society"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Nigerian art forms and their functions",
+              "subtopics": [
+                "Art in daily life, religion and ceremonies",
+                "Famous Nigerian art traditions",
+                "Appreciating works of art"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Crafts: meaning and types",
+              "subtopics": [
+                "Meaning of craft",
+                "Examples of Nigerian crafts",
+                "Craft versus fine art"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Crafts: materials, tools and safety",
+              "subtopics": [
+                "Common craft materials",
+                "Basic tools",
+                "Safe working habits"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Traditional crafts of the regions",
+              "subtopics": [
+                "Pottery, weaving and leatherwork",
+                "Calabash, wood and metal work",
+                "Where crafts are practised in Nigeria"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Tie and dye",
+              "subtopics": [
+                "Meaning and uses",
+                "Tying, folding and knotting methods",
+                "Dyes and materials"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Tie and dye practical",
+              "subtopics": [
+                "Preparing the cloth",
+                "Dyeing and fixing colour",
+                "Drying and displaying work"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Paper craft",
+              "subtopics": [
+                "Types of paper craft",
+                "Folding, cutting and pasting",
+                "Simple designs"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Paper craft practical",
+              "subtopics": [
+                "Making a greeting card or box",
+                "Decoration",
+                "Finishing and display"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Art appreciation and display",
+              "subtopics": [
+                "Looking at and describing artworks",
+                "Class exhibition",
+                "Caring for artworks"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 2,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Collage",
+              "subtopics": [
+                "Meaning and materials",
+                "Making a collage",
+                "Uses of collage"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Collage practical",
+              "subtopics": [
+                "Planning a theme",
+                "Arranging and gluing",
+                "Presentation"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Mosaic",
+              "subtopics": [
+                "Meaning and materials",
+                "Mosaic design and process",
+                "Uses of mosaic"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Mosaic practical",
+              "subtopics": [
+                "Making a simple mosaic",
+                "Colour choice",
+                "Display"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Modelling with papier-mache",
+              "subtopics": [
+                "Materials and preparation",
+                "Building a form",
+                "Drying and finishing"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Papier-mache practical",
+              "subtopics": [
+                "Making a bowl or mask",
+                "Painting and varnishing",
+                "Display and care"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Bead work",
+              "subtopics": [
+                "Meaning and kinds of beads",
+                "Local and imported beads",
+                "Uses in dress and ceremony"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Bead work practical",
+              "subtopics": [
+                "Stringing and patterns",
+                "Making a necklace or bracelet",
+                "Finishing"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Bead work and culture",
+              "subtopics": [
+                "Beads among Nigerian peoples",
+                "Beads as status and identity",
+                "Care of beadwork"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Art project and display",
+              "subtopics": [
+                "Choosing a craft to present",
+                "Preparing the exhibition",
+                "Talking about our work"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 3,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Music theory",
+              "subtopics": [
+                "Meaning of music",
+                "Basic elements: pitch, rhythm, melody",
+                "Staff and notes"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Ear training",
+              "subtopics": [
+                "Listening to pitch",
+                "Singing simple tunes",
+                "Beating rhythm"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Harmony",
+              "subtopics": [
+                "Meaning of harmony",
+                "Singing in unison and in parts",
+                "Simple chords"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Rudiments of music and musical instruments",
+              "subtopics": [
+                "Note values and rests",
+                "Classes of instruments",
+                "Nigerian traditional instruments"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The recorder",
+              "subtopics": [
+                "Parts and care of the recorder",
+                "Fingering",
+                "Playing simple tunes"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Uses of music",
+              "subtopics": [
+                "Music in worship, ceremony and entertainment",
+                "Music in education and work",
+                "Music and national identity"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Drama and theatre",
+              "subtopics": [
+                "Meaning of drama and theatre",
+                "Types of drama",
+                "Traditional Nigerian drama"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Elements of drama",
+              "subtopics": [
+                "Plot, character and setting",
+                "Dialogue and action",
+                "Theme"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Playwriting",
+              "subtopics": [
+                "Parts of a script",
+                "Writing a short scene",
+                "Reading and staging it"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The director",
+              "subtopics": [
+                "Role of the director",
+                "Working with actors and crew",
+                "Staging a short class play"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    }
+  ]
+}

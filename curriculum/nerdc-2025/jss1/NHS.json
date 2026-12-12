@@ -1,0 +1,495 @@
+{
+  "curriculum": "NERDC-2025",
+  "class_level": "JSS1",
+  "subject_code": "NHS",
+  "subject_name": "Nigerian History",
+  "status": "draft",
+  "sources": [
+    "https://schemeofwork.com/?p=21558",
+    "https://schemeofwork.com/?p=21562",
+    "https://teststreams.com/studypack/nerdc-jss1-nigerian-history-scheme-of-work"
+  ],
+  "notes": "Built from the third-party 'unified' JSS1 scheme at schemeofwork.com (page text read only to its first 100,000 characters), which labels itself as the new NERDC scheme; no official NERDC document with weekly topics was found or opened. That scheme has 8 teaching topics per term (week 5 midterm test, week 7 break), so each term here is stretched to 10 lesson weeks by splitting or adding closely related topics; those additions are editorial. Teststreams page gave only 3 broad themes (concept of history, early civilisations, pre-colonial political developments). Check against the child's school scheme of work.",
+  "terms": [
+    {
+      "term": 1,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Meaning and importance of history",
+              "subtopics": [
+                "What history is",
+                "Why we study history",
+                "Difference between history and storytelling"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Sources of Nigerian history",
+              "subtopics": [
+                "Oral tradition and traditional historians",
+                "Archaeology and artefacts",
+                "Written records and photographs"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Nigerian peoples and languages",
+              "subtopics": [
+                "Major language families",
+                "Hausa, Yoruba, Igbo and other peoples",
+                "Minority groups across the regions"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Early settlements in Nigeria",
+              "subtopics": [
+                "Nok culture",
+                "Igbo-Ukwu",
+                "Ile-Ife and Benin"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Origins of Nigerian societies",
+              "subtopics": [
+                "Traditions and myths of origin",
+                "Migration and settlement",
+                "Using traditions as historical evidence"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Traditional political systems I: Yoruba and Igbo",
+              "subtopics": [
+                "Yoruba kingdoms and the Oba",
+                "Igbo village and age-grade systems",
+                "Checks on rulers"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Traditional political systems II: Hausa, Kanem-Bornu and others",
+              "subtopics": [
+                "Hausa city-states and the emirate system",
+                "Kanem-Bornu empire",
+                "Other centralised states such as Nupe and Niger Delta city-states"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Nigerian art and culture",
+              "subtopics": [
+                "Nok terracotta, Ife and Benin bronzes",
+                "Music, festivals and dress",
+                "Preserving cultural heritage"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Early trade and exchange",
+              "subtopics": [
+                "Local barter and markets",
+                "Goods traded by region",
+                "Importance of trade to settlement growth"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Trans-Saharan and long-distance trade",
+              "subtopics": [
+                "Trade routes and trading towns",
+                "Goods exchanged and traders",
+                "Effects on states and religion"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 2,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Islam in Nigeria",
+              "subtopics": [
+                "Coming of Islam to the north",
+                "Spread through trade and scholars",
+                "Effects on society and learning"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Christianity in Nigeria",
+              "subtopics": [
+                "Early missionary contact",
+                "Missionary activities and stations",
+                "Effects on education and health"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "European contact with Nigeria",
+              "subtopics": [
+                "Portuguese and early explorers",
+                "Coastal trading posts",
+                "Reasons for European interest"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The trans-Atlantic slave trade",
+              "subtopics": [
+                "Meaning and causes",
+                "Role of Africans and Europeans",
+                "Trading centres on the Nigerian coast"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Effects of the slave trade",
+              "subtopics": [
+                "Population loss and insecurity",
+                "Social and economic effects",
+                "The African diaspora"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Abolition of the slave trade",
+              "subtopics": [
+                "Reasons for abolition",
+                "Role of humanitarians and the British navy",
+                "Freed slaves and settlement"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Legitimate trade",
+              "subtopics": [
+                "Meaning of legitimate trade",
+                "Palm oil and other products",
+                "Effects on coastal and inland peoples"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "British conquest of coastal territories",
+              "subtopics": [
+                "Lagos and the Niger Delta",
+                "Treaties and consuls",
+                "Protectorates and chartered companies"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "British conquest of the north and interior",
+              "subtopics": [
+                "Royal Niger Company and Lugard",
+                "Sokoto and Bornu",
+                "Resistance and its outcomes"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Amalgamation of 1914",
+              "subtopics": [
+                "Reasons for amalgamation",
+                "Lugard as Governor-General",
+                "Short- and long-term effects"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 3,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Colonial administration",
+              "subtopics": [
+                "Indirect rule and its features",
+                "Direct administration in the south",
+                "Colonial officials and local rulers"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The colonial economy",
+              "subtopics": [
+                "Cash crops and mining",
+                "Railways, roads and ports",
+                "Taxation and forced labour"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Reactions to colonialism I: resistance",
+              "subtopics": [
+                "Resistance by Nigerian rulers",
+                "Women and community protests",
+                "Reasons for resistance"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Reactions to colonialism II: cooperation and adjustment",
+              "subtopics": [
+                "Reasons some rulers cooperated",
+                "Use of colonial institutions",
+                "Effects of colonial rule"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Education in colonial Nigeria",
+              "subtopics": [
+                "Missionary and government schools",
+                "Differences between regions",
+                "Effects on society and leadership"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Nationalism in Nigeria I",
+              "subtopics": [
+                "Meaning of nationalism",
+                "Early nationalists and associations",
+                "Reasons for the nationalist movement"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Nationalism in Nigeria II",
+              "subtopics": [
+                "Political parties formed",
+                "Leading nationalists from across the regions",
+                "Youth and women in nationalism"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Nigerian newspapers and nationalism",
+              "subtopics": [
+                "Early newspapers and the press",
+                "Role of editors and writers",
+                "Press and public opinion"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The Second World War and nationalism",
+              "subtopics": [
+                "Nigerians in the war",
+                "Changes after 1945",
+                "Growing demand for self-rule"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The road to independence",
+              "subtopics": [
+                "Constitutions from 1922 to 1960",
+                "Constitutional conferences",
+                "Independence on 1 October 1960"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    }
+  ]
+}

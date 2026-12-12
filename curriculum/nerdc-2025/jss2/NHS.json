@@ -1,0 +1,493 @@
+{
+  "curriculum": "NERDC-2025",
+  "class_level": "JSS2",
+  "subject_code": "NHS",
+  "subject_name": "Nigerian History",
+  "status": "draft",
+  "sources": [
+    "https://schemeofwork.com/?p=21562"
+  ],
+  "notes": "Built from the third-party 'unified' JSS2 scheme at schemeofwork.com (read only to its first 100,000 characters), labelled as the new NERDC scheme; no official NERDC weekly outline was found. That scheme has 8 teaching topics per term; each term here is stretched to 10 weeks with editorial additions (military rule 1975-79, states creation, June 12 1993 and the Interim National Government, federal structure, literature/film/music, press). Contested events (1966 coups, civil war, 1993 election) are written as neutral, factual topic titles; lesson writers should present all sides carefully. JSS2 continues JSS1, which ends at independence.",
+  "terms": [
+    {
+      "term": 1,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Independence and the early federation",
+              "subtopics": [
+                "Independence on 1 October 1960",
+                "Prime Minister, Governor-General and regions",
+                "Becoming a republic in 1963"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The First Republic (1960-1966)",
+              "subtopics": [
+                "Leaders and political parties",
+                "Achievements",
+                "Political problems and crises"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Military rule I: the 1966 coups",
+              "subtopics": [
+                "Causes of the January 1966 coup",
+                "The Aguiyi-Ironsi government",
+                "The July 1966 counter-coup"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Military rule II: the Gowon government",
+              "subtopics": [
+                "Leadership and policies",
+                "Creation of states in 1967",
+                "Reasons for tension between regions"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The Nigerian Civil War I",
+              "subtopics": [
+                "Causes of the war",
+                "Declaration of Biafra and start of war, 1967",
+                "Peace efforts"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The Nigerian Civil War II",
+              "subtopics": [
+                "Major events and hardship",
+                "End of the war in 1970",
+                "The policy of reconciliation"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Post-war Nigeria",
+              "subtopics": [
+                "Reconstruction, rehabilitation and reconciliation",
+                "National Youth Service Corps",
+                "Challenges of recovery"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The oil boom of the 1970s",
+              "subtopics": [
+                "Discovery of crude oil",
+                "Economic effects and growth of government spending",
+                "Neglect of agriculture"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Military rule III and the 1979 handover",
+              "subtopics": [
+                "Murtala Mohammed and Olusegun Obasanjo governments",
+                "Reforms of 1975-1979",
+                "Transition to civilian rule"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Creation of states and local governments",
+              "subtopics": [
+                "Why states were created",
+                "States created from 1967 to 1996",
+                "Local government reforms"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 2,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The Second Republic (1979-1983)",
+              "subtopics": [
+                "Leaders and parties",
+                "Achievements",
+                "Problems and the end of the republic"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Military rule in the 1980s",
+              "subtopics": [
+                "Buhari-Idiagbon government",
+                "Babangida government",
+                "Economic reforms and policies"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The annulled 1993 election and its aftermath",
+              "subtopics": [
+                "The June 12, 1993 election",
+                "Interim National Government",
+                "Reactions and effects"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Military rule in the 1990s",
+              "subtopics": [
+                "Abacha government",
+                "Abdulsalami Abubakar and the transition",
+                "Nigeria and the international community"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Return to democracy in 1999",
+              "subtopics": [
+                "Transition programme and elections",
+                "The 1999 Constitution",
+                "Inauguration of the Fourth Republic"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Democratic governance since 1999",
+              "subtopics": [
+                "Presidents and terms of office",
+                "Achievements of democratic rule",
+                "Peaceful transfers of power"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Challenges of democracy",
+              "subtopics": [
+                "Corruption and electoral problems",
+                "Insecurity",
+                "Ways of strengthening democracy"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Nigeria's federal structure",
+              "subtopics": [
+                "Federal, state and local governments",
+                "Revenue sharing basics",
+                "Federal character principle"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Human rights in Nigeria",
+              "subtopics": [
+                "Meaning of human rights",
+                "Abuses and remedies",
+                "Role of courts and civil society"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Nigerian foreign policy",
+              "subtopics": [
+                "Principles of foreign policy",
+                "Nigeria in the UN, AU and ECOWAS",
+                "Peacekeeping role"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    },
+    {
+      "term": 3,
+      "weeks": [
+        {
+          "week": 1,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Women in Nigerian history",
+              "subtopics": [
+                "Queen Amina",
+                "Funmilayo Ransome-Kuti and Margaret Ekpo",
+                "Women in public life today"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 2,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Youths in Nigerian history",
+              "subtopics": [
+                "Student and youth movements",
+                "Role in independence and democracy",
+                "Youth opportunities and responsibilities"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 3,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Workers in Nigerian history",
+              "subtopics": [
+                "Early trade unions",
+                "Nigeria Labour Congress",
+                "Workers and national development"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 4,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Education and development",
+              "subtopics": [
+                "Universal Primary Education",
+                "Universal Basic Education",
+                "Growth of tertiary education"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 5,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The Nigerian economy",
+              "subtopics": [
+                "Agriculture",
+                "Oil and gas",
+                "Manufacturing and services"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 6,
+          "kind": "midterm_break",
+          "topics": []
+        },
+        {
+          "week": 7,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Science and technology in Nigeria",
+              "subtopics": [
+                "Growth of research and institutions",
+                "Notable Nigerian scientists and innovators",
+                "Challenges and prospects"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 8,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Sports and national unity",
+              "subtopics": [
+                "Notable Nigerian achievements",
+                "Football, athletics and boxing",
+                "Sport as a unifying force"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 9,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Culture and tourism",
+              "subtopics": [
+                "Cultural heritage and festivals",
+                "Tourist sites across regions",
+                "Developing tourism"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 10,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "Nigerian literature, film and music",
+              "subtopics": [
+                "Writers such as Achebe and Soyinka",
+                "Nollywood",
+                "Popular music and its reach"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 11,
+          "kind": "lesson",
+          "topics": [
+            {
+              "title": "The press and media since independence",
+              "subtopics": [
+                "Newspapers, radio and television",
+                "Press freedom",
+                "Media and national development"
+              ]
+            }
+          ]
+        },
+        {
+          "week": 12,
+          "kind": "revision",
+          "topics": []
+        },
+        {
+          "week": 13,
+          "kind": "exam",
+          "topics": []
+        }
+      ]
+    }
+  ]
+}
