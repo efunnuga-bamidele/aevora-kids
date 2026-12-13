@@ -59,14 +59,30 @@ class Settings(private val store: KeyValueStore) {
 
     /**
      * Setup mode lifts [Protection.DEBUGGING] and [Protection.MODIFY_ACCOUNTS] so a grown-up can finish a USB setup and
-     * sign accounts back in. On while the phone is not enrolled, or while [now] is before [setupModeUntil] (a plain
-     * comparison). Off when the store cannot be read (fail closed).
+     * sign accounts back in. On while the phone is not enrolled, or while [now] is before [setupModeUntil] and no more
+     * than the longest setup mode (240 minutes, plus a margin) ahead of it: an end further away means the clock was
+     * set back. Off when the store cannot be read (fail closed).
      */
     fun isSetupMode(now: Long): Boolean = try {
-        enrolmentState == EnrolmentState.NOT_ENROLLED || now < setupModeUntil
+        enrolmentState == EnrolmentState.NOT_ENROLLED || setupModeOpen(setupModeUntil, now)
     } catch (e: StoreUnreadableException) {
         false
     }
+
+    /**
+     * Clears [setupModeUntil] once it no longer gives setup mode at [now], so a clock set back later cannot bring the
+     * setup mode back. Nothing when the store cannot be read.
+     */
+    fun forgetEndedSetupMode(now: Long) {
+        try {
+            val until = setupModeUntil
+            if (until != 0L && !setupModeOpen(until, now)) setupModeUntil = 0L
+        } catch (e: StoreUnreadableException) {
+            // Never setup mode (isSetupMode); nothing to clear.
+        }
+    }
+
+    private fun setupModeOpen(until: Long, now: Long) = now < until && until - now <= MAX_SETUP_MODE_MS
 
     var locked: Boolean
         get() = store.get(LOCKED)?.toBooleanStrict() ?: false
@@ -185,6 +201,8 @@ class Settings(private val store: KeyValueStore) {
         const val HOTP_LAST_USED = "hotp_last_used"
         const val PROTECTION_PREFIX = "protection."
         const val SETUP_MODE_UNTIL = "setup_mode_until"
+        /** A `setup_mode` command allows at most 240 minutes; 5 more for clock drift. */
+        const val MAX_SETUP_MODE_MS = (240 + 5) * 60_000L
         const val LOCKED = "locked"
         const val BEDTIME = "bedtime"
         const val SUSPENDED = "suspended_packages"

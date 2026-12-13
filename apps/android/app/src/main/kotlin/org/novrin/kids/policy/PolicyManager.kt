@@ -27,12 +27,15 @@ class PolicyManager(
 
     /**
      * Blocks uninstall and sets or clears each restriction per its flag; in setup mode the restrictions in
-     * [Protection.LIFTED_IN_SETUP_MODE] are cleared whatever their flag. Returns false if not Device Owner.
+     * [Protection.LIFTED_IN_SETUP_MODE] are cleared whatever their flag. A setup mode seen over is forgotten
+     * ([Settings.forgetEndedSetupMode]). Returns false if not Device Owner.
      */
     fun applyProtections(): Boolean {
         if (!dpm.isDeviceOwner) return false
         dpm.setUninstallBlocked(true)
-        val setupMode = settings.isSetupMode(clock.nowMillis())
+        val now = clock.nowMillis()
+        val setupMode = settings.isSetupMode(now)
+        settings.forgetEndedSetupMode(now)
         for (p in Protection.entries) {
             val on = settings.isEnabled(p) && !(setupMode && p in Protection.LIFTED_IN_SETUP_MODE)
             if (on) dpm.addUserRestriction(p.restriction) else dpm.clearUserRestriction(p.restriction)

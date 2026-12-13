@@ -165,6 +165,44 @@ class PolicyManagerTest {
     }
 
     @Test
+    fun `an end further ahead than the longest setup mode is ignored, so both are applied`() {
+        val dpm = FakeGateway(isDeviceOwner = true)
+        val policy = PolicyManager(dpm, settings, { now })
+
+        // 240 minutes is the longest a command allows; 5 more minutes of margin still count.
+        settings.setupModeUntil = now + 245 * 60_000L
+        policy.applyProtections()
+        assertEquals(all - lifted, dpm.restrictions)
+
+        // Further ahead means the clock was set back after the command: never setup mode, and the end is forgotten.
+        settings.setupModeUntil = now + 245 * 60_000L + 1
+        policy.applyProtections()
+        assertEquals(all, dpm.restrictions)
+        assertEquals(0L, settings.setupModeUntil)
+
+        settings.setupModeUntil = now + 24 * 60 * 60_000L
+        policy.applyProtections()
+        assertEquals(all, dpm.restrictions)
+    }
+
+    @Test
+    fun `a setup mode seen over is forgotten, so setting the clock back does not bring it back`() {
+        val dpm = FakeGateway(isDeviceOwner = true)
+        var clock = now
+        val policy = PolicyManager(dpm, settings, { clock })
+        settings.setupModeUntil = now + 60_000
+
+        clock = now + 60_000
+        policy.applyProtections()
+        assertEquals(all, dpm.restrictions)
+        assertEquals(0L, settings.setupModeUntil)
+
+        clock = now
+        policy.applyProtections()
+        assertEquals(all, dpm.restrictions)
+    }
+
+    @Test
     fun `an unreadable store is never setup mode, so both are applied`() {
         val dpm = FakeGateway(isDeviceOwner = true)
         PolicyManager(dpm, Settings(UnreadableStore()), { now }).applyProtections()
