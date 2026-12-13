@@ -212,7 +212,7 @@ public class SyncEngineTests
     public async Task Rules_take_server_app_categories_and_keep_child_accounts_and_time_zone()
     {
         _engine = NewEngine("""{"child_accounts":["tobi"],"time_zone":"Africa/Lagos","apps":{"fun":["minecraft"]},"blocked_domains":["x.com"]}""");
-        _server.RuleSets = $$"""[{"child_id":"{{ChildId}}","app_categories":{"roblox":"fun","winword":"study","tiktok":"blocked","calc":"always","odd":"sometimes"}}]""";
+        _server.RuleSets = $$$"""[{"child_id":"{{{ChildId}}}","app_categories":{"roblox":"fun","winword":"study","tiktok":"blocked","calc":"always","odd":"sometimes"}}]""";
         using var sync = NewSync();
         await sync.RunCycleAsync();
         var r = _engine.Rules;
@@ -231,7 +231,7 @@ public class SyncEngineTests
     public async Task Empty_server_app_categories_keep_the_local_lists()
     {
         _engine = NewEngine("""{"apps":{"fun":["minecraft"]}}""");
-        _server.RuleSets = $$"""[{"child_id":"{{ChildId}}","app_categories":{}}]""";
+        _server.RuleSets = $$$"""[{"child_id":"{{{ChildId}}}","app_categories":{}}]""";
         using var sync = NewSync();
         await sync.RunCycleAsync();
         Assert.Equal(new[] { "minecraft" }, _engine.Rules.Apps.Fun);
