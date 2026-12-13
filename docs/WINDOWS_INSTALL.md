@@ -9,8 +9,9 @@ You need:
 
 - **Your own administrator account** on the laptop, with a password the children do not know. This is the account
   you install from. The children must never have an administrator account.
-- **The child's Windows account name** (for example `tobi`). If the child does not have an account yet, the
-  installer creates one as a standard user; you choose its password.
+- **The child's Windows account name** (for example `tobi`). The account must already exist as a **Standard User**.
+  If it does not, create it first: Settings > Accounts > Other users > Add account > "I don't have this person's
+  sign-in information" > "Add a user without a Microsoft account", then choose the name and a password.
 - **A setup code from Aevora Parent:** in the Aevora Parent app open **Devices**, tap **Add device**, pick the
   child and **Windows**. The app shows an 8-digit code such as `1234 5678`. It is valid for **30 minutes** and works
   **once**, so get it just before you run the installer. The installer uses it to link the laptop to your family
@@ -50,15 +51,12 @@ You need:
    are running as administrator, checks every file against `SHA256SUMS.txt` (it stops without installing anything if a
    file is missing, changed or unexpected), and then runs `install.ps1` with the same details.
 
-   - If the child's account does **not exist yet**, add `-ChildPassword (Read-Host -AsSecureString "Password for tobi")`
-     to the line. PowerShell asks for the password; type it (nothing shows while you type) and press Enter.
-     If the account **already exists**, leave it out: its password is not changed.
+   - The child's account must already exist (see [Before you start](#before-you-start)); its password is not changed.
+     (`-ChildPassword` only works when you run `install.ps1` directly, not through this one line.)
    - The code can be typed with or without the space. The installer checks all the local things first, then sends
      the code, and only installs once the code has been accepted.
    - `-ExecutionPolicy Bypass` only applies to this one PowerShell run; it changes nothing else.
    - To only check the files without installing, add `-WhatIfVerifyOnly`.
-   - **Another child on the same laptop:** run the same line again with that child's name and without
-     `-EnrolCode "..."`: the laptop is already linked (see [Running the installer again](#running-the-installer-again)).
 
 7. The installer prints a summary ending with `Aevora Kids is installed.` If it stops with a red message instead,
    read the message: it says what to fix (for example, a child account that is an administrator must first be
