@@ -4,7 +4,7 @@
 # Writes to <out-dir>:
 #   AevoraKids-Android-<tag>.apk   the APK, renamed
 #   provisioning-<tag>.json        the QR provisioning payload, with "ENROL_CODE" as the code placeholder
-#   SHA256SUMS.txt                 sha256 of the two files above
+#   SHA256SUMS-android.txt         sha256 of the two files above
 # Verifies the APK signature with apksigner (APKSIGNER overrides the path; default: newest
 # $ANDROID_HOME/build-tools/*/apksigner). Needs coreutils (basenc) and node.
 set -euo pipefail
@@ -62,5 +62,5 @@ URL="https://github.com/$repo/releases/download/$tag/$apk_name" CHECKSUM="$check
   }, null, 2));
 ' > "$out/$json_name"
 
-(cd "$out" && sha256sum "$apk_name" "$json_name" > SHA256SUMS.txt)
-cat "$out/$json_name" "$out/SHA256SUMS.txt"
+(cd "$out" && sha256sum "$apk_name" "$json_name" > SHA256SUMS-android.txt)
+cat "$out/$json_name" "$out/SHA256SUMS-android.txt"

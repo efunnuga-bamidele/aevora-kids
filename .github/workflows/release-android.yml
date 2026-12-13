@@ -98,7 +98,7 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/assets"
           notes="Aevora Kids Android $TAG. For QR setup use provisioning-$TAG.json with scripts/make-qr-payload.mjs (docs/ANDROID_PROVISIONING.md)."
-          files=("AevoraKids-Android-$TAG.apk" "provisioning-$TAG.json" SHA256SUMS.txt)
+          files=("AevoraKids-Android-$TAG.apk" "provisioning-$TAG.json" SHA256SUMS-android.txt)
           if [ "$EVENT" = workflow_dispatch ]; then
             gh release create "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" \
               --draft --prerelease --target "$GITHUB_SHA" --title "Aevora Kids Android $TAG" --notes "$notes"

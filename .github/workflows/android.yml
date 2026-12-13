@@ -66,7 +66,7 @@ jobs:
             "$RUNNER_TEMP/assets/provisioning-v0.0.0-smoke.json")
           echo "checksum from keystore: $expected; from APK: $actual"
           test "$expected" = "$actual"
-          (cd "$RUNNER_TEMP/assets" && sha256sum -c SHA256SUMS.txt)
+          (cd "$RUNNER_TEMP/assets" && sha256sum -c SHA256SUMS-android.txt)
           node ../../scripts/make-qr-payload.mjs --self-test
           node ../../scripts/make-qr-payload.mjs "$RUNNER_TEMP/assets/provisioning-v0.0.0-smoke.json" 12345678 > /dev/null
           rm -f "$ks"

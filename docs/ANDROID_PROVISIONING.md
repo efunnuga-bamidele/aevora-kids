@@ -146,15 +146,15 @@ Gradle reads the signing config only from environment variables (`ANDROID_KEYSTO
 
 - `AevoraKids-Android-<tag>.apk`
 - `provisioning-<tag>.json`: the QR payload above with `"aevora.enrol_code": "ENROL_CODE"`
-- `SHA256SUMS.txt`: SHA-256 of the two files above
+- `SHA256SUMS-android.txt`: SHA-256 of the two files above
 
 The `android` CI workflow repeats this path on every change with a throwaway key, so the signing config and scripts stay working before the real key exists.
 
 ### Getting the setup QR text from a release
 
 ```sh
-gh release download <tag> --repo efunnuga-bamidele/aevora-kids --pattern 'provisioning-*.json' --pattern SHA256SUMS.txt
-sha256sum -c --ignore-missing SHA256SUMS.txt
+gh release download <tag> --repo efunnuga-bamidele/aevora-kids --pattern 'provisioning-*.json' --pattern SHA256SUMS-android.txt
+sha256sum -c --ignore-missing SHA256SUMS-android.txt
 node scripts/make-qr-payload.mjs provisioning-<tag>.json <8-digit-code>
 ```
 
