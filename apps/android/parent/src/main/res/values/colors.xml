@@ -4,6 +4,8 @@
     <color name="system_bar">#ffffff</color>
     <!-- Shown while the website loads (matches the site's page background). -->
     <color name="splash_background">#f7f7f4</color>
-    <!-- Adaptive icon background (apps/parent/public/icons/icon.svg). -->
+    <!-- Offline and error message text. -->
+    <color name="text">#1f2a24</color>
+    <!-- Adaptive icon background (apps/parent/public/icons/icon.svg); also the loading bar. -->
     <color name="ic_launcher_background">#12724a</color>
 </resources>

@@ -1,5 +1,5 @@
-// Aevora Parent for Android: a Trusted Web Activity that opens https://aevora-parent.vercel.app full screen.
-// No app code: androidbrowserhelper's LauncherActivity is configured entirely in AndroidManifest.xml.
+// Aevora Parent for Android: https://aevora-parent.vercel.app full screen in the app's own WebView, with an in-app
+// update from this repository's GitHub releases.
 plugins {
     alias(libs.plugins.android.application)
 }
@@ -44,13 +44,35 @@ android {
         }
     }
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    testOptions {
+        unitTests.all { test ->
+            test.useJUnitPlatform()
+            test.testLogging {
+                events("passed", "skipped", "failed")
+                exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+            }
+            test.afterSuite(KotlinClosure2<TestDescriptor, TestResult, Unit>({ desc, result ->
+                if (desc.parent == null) {
+                    println("PARENT TESTS: ${result.testCount} run, ${result.successfulTestCount} passed, ${result.failedTestCount} failed, ${result.skippedTestCount} skipped")
+                }
+            }))
+        }
+    }
 }
 
 dependencies {
-    implementation(libs.androidbrowserhelper)
-    implementation(libs.androidx.browser)
+    implementation(libs.kotlinx.serialization.json)
+
+    testImplementation(platform(libs.junit.bom))
+    testImplementation(libs.junit.jupiter)
+    testRuntimeOnly(libs.junit.platform.launcher)
 }
