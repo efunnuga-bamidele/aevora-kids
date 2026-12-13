@@ -4,7 +4,7 @@ Aevora Kids runs as the phone's **Device Owner**. This is what lets it hold the 
 
 Tested targets: Infinix Note 8 (Android 10) and Xiaomi Redmi 13C (Android 13/14).
 
-> **Not ready yet.** Release signing (a fixed signing key) is still to come. CI debug builds use a fresh key on every run, so they **cannot** be used for QR setup yet. Until a signed release exists on GitHub Releases, use the USB fallback below.
+> **Not ready yet.** Aevora Parent cannot show the setup QR code yet. Signed releases now come from CI (Part 2, "Release signing"), and each release carries the QR text as `provisioning-<tag>.json`, but turning it into a QR code on the parent's screen is still to come. Until then, whoever set up the app prepares the QR text with `scripts/make-qr-payload.mjs` (Part 2), or use the USB fallback below. CI debug builds use a fresh key on every run and **cannot** be used for QR setup.
 
 ---
 
@@ -79,6 +79,8 @@ A JSON object. Every key is `android.app.extra.` plus the name below:
 | `PROVISIONING_SKIP_ENCRYPTION` | `true` or `false` |
 | `PROVISIONING_ADMIN_EXTRAS_BUNDLE` | Object holding the `aevora.enrol_code` key above |
 
+The release's `provisioning-<tag>.json` (below) sets the component name, download location, checksum, `PROVISIONING_SKIP_ENCRYPTION: false` (Android 10+ phones are always encrypted, so the flag has no effect) and the extras bundle with the placeholder `"ENROL_CODE"`. It has no Wi-Fi fields: Wi-Fi details are per home, and the phone asks to join Wi-Fi after the QR scan when they are absent.
+
 Example (placeholders only, never commit real values):
 
 ```json
@@ -104,7 +106,7 @@ The checksum is of the **signing certificate**, not the APK file. With the Andro
 
 ```sh
 apksigner verify --print-certs app-release.apk
-# look for: Signer #1 certificate SHA-256 digest: <hex>
+# look for: Signer #1 certificate SHA-256 digest: <hex>  (newer apksigner: V2 Signer: certificate SHA-256 digest: <hex>)
 
 # convert that hex to URL-safe base64 (padding removed):
 echo '<hex>' | xxd -r -p | base64 | tr '+/' '-_' | tr -d '='
@@ -118,6 +120,47 @@ keytool -exportcert -alias <alias> -keystore <keystore> \
 ```
 
 The value must come from the fixed release key. If the key changes, every QR code must be regenerated.
+
+### Release signing
+
+QR setup pins the signing certificate's checksum, so every release must be signed with one fixed key. The key lives only in GitHub Actions secrets and in the owner's offline backup; it is never committed.
+
+**One time, on the owner's computer** (needs a JDK for `keytool`, and the `gh` CLI signed in):
+
+```sh
+scripts/make-android-keystore.sh            # default: ~/aevora-kids-release.jks
+```
+
+It asks for a password (not echoed, never written anywhere but the keystore), creates an RSA 4096 key valid 30 years with alias `aevora`, prints the keystore as base64, the exact `gh secret set` commands for the four secrets below, and the key's signature checksum. **Back up the keystore and its password offline.** If either is lost, no update can be signed with the same key, and every child's phone must be factory reset and set up again.
+
+| Secret | Value |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | The keystore file, base64 |
+| `ANDROID_KEYSTORE_PASSWORD` | The keystore password |
+| `ANDROID_KEY_ALIAS` | `aevora` |
+| `ANDROID_KEY_PASSWORD` | The same password (PKCS12 keystores use one password) |
+
+Gradle reads the signing config only from environment variables (`ANDROID_KEYSTORE_PATH` plus the last three above); `.github/workflows/release-android.yml` decodes the keystore secret to a temporary file for the build and deletes it afterwards. Without them, `assembleRelease` gives an unsigned APK.
+
+**Making a release:** push a tag such as `v0.2.0` to publish a release, or run the `android-release` workflow by hand with a `tag` input to get a **draft prerelease** (its download URL only works once the release is published). The workflow stops at its first step, before building anything, if any of the four secrets is missing. Otherwise it runs the tests, builds the signed APK, checks it with `apksigner verify --print-certs`, computes the signature checksum, and uploads to the release:
+
+- `AevoraKids-Android-<tag>.apk`
+- `provisioning-<tag>.json`: the QR payload above with `"aevora.enrol_code": "ENROL_CODE"`
+- `SHA256SUMS.txt`: SHA-256 of the two files above
+
+The `android` CI workflow repeats this path on every change with a throwaway key, so the signing config and scripts stay working before the real key exists.
+
+### Getting the setup QR text from a release
+
+```sh
+gh release download <tag> --repo efunnuga-bamidele/aevora-kids --pattern 'provisioning-*.json' --pattern SHA256SUMS.txt
+sha256sum -c --ignore-missing SHA256SUMS.txt
+node scripts/make-qr-payload.mjs provisioning-<tag>.json <8-digit-code>
+```
+
+The checksum in the JSON must match the one `make-android-keystore.sh` printed for the release key. `make-qr-payload.mjs` (Node 22, no dependencies, works offline) checks the code is exactly 8 digits with no spaces, fills it in, and prints the QR text as one line of JSON. `node scripts/make-qr-payload.mjs --self-test` runs its built-in checks.
+
+For now the script writes the JSON only. Rendering it as a QR code will be added to Aevora Parent. **Never paste the output into a QR website**: it holds the live setup code. If a QR is needed before Aevora Parent can show one, render it with an offline tool on your own computer (for example `qrencode -t ansiutf8`), at setup time, and do not save the output.
 
 ### Fallback: USB and adb
 
@@ -142,4 +185,5 @@ The admin extras are not applied by this route. Open Aevora Kids and use **Enter
 
 ### Status
 
-- Release signing with a fixed key from CI secrets: not done. CI debug builds use a new key per run and cannot match a fixed `SIGNATURE_CHECKSUM`.
+- Release signing with a fixed key from CI secrets: done (see Release signing). It needs the owner to create the key and set the four secrets once; until then the release workflow stops with a "secrets missing" error. CI debug builds use a new key per run and cannot match a fixed `SIGNATURE_CHECKSUM`.
+- QR rendering in Aevora Parent: not done. `scripts/make-qr-payload.mjs` produces the QR text only.

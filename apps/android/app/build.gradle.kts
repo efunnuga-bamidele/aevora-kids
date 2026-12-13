@@ -26,7 +26,28 @@ android {
         buildConfigField("String", "SUPABASE_KEY", "\"$supabaseKey\"")
     }
 
-    // TODO(slice: release): sign releases with a fixed key from CI secrets; QR provisioning pins its checksum.
+    // Release signing reads only environment variables (docs/ANDROID_PROVISIONING.md, "Release signing").
+    // CI decodes the ANDROID_KEYSTORE_BASE64 secret to a file and points ANDROID_KEYSTORE_PATH at it.
+    // Without ANDROID_KEYSTORE_PATH, assembleRelease yields app-release-unsigned.apk, which release CI rejects.
+    val releaseKeystore = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull
+    signingConfigs {
+        create("release") {
+            if (releaseKeystore != null) {
+                storeFile = file(releaseKeystore)
+                storePassword = providers.environmentVariable("ANDROID_KEYSTORE_PASSWORD").orNull
+                keyAlias = providers.environmentVariable("ANDROID_KEY_ALIAS").orNull
+                keyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").orNull
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            if (releaseKeystore != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
+    }
 
     buildFeatures {
         compose = true
