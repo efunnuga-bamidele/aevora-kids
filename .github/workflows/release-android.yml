@@ -106,10 +106,19 @@ jobs:
           cd "$RUNNER_TEMP/assets"
           notes="Aevora Kids Android $TAG. For QR setup use provisioning-$TAG.json with scripts/make-qr-payload.mjs (docs/ANDROID_PROVISIONING.md). AevoraParent-Android-$TAG.apk is Aevora Parent for a parent's own Android tablet or phone (docs/SETUP_GUIDE.md)."
           files=("AevoraKids-Android-$TAG.apk" "provisioning-$TAG.json" "AevoraParent-Android-$TAG.apk" SHA256SUMS-android.txt)
-          if [ "$EVENT" = workflow_dispatch ]; then
+          # The Windows release workflow runs on the same tag and may create the release first: then add to it.
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+            body=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body)
+            case "$body" in *"Aevora Kids Android $TAG."*) ;; *)
+              gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes "$body"$'\n\n'"$notes" ;;
+            esac
+          elif [ "$EVENT" = workflow_dispatch ]; then
             gh release create "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" \
               --draft --prerelease --target "$GITHUB_SHA" --title "Aevora Kids Android $TAG" --notes "$notes"
           else
+            # If Windows created it in the meantime, add to it instead.
             gh release create "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" \
-              --verify-tag --title "Aevora Kids Android $TAG" --notes "$notes"
+              --verify-tag --title "Aevora Kids Android $TAG" --notes "$notes" ||
+              gh release upload "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
           fi
