@@ -26,25 +26,29 @@ async function Settings({ searchParams }: { searchParams: PageProps<"/settings">
       <div className="card">
         <p className="muted">Your children&apos;s phones accept SMS commands (like AEVORA LOCK) only from numbers here that are allowed to send them.</p>
         {numbers.data.length === 0 && <p className="muted">No numbers yet.</p>}
-        {numbers.data.map((n) => (
-          <div key={n.id} className="line">
-            <div className="row">
-              <strong>{n.phone}</strong>
-              <span className={n.can_send_sms_commands ? "badge ok" : "badge"}>{n.can_send_sms_commands ? "Can send SMS commands" : "No SMS commands"}</span>
-            </div>
-            <div className="row actions">
-              <form action={setSmsCommands}>
-                <input type="hidden" name="id" value={n.id} />
-                <input type="hidden" name="can_send" value={n.can_send_sms_commands ? "off" : "on"} />
-                <SubmitButton label={n.can_send_sms_commands ? "Stop SMS commands" : "Allow SMS commands"} className="btn secondary small" />
-              </form>
-              <form action={removeParentNumber}>
-                <input type="hidden" name="id" value={n.id} />
-                <SubmitButton label="Remove" className="btn secondary small" />
-              </form>
-            </div>
-          </div>
-        ))}
+        {numbers.data.length > 0 && (
+          <ul className="list flush-in">
+            {numbers.data.map((n) => (
+              <li key={n.id} className="list-row">
+                <span className="list-main">
+                  <strong>{n.phone}</strong>
+                  <span className={n.can_send_sms_commands ? "status ok" : "status muted"}>{n.can_send_sms_commands ? "Can send SMS commands" : "No SMS commands"}</span>
+                </span>
+                <div className="btns">
+                  <form action={setSmsCommands}>
+                    <input type="hidden" name="id" value={n.id} />
+                    <input type="hidden" name="can_send" value={n.can_send_sms_commands ? "off" : "on"} />
+                    <SubmitButton label={n.can_send_sms_commands ? "Stop SMS commands" : "Allow SMS commands"} className="btn secondary small" />
+                  </form>
+                  <form action={removeParentNumber}>
+                    <input type="hidden" name="id" value={n.id} />
+                    <SubmitButton label="Remove" className="btn secondary small" />
+                  </form>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
       <ActionForm action={addParentNumber} submitLabel="Add number">
         <label htmlFor="phone">Phone number</label>

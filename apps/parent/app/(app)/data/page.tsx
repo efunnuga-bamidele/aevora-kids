@@ -48,14 +48,15 @@ async function Data({ searchParams }: { searchParams: PageProps<"/data">["search
     <input id={id} name="limit_mb" type="number" inputMode="numeric" min={0} max={MAX_MB} step={1} required defaultValue={value ?? undefined} />
   );
   const remove = (r: StoredRule, label: ReactNode) => (
-    <div key={r.id} className="row line">
-      <span>{label}</span>
+    <li key={r.id} className="list-row">
+      <span className="list-main">{label}</span>
       <form action={removeDataRule}>
         <input type="hidden" name="id" value={r.id} /><input type="hidden" name="child_id" value={child.id} /><input type="hidden" name="network" value={network} />
         <SubmitButton label="Remove" className="btn secondary small" />
       </form>
-    </div>
+    </li>
   );
+  const rows = (items: ReactNode[]) => (items.length > 0 ? <ul className="list flush-in">{items}</ul> : null);
 
   return (
     <>
@@ -69,9 +70,16 @@ async function Data({ searchParams }: { searchParams: PageProps<"/data">["search
 
       <h2>Used today</h2>
       <div className="card">
-        <p><strong>{formatMb(total)}</strong>{limitToday ? ` of ${formatMb(limitToday.limit_mb)} today` : " today (no daily limit)"}</p>
-        {usage.length === 0 && <p className="muted">No {NETWORK_LABEL[network].toLowerCase()} used today yet.</p>}
-        {usage.map((u) => <div key={u.app} className="row line"><span>{u.app}</span><span className="muted">{formatMb(u.mb)}</span></div>)}
+        <p className="big-num">{formatMb(total)}</p>
+        <p className="muted">{limitToday ? `of ${formatMb(limitToday.limit_mb)} today` : "today (no daily limit)"}</p>
+        {usage.length === 0 ? <p className="muted">No {NETWORK_LABEL[network].toLowerCase()} used today yet.</p> : (
+          <table className="table">
+            <thead><tr><th scope="col">App</th><th scope="col" className="num">Used</th></tr></thead>
+            <tbody>
+              {usage.map((u) => <tr key={u.app}><td>{u.app}</td><td className="num">{formatMb(u.mb)}</td></tr>)}
+            </tbody>
+          </table>
+        )}
       </div>
 
       {network === "mobile" && (
@@ -80,7 +88,7 @@ async function Data({ searchParams }: { searchParams: PageProps<"/data">["search
           <div className="card">
             <p className="muted">Only these apps may use mobile data. Aevora, approved WhatsApp and calls/SMS always work.</p>
             {of("strict_allow").length === 0 && <p className="muted">No apps allowed yet, so other apps cannot use mobile data.</p>}
-            {of("strict_allow").map((r) => remove(r, r.app))}
+            {rows(of("strict_allow").map((r) => remove(r, r.app)))}
           </div>
           <ActionForm action={save} submitLabel="Allow app">
             {hidden("strict_allow")}
@@ -104,13 +112,13 @@ async function Data({ searchParams }: { searchParams: PageProps<"/data">["search
         );
       })}
       {(["daily", "weekly", "monthly"] as const).some((k) => of(k).length) && (
-        <div className="card">{(["daily", "weekly", "monthly"] as const).flatMap((k) => of(k).map((r) => remove(r, `${k[0].toUpperCase()}${k.slice(1)}: ${formatMb(r.limit_mb ?? 0)}`)))}</div>
+        <div className="card">{rows((["daily", "weekly", "monthly"] as const).flatMap((k) => of(k).map((r) => remove(r, `${k[0].toUpperCase()}${k.slice(1)}: ${formatMb(r.limit_mb ?? 0)}`))))}</div>
       )}
 
       <h2>Day of the week</h2>
       <div className="card">
         <p className="muted">Replaces the daily limit on that day.</p>
-        {of("weekday").sort((a, b) => (a.weekday ?? 0) - (b.weekday ?? 0)).map((r) => remove(r, `${WEEKDAYS[(r.weekday ?? 1) - 1]}: ${formatMb(r.limit_mb ?? 0)}`))}
+        {rows(of("weekday").sort((a, b) => (a.weekday ?? 0) - (b.weekday ?? 0)).map((r) => remove(r, `${WEEKDAYS[(r.weekday ?? 1) - 1]}: ${formatMb(r.limit_mb ?? 0)}`)))}
       </div>
       <ActionForm action={save} submitLabel="Save day">
         {hidden("weekday")}
@@ -126,7 +134,7 @@ async function Data({ searchParams }: { searchParams: PageProps<"/data">["search
       <h2>Specific dates</h2>
       <div className="card">
         <p className="muted">Replaces the daily and day-of-week limits on that date.</p>
-        {of("date").sort((a, b) => (a.on_date ?? "").localeCompare(b.on_date ?? "")).map((r) => remove(r, `${r.on_date}: ${formatMb(r.limit_mb ?? 0)}`))}
+        {rows(of("date").sort((a, b) => (a.on_date ?? "").localeCompare(b.on_date ?? "")).map((r) => remove(r, `${r.on_date}: ${formatMb(r.limit_mb ?? 0)}`)))}
       </div>
       <ActionForm action={save} submitLabel="Save date">
         {hidden("date")}
@@ -139,7 +147,7 @@ async function Data({ searchParams }: { searchParams: PageProps<"/data">["search
       <h2>Per-app limits</h2>
       <div className="card">
         {of("per_app").length === 0 && <p className="muted">No per-app limits.</p>}
-        {of("per_app").map((r) => remove(r, `${r.app}: ${formatMb(usedMb(r.app ?? ""))} of ${formatMb(r.limit_mb ?? 0)} today`))}
+        {rows(of("per_app").map((r) => remove(r, `${r.app}: ${formatMb(usedMb(r.app ?? ""))} of ${formatMb(r.limit_mb ?? 0)} today`)))}
       </div>
       <ActionForm action={save} submitLabel="Save app limit">
         {hidden("per_app")}
@@ -152,7 +160,7 @@ async function Data({ searchParams }: { searchParams: PageProps<"/data">["search
       <h2>Allowed times</h2>
       <div className="card">
         <p className="muted">If you add times, {NETWORK_LABEL[network].toLowerCase()} only works inside them (from the start time up to, not including, the end time).</p>
-        {of("window").sort((a, b) => (a.time_window?.from ?? "").localeCompare(b.time_window?.from ?? "")).map((r) => remove(r, `${r.time_window?.from} to ${r.time_window?.to}`))}
+        {rows(of("window").sort((a, b) => (a.time_window?.from ?? "").localeCompare(b.time_window?.from ?? "")).map((r) => remove(r, `${r.time_window?.from} to ${r.time_window?.to}`)))}
       </div>
       <ActionForm action={save} submitLabel="Add time">
         {hidden("window")}
