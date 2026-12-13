@@ -244,11 +244,12 @@ class SyncEngineTest {
 
     @Test
     fun `a command whose id is not a lowercase UUID is acked failed, never stored or run`() {
-        queue(json(signed("c1", "lock")), json(signed(id(8).uppercase(), "lock")))
+        val upper = "5F0C3A8E-1B2D-4C6E-9F10-2A3B4C5D6E7F"
+        queue(json(signed("c1", "lock")), json(signed(upper, "lock")))
         engine.cycle()
         assertEquals(emptyList<String>(), actions.calls)
         assertEquals(emptyMap<String, String>(), settings.handledCommands)
-        assertEquals(listOf("c1" to "failed", id(8).uppercase() to "failed"), acks())
+        assertEquals(listOf("c1" to "failed", upper to "failed"), acks())
     }
 
     @Test
