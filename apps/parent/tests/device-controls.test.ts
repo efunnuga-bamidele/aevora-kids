@@ -128,3 +128,21 @@ describe("appRows", () => {
     expect(isShown({ ...settings, state: "off" }, false)).toBe(true);
   });
 });
+
+describe("parts of Android cannot be turned off or banned", () => {
+  const form = (fields: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(fields)) f.set(k, v); return f; };
+  it("refuses banning or pausing system packages, but allows turning them back on", async () => {
+    const { parseControlForm } = await import("@/lib/device-controls");
+    for (const pkg of ["com.android.phone", "com.google.android.gms", "android.ext.services", "com.google.android.networkstack"]) {
+      expect(parseControlForm(form({ control: "ban", package: pkg })).ok).toBe(false);
+      expect(parseControlForm(form({ control: "app", package: pkg, state: "off" })).ok).toBe(false);
+      expect(parseControlForm(form({ control: "app", package: pkg, state: "on" })).ok).toBe(true);
+    }
+  });
+  it("still allows normal apps, including Chrome and YouTube", async () => {
+    const { parseControlForm } = await import("@/lib/device-controls");
+    for (const pkg of ["com.android.chrome", "com.google.android.youtube", "com.zhiliaoapp.musically"]) {
+      expect(parseControlForm(form({ control: "ban", package: pkg })).ok).toBe(true);
+    }
+  });
+});

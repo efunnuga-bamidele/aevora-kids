@@ -16,6 +16,12 @@
          access. Asked for with the notification permission, and before pairing from the in-app field. -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
+    <!-- Locate (a parent's `locate` command): granted by the app itself as Device Owner. The fix is taken in the sync
+         worker, with no activity or foreground service, which on Android 10+ is background location access. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+
     <!-- Data firewall: every installed app that holds INTERNET is a candidate, launcher icon or not. -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
 
@@ -40,6 +46,7 @@
 
     <!-- No backup: the settings are encrypted with a Keystore key that never leaves this phone. -->
     <application
+        android:name=".NovrinApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"

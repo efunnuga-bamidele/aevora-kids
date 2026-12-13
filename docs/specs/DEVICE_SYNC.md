@@ -87,6 +87,30 @@ after boot, after enrolment and after an `apply_rules` command. Each cycle, in t
    Each queued item carries a client-generated UUID `id`, so a retried upload after a lost response is ignored
    (`Prefer: resolution=ignore-duplicates` on insert).
 
+### 3.5 App and device controls, installed apps, location (Android)
+
+`rule_set.device_controls` (fetched with the rules; absent or invalid fields take the default):
+
+```json
+{ "installs": "none|store|all", "usb_file_transfer": false, "camera": true, "safe_browsing": false,
+  "apps": { "<package>": "off|banned" }, "protected_apps": ["<package>"] }
+```
+
+`installs` none blocks every install, store allows the Play Store only, all allows unknown sources too. `off` suspends
+the app; `banned` hides it (`setApplicationHidden`), also when it is installed later: the phone re-applies the controls
+on every sync and as soon as a package is added or replaced. `protected_apps` cannot be uninstalled. Novrin Kids itself
+and the apps LOCK never suspends are never touched.
+
+Installed apps, `device_app(device_id, package, label, system)`: the apps with a launcher icon plus the apps Novrin hid
+for a ban (so their rows stay), never Novrin Kids; labels at most 200 characters. Upserted with
+`POST /rest/v1/device_app?on_conflict=device_id,package` (`Prefer: resolution=merge-duplicates`), then
+`DELETE /rest/v1/device_app?device_id=eq.<id>&package=not.in.(<packages>)` removes the apps gone. At most once per
+24 hours unless the set changed; on mobile data only if never uploaded.
+
+Location, `device_location(device_id, lat, lng, accuracy_m, at)`: written only for a `locate` command (section 4) with
+`POST /rest/v1/device_location?on_conflict=device_id` (`Prefer: resolution=merge-duplicates`); `at` is the fix time,
+ISO 8601 UTC. The phone never logs coordinates. On release the location permissions are handed back.
+
 ## 4. Commands and signatures
 
 Kinds and payloads (payload values are **strings, integers or booleans only**; no floats, no nesting):
@@ -102,6 +126,7 @@ Kinds and payloads (payload values are **strings, integers or booleans only**; n
 | `status` | — | heartbeat now |
 | `setup_mode` | `minutes` (0–240) | Android: allow adding/removing accounts and USB debugging for `minutes` from when it runs; `0` ends setup mode now. Windows: no-op, acknowledged `done` |
 | `release` | — (only `expires_at`; any other key is `bad_payload`) | Android: acknowledge it, lift every Novrin restriction and stop being Device Owner, so the phone is back to normal and Novrin Kids can be uninstalled. Windows: not supported, acknowledged `failed` (agent event: "not supported on Windows; use uninstall.ps1") |
+| `locate` | — (only `expires_at`; any other key is `bad_payload`) | Android: find the phone (current fix, 30 s, else the freshest last-known one) and upsert `device_location`; acknowledged `done`, or `failed` when there is no fix. Windows: not supported |
 
 Every payload has `expires_at` (ISO 8601 UTC, `YYYY-MM-DDTHH:MM:SSZ`), at most **24 h** after issue. A device
 refuses a command after `expires_at` (device clock).

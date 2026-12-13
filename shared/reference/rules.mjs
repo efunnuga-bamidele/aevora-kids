@@ -162,7 +162,7 @@ export function commandSignature(key, cmd) {
   return crypto.createHmac('sha256', key).update(commandMessage(cmd), 'utf8').digest('hex');
 }
 
-const COMMAND_KINDS = new Set(['lock', 'unlock', 'bedtime', 'bonus', 'data', 'apply_rules', 'status', 'setup_mode', 'release']);
+const COMMAND_KINDS = new Set(['lock', 'unlock', 'bedtime', 'bonus', 'data', 'apply_rules', 'status', 'setup_mode', 'release', 'locate']);
 
 /** Device-side check. Returns 'ok' or the reason it is refused. nowIso: device clock, ISO 8601 UTC. */
 export function verifyCommand(key, cmd, nowIso) {

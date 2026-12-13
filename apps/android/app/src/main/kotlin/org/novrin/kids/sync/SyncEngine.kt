@@ -52,6 +52,10 @@ class SyncEngine(
      * ([org.novrin.kids.policy.PolicyManager.release]), and cancel the app's jobs. The engine then forgets the enrolment.
      */
     private val released: () -> Unit = {},
+    /** The installed apps for the `device_app` list (DEVICE_SYNC.md 3.5); null skips the upload. */
+    private val apps: AppSource? = null,
+    /** Finds the phone for a `locate` command; null acks it failed. */
+    private val locator: Locator? = null,
 ) {
     enum class Outcome { NOT_ENROLLED, OK, OFFLINE, AUTH_FAILED, RELEASED }
 
@@ -66,6 +70,7 @@ class SyncEngine(
             if (releasedNow) return Outcome.RELEASED
             if (rulesDue(metered(), settings.rulesFetchedAt, clock.nowMillis())) step { rules(childId) }
             uploads()
+            step { appList(deviceId) }
             Outcome.OK
         } catch (e: AuthException) {
             Outcome.AUTH_FAILED
@@ -170,6 +175,7 @@ class SyncEngine(
             }
             "status" -> heartbeat()
             "apply_rules" -> settings.rulesFetchedAt = 0L // due now: the rules step follows in this same cycle
+            "locate" -> return locate(cmd.deviceId)
         }
         true
     } catch (e: IOException) {
@@ -177,6 +183,53 @@ class SyncEngine(
     } catch (e: RuntimeException) {
         false
     }
+
+    /**
+     * Uploads one fix to `device_location`. False (acked failed) when there is no locator or no fix, or the upload
+     * fails. Coordinates are never logged.
+     */
+    private fun locate(deviceId: String): Boolean {
+        val fix = locator?.currentFix() ?: return false
+        val body = buildJsonObject {
+            put("device_id", deviceId); put("lat", fix.lat); put("lng", fix.lng); put("accuracy_m", fix.accuracyM)
+            put("at", Instant.ofEpochMilli(fix.atMillis).truncatedTo(ChronoUnit.SECONDS).toString())
+        }
+        return try {
+            backend.rest("POST", "/rest/v1/device_location?on_conflict=device_id", body.toString(), MERGE)
+            true
+        } catch (e: IOException) {
+            false
+        }
+    }
+
+    /**
+     * The installed-app list (`device_app`): upserts every launchable app plus the apps Novrin hid for a ban (they leave
+     * the launcher, and their rows must stay so the parent can lift the ban), then deletes the rows of packages gone.
+     * At most once per [APPS_INTERVAL_MS] unless the set changed; on mobile data only if never uploaded.
+     */
+    private fun appList(deviceId: String) {
+        val source = apps ?: return
+        val launchable = source.launchable()
+        val hidden = settings.controlsHidden.filter { p -> launchable.none { it.pkg == p } }.mapNotNull(source::app)
+        val list = (launchable + hidden).filter { it.pkg != DeviceControls.SELF && DeviceControls.isPackageName(it.pkg) }
+            .distinctBy { it.pkg }.sortedBy { it.pkg }
+        if (list.isEmpty()) return // never wipe the parent's list on a failed read
+        val digest = sha256(deviceId + "\n" + list.joinToString("\n") { it.pkg })
+        val now = clock.nowMillis()
+        val last = settings.appsUploadedAt
+        val due = last <= 0L || now < last || now - last >= APPS_INTERVAL_MS || digest != settings.appsUploadedDigest
+        if (!due || (metered() && last > 0L)) return
+        val rows = JsonArray(list.map { a ->
+            buildJsonObject { put("device_id", deviceId); put("package", a.pkg); put("label", a.label.take(200)); put("system", a.system) }
+        })
+        backend.rest("POST", "/rest/v1/device_app?on_conflict=device_id,package", rows.toString(), MERGE)
+        backend.rest("DELETE", "/rest/v1/device_app?device_id=eq.$deviceId&package=not.in.(${list.joinToString(",") { it.pkg }})")
+        settings.appsUploadedAt = now
+        settings.appsUploadedDigest = digest
+    }
+
+    private fun sha256(s: String): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(s.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 
     private fun rules(childId: String) {
         for ((table, path) in listOf(
@@ -225,6 +278,8 @@ class SyncEngine(
         const val MAX_UPLOAD_ATTEMPTS = 3
         const val METERED_RULES_INTERVAL_MS = 6 * 60 * 60 * 1000L
         private val REJECTED = setOf(400, 409, 422)
+        const val APPS_INTERVAL_MS = 24 * 60 * 60 * 1000L
+        private val MERGE = mapOf("Prefer" to "resolution=merge-duplicates")
 
         /**
          * Whether to fetch the rules this cycle. Unmetered: always. On mobile data only when due: never fetched
@@ -233,6 +288,26 @@ class SyncEngine(
         fun rulesDue(metered: Boolean, lastFetchedAt: Long, now: Long): Boolean =
             !metered || lastFetchedAt <= 0L || now < lastFetchedAt || now - lastFetchedAt >= METERED_RULES_INTERVAL_MS
     }
+}
+
+/** An installed app as listed in `device_app`. */
+data class InstalledApp(val pkg: String, val label: String, val system: Boolean)
+
+/** The phone's apps, behind an interface so tests can fake them. */
+interface AppSource {
+    /** Apps with a launcher activity. */
+    fun launchable(): List<InstalledApp>
+
+    /** One installed app, hidden ones included; null if not installed. */
+    fun app(pkg: String): InstalledApp?
+}
+
+/** A position fix. */
+data class Fix(val lat: Double, val lng: Double, val accuracyM: Double, val atMillis: Long)
+
+/** Finds the phone; blocks up to its timeout. Null when there is no fix. */
+fun interface Locator {
+    fun currentFix(): Fix?
 }
 
 /** Store-and-forward queue (DEVICE_SYNC.md 3.4), kept in the protected store. */

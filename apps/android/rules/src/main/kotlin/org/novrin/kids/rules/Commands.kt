@@ -28,7 +28,7 @@ enum class VerifyResult(val wire: String) {
 
 /** Command signatures, DEVICE_SYNC.md section 4. Mirrors `verifyCommand` in shared/reference/rules.mjs. */
 object Commands {
-    val KINDS = setOf("lock", "unlock", "bedtime", "bonus", "data", "apply_rules", "status", "setup_mode", "release")
+    val KINDS = setOf("lock", "unlock", "bedtime", "bonus", "data", "apply_rules", "status", "setup_mode", "release", "locate")
     private val EXPIRES = Regex("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$")
 
     /** Canonical JSON: keys sorted, no whitespace, JSON.stringify escaping. Throws IllegalArgumentException for other value types. */
@@ -75,7 +75,7 @@ object Commands {
                 "add" -> extra == setOf("mode", "mb") && intIn(p["mb"], 1..2048)
                 else -> false
             }
-            // lock, unlock, status, apply_rules, release: `expires_at` only.
+            // lock, unlock, status, apply_rules, release, locate: `expires_at` only.
             else -> extra.isEmpty()
         }
         return if (ok) VerifyResult.OK else VerifyResult.BAD_PAYLOAD
