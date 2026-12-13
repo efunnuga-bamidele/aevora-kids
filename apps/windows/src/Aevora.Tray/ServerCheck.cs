@@ -6,28 +6,19 @@ namespace Aevora.Tray;
 
 /// <summary>
 /// Checks that the other end of the pipe is the Aevora service, not a program a child started under the same pipe
-/// name: the server process must be the AevoraAgent service's process, or run &lt;InstallDir&gt;\Agent\Aevora.Agent.exe.
+/// name: the server process must be the running AevoraAgent service's process, as the Service Control Manager reports it.
+/// (Not the image path: a child can start a copy of Aevora.Agent.exe as a console program and create the pipe first.)
 /// </summary>
 internal static class ServerCheck
 {
     /// <summary>Must match AgentHost.ServiceName.</summary>
     private const string ServiceName = "AevoraAgent";
-    private const uint ProcessQueryLimitedInformation = 0x1000;
     private const uint ScManagerConnect = 0x0001;
     private const uint ServiceQueryStatus = 0x0004;
     private const int ScStatusProcessInfo = 0;
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool GetNamedPipeServerProcessId(SafePipeHandle pipe, out uint processId);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool CloseHandle(IntPtr handle);
-
-    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "QueryFullProcessImageNameW")]
-    private static extern bool QueryFullProcessImageName(IntPtr process, int flags, [Out] char[] buffer, ref int size);
 
     [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "OpenSCManagerW")]
     private static extern IntPtr OpenSCManager(string? machine, string? database, uint access);
@@ -44,10 +35,7 @@ internal static class ServerCheck
     public static bool IsAevoraService(NamedPipeClientStream pipe)
     {
         if (!GetNamedPipeServerProcessId(pipe.SafePipeHandle, out uint pid) || pid == 0) return false;
-        if (ServicePid() == pid) return true;
-        var installDir = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory));
-        if (installDir is null || ImagePath(pid) is not { } image) return false;
-        return string.Equals(Path.GetFullPath(image), Path.Combine(installDir, "Agent", "Aevora.Agent.exe"), StringComparison.OrdinalIgnoreCase);
+        return ServicePid() == pid;
     }
 
     /// <summary>The running service's process id from the Service Control Manager, or null.</summary>
@@ -67,18 +55,5 @@ internal static class ServerCheck
             finally { CloseServiceHandle(service); }
         }
         finally { CloseServiceHandle(scm); }
-    }
-
-    private static string? ImagePath(uint pid)
-    {
-        IntPtr h = OpenProcess(ProcessQueryLimitedInformation, false, pid);
-        if (h == IntPtr.Zero) return null;
-        try
-        {
-            var buffer = new char[1024];
-            int size = buffer.Length;
-            return QueryFullProcessImageName(h, 0, buffer, ref size) ? new string(buffer, 0, size) : null;
-        }
-        finally { CloseHandle(h); }
     }
 }

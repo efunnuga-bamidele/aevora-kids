@@ -106,6 +106,7 @@ jobs:
           New-Item -ItemType Directory -Path $planted -Force | Out-Null
           Set-Content -Path (Join-Path $planted 'keep.txt') -Value 'not ours'
           New-Item -ItemType Junction -Path $dataDir -Target $planted | Out-Null
+          $plantedSddl = (Get-Acl $planted).Sddl + '|' + (Get-Acl (Join-Path $planted 'keep.txt')).Sddl
 
           # Install twice: first run creates the account, second run must be a clean no-op repair.
           & ./publish/install.ps1 -ChildUser $user -ChildPassword $password -TotpSecretHex $secret
@@ -134,6 +135,7 @@ jobs:
           Check ((Get-Content (Join-Path $dataDir 'secrets.json') -Raw | ConvertFrom-Json).totp_secret_hex -eq $secret) 'secret written'
           Check (-not ((Get-Item $dataDir -Force).Attributes -band [System.IO.FileAttributes]::ReparsePoint)) 'planted junction replaced by a real data folder'
           Check (Test-Path (Join-Path $planted 'keep.txt')) 'junction target left untouched'
+          Check (((Get-Acl $planted).Sddl + '|' + (Get-Acl (Join-Path $planted 'keep.txt')).Sddl) -eq $plantedSddl) 'junction target ACLs unchanged'
           function Sids($acl) { @($acl.Access | ForEach-Object { $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value } | Sort-Object -Unique) }
           $dataAcl = Get-Acl $dataDir
           Check ($dataAcl.AreAccessRulesProtected -and ((Sids $dataAcl) -join ',') -eq 'S-1-5-18,S-1-5-32-544') "data folder: SYSTEM and Administrators only ($((Sids $dataAcl) -join ','))"
@@ -163,12 +165,33 @@ jobs:
           Check (-not (Select-String -Path $hosts -SimpleMatch '# BEGIN Aevora' -Quiet)) 'hosts block removed'
           Check ([bool](Get-LocalUser -Name $user -ErrorAction SilentlyContinue)) 'child account kept'
 
+          # A folder outside the data folder that a planted junction points to: it must never be changed or emptied.
+          $marker = Join-Path $env:TEMP 'aevora-marker'
+          New-Item -ItemType Directory -Path $marker -Force | Out-Null
+          Set-Content -Path (Join-Path $marker 'marker.txt') -Value 'must survive'
+          function Get-MarkerSddl { (Get-Acl $marker).Sddl + '|' + (Get-Acl (Join-Path $marker 'marker.txt')).Sddl }
+          function Check-Marker([string] $when, [string] $before) {
+            Check (Test-Path (Join-Path $marker 'marker.txt')) "$when`: junction target's marker file still there"
+            $after = Get-MarkerSddl
+            Check ($after -eq $before) "$when`: junction target's ACLs unchanged (before $before; after $after)"
+          }
+          function Get-Aside { @(Get-ChildItem -LiteralPath $env:ProgramData -Directory -Force -Filter 'Aevora.untrusted-*') }
+          function Check-Aside([string] $when, [int] $countBefore) {
+            $aside = Get-Aside
+            Check ($aside.Count -eq $countBefore + 1) "$when`: planted folder renamed aside ($($aside.Name -join ', '))"
+            $newest = $aside | Sort-Object Name | Select-Object -Last 1
+            $owner = (New-Object System.Security.Principal.NTAccount((Get-Acl $newest.FullName).Owner)).Translate([System.Security.Principal.SecurityIdentifier]).Value
+            Check ($owner -eq 'S-1-5-32-544') "$when`: folder moved aside is owned by Administrators ($owner)"
+          }
+
           # A data folder a child made before installation: owned by the child, every item denying Everyone (so
-          # Administrators and SYSTEM too). Built bottom-up so each step can still reach the next item.
+          # Administrators and SYSTEM too), with a junction inside to the marker folder. Built bottom-up so each step
+          # can still reach the next item.
           function New-DenyFolder {
             $sub = Join-Path $dataDir 'sub'; $file = Join-Path $sub 'planted.txt'
             New-Item -ItemType Directory -Path $sub -Force | Out-Null
             Set-Content -Path $file -Value 'child'
+            New-Item -ItemType Junction -Path (Join-Path $dataDir 'link') -Target $marker | Out-Null
             foreach ($p in @($file, $sub, $dataDir)) {
               & icacls.exe $p /setowner $user /q | Out-Null
               Check ($LASTEXITCODE -eq 0) "planted $p owned by $user"
@@ -179,7 +202,7 @@ jobs:
             Check $denied 'planted data folder denies Administrators'
           }
           function Check-SecureDataFolder([string] $when) {
-            Check (-not (Test-Path (Join-Path $dataDir 'sub'))) "$when`: planted contents removed"
+            Check (-not (Test-Path (Join-Path $dataDir 'sub')) -and -not (Test-Path (Join-Path $dataDir 'link'))) "$when`: planted contents not in the new folder"
             $acl = Get-Acl $dataDir
             $owner = (New-Object System.Security.Principal.NTAccount($acl.Owner)).Translate([System.Security.Principal.SecurityIdentifier]).Value
             Check ($owner -eq 'S-1-5-32-544') "$when`: data folder owned by Administrators ($owner)"
@@ -187,31 +210,55 @@ jobs:
             Check (-not ($acl.Access | Where-Object { $_.AccessControlType -eq 'Deny' })) "$when`: no Deny entries left"
           }
 
-          # The installer takes the folder over (takeown + icacls /reset), deletes and recreates it.
+          # The installer takes the folder itself over through one handle, renames it aside unopened and recreates it.
           Write-Host 'step: plant deny folder before install'
           New-DenyFolder
+          $markerBefore = Get-MarkerSddl; $asideBefore = (Get-Aside).Count
           Write-Host 'step: install over the deny folder'
           & ./publish/install.ps1 -ChildUser $user -TotpSecretHex $secret
           Check-SecureDataFolder 'installer'
+          Check-Aside 'installer' $asideBefore
+          Check-Marker 'installer' $markerBefore
           Check ((Get-Service AevoraAgent).Status -eq 'Running') 'installer: service running after replacing a deny-ACL folder'
 
-          # The service does the same at start (SetOwner with SeTakeOwnershipPrivilege), with the installer not involved.
+          # The service does the same at start (through a handle, with backup/restore/take-ownership privileges), with the
+          # installer not involved.
           Stop-Service AevoraAgent -Force
           Get-Process -Name 'Aevora.Agent' -ErrorAction SilentlyContinue | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue
           Remove-Item -LiteralPath $dataDir -Recurse -Force
           Write-Host 'step: plant deny folder before a bare service start'
           New-DenyFolder
+          $markerBefore = Get-MarkerSddl; $asideBefore = (Get-Aside).Count
           Write-Host 'step: start service over the deny folder'
           Start-AgentBounded
           for ($i = 0; $i -lt 30 -and (Test-Path (Join-Path $dataDir 'sub')); $i++) { Start-Sleep 1 }
           Start-Sleep 3
           Check ((Get-Service AevoraAgent).Status -eq 'Running') 'service: still running after replacing a deny-ACL folder'
           Check-SecureDataFolder 'service'
+          Check-Aside 'service' $asideBefore
+          Check-Marker 'service' $markerBefore
+
+          # A junction planted at the data folder before a bare service start is deleted as a link, never followed.
+          Stop-Service AevoraAgent -Force
+          Get-Process -Name 'Aevora.Agent' -ErrorAction SilentlyContinue | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue
+          Remove-Item -LiteralPath $dataDir -Recurse -Force
+          Write-Host 'step: plant a junction to the marker folder before a bare service start'
+          New-Item -ItemType Junction -Path $dataDir -Target $marker | Out-Null
+          $markerBefore = Get-MarkerSddl
+          Start-AgentBounded
+          for ($i = 0; $i -lt 30 -and ((Get-Item $dataDir -Force).Attributes -band [System.IO.FileAttributes]::ReparsePoint); $i++) { Start-Sleep 1 }
+          Start-Sleep 3
+          Check ((Get-Service AevoraAgent).Status -eq 'Running') 'service: still running after replacing a junction'
+          Check (-not ((Get-Item $dataDir -Force).Attributes -band [System.IO.FileAttributes]::ReparsePoint)) 'service: planted junction replaced by a real data folder'
+          Check (-not (Test-Path (Join-Path $dataDir 'marker.txt'))) 'service (junction): marker not in the new folder'
+          Check-SecureDataFolder 'service (junction)'
+          Check-Marker 'service (junction)' $markerBefore
 
           & ./publish/uninstall.ps1
           Check (-not (Get-Service AevoraAgent -ErrorAction SilentlyContinue)) 'service removed again'
           Check (-not (Test-Path $dataDir)) 'data folder removed again'
           Remove-Item -LiteralPath $planted -Recurse -Force
+          Remove-Item -LiteralPath $marker -Recurse -Force
       - uses: actions/upload-artifact@v7
         with:
           name: aevora-windows-win-x64

@@ -158,21 +158,125 @@ function Get-UntrustedReason {
     return $null
 }
 
-# A folder a child created may deny Administrators everything, so it could not be deleted. Make Administrators its
-# owner (takeown /a) and reset its ACL to the inherited one (icacls /reset), then do the same inside it, top down.
-# Links inside are deleted as links, never followed: "takeown /r" and "icacls /t" could follow a planted junction
-# out of the folder and change the ownership of system files.
-function Reset-OwnershipForDelete {
-    param([string] $Path)
-    $output = & takeown.exe /f $Path /a
-    if ($LASTEXITCODE -ne 0) { throw "takeown /f $Path /a failed with exit code ${LASTEXITCODE}: $output" }
-    $output = & icacls.exe $Path /reset /q
-    if ($LASTEXITCODE -ne 0) { throw "icacls $Path /reset failed with exit code ${LASTEXITCODE}: $output" }
-    if (-not (Get-Item -LiteralPath $Path -Force).PSIsContainer) { return }
-    foreach ($child in @(Get-ChildItem -LiteralPath $Path -Force)) {
-        if ($child.Attributes -band [System.IO.FileAttributes]::ReparsePoint) { $child.Delete() }
-        else { Reset-OwnershipForDelete $child.FullName }
+# Takes an existing data folder that is not ours out of the way without walking or changing anything inside it. A
+# child could have created it before installation and keep swapping it, or something in it, for a junction to a
+# system folder: takeown, icacls (whose ACL changes propagate down the tree), Get-ChildItem and Remove-Item -Recurse
+# all work by path and follow junctions. So, like the service (FolderSecurity in AgentHost.cs), this opens the item
+# at that name once, as itself (a link is not followed), with backup semantics (so its ACL cannot refuse
+# Administrators), and works only through that handle: a link or a file is deleted (only that name; a link's target is
+# not touched); a real folder is given owner Administrators and a SYSTEM + Administrators ACL on itself only (nothing
+# propagated), then renamed aside, unopened, to <name>.untrusted-<time>. Returns what was done, for the warning.
+$UntrustedFolderSource = @'
+using System;
+using System.ComponentModel;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using System.Text;
+using Microsoft.Win32.SafeHandles;
+
+namespace AevoraInstall
+{
+    public static class UntrustedFolder
+    {
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        static extern SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct ByHandleFileInformation { public uint Attributes, C1, C2, A1, A2, W1, W2, Volume, SizeHigh, SizeLow, Links, IndexHigh, IndexLow; }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool GetFileInformationByHandle(SafeFileHandle file, out ByHandleFileInformation info);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool SetFileInformationByHandle(SafeFileHandle file, int infoClass, byte[] info, int size);
+
+        [DllImport("advapi32.dll", SetLastError = true)]
+        static extern bool SetKernelObjectSecurity(SafeFileHandle handle, uint securityInformation, byte[] securityDescriptor);
+
+        [DllImport("kernel32.dll")]
+        static extern IntPtr GetCurrentProcess();
+
+        [DllImport("kernel32.dll")]
+        static extern bool CloseHandle(IntPtr handle);
+
+        [DllImport("advapi32.dll", SetLastError = true)]
+        static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+
+        [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        static extern bool LookupPrivilegeValueW(string systemName, string name, out long luid);
+
+        [StructLayout(LayoutKind.Sequential, Pack = 4)]
+        struct TokenPrivileges { public int Count; public long Luid; public uint Attributes; }
+
+        [DllImport("advapi32.dll", SetLastError = true)]
+        static extern bool AdjustTokenPrivileges(IntPtr token, bool disableAll, ref TokenPrivileges state, int length, IntPtr previous, IntPtr returnLength);
+
+        static void SetPrivilege(string name, bool enable)
+        {
+            IntPtr token;
+            if (!OpenProcessToken(GetCurrentProcess(), 0x28, out token)) throw new Win32Exception(Marshal.GetLastWin32Error());
+            try
+            {
+                long luid;
+                if (!LookupPrivilegeValueW(null, name, out luid)) throw new Win32Exception(Marshal.GetLastWin32Error(), name);
+                TokenPrivileges tp = new TokenPrivileges { Count = 1, Luid = luid, Attributes = enable ? 2u : 0u };
+                if (!AdjustTokenPrivileges(token, false, ref tp, 0, IntPtr.Zero, IntPtr.Zero)) throw new Win32Exception(Marshal.GetLastWin32Error(), name);
+                if (Marshal.GetLastWin32Error() == 1300) throw new Win32Exception(1300, name + " is not held by this account");
+            }
+            finally { CloseHandle(token); }
+        }
+
+        public static string MoveAside(string path)
+        {
+            string[] privileges = { "SeBackupPrivilege", "SeRestorePrivilege", "SeTakeOwnershipPrivilege" };
+            foreach (string p in privileges) SetPrivilege(p, true);
+            try
+            {
+                // READ_CONTROL | WRITE_DAC | WRITE_OWNER | DELETE; share all; OPEN_EXISTING; BACKUP_SEMANTICS | OPEN_REPARSE_POINT
+                using (SafeFileHandle handle = CreateFileW(path, 0xF0000, 7, IntPtr.Zero, 3, 0x02200000, IntPtr.Zero))
+                {
+                    if (handle.IsInvalid) throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not open " + path);
+                    ByHandleFileInformation info;
+                    if (!GetFileInformationByHandle(handle, out info)) throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not read " + path);
+                    FileAttributes attributes = (FileAttributes)info.Attributes;
+                    bool link = (attributes & FileAttributes.ReparsePoint) != 0;
+                    if (link || (attributes & FileAttributes.Directory) == 0)
+                    {
+                        // FileDispositionInfo: deleted when the handle closes.
+                        if (!SetFileInformationByHandle(handle, 4, new byte[] { 1 }, 1)) throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not delete " + path);
+                        return link ? "the link was deleted (its target was not touched)" : "the file was deleted";
+                    }
+                    SecurityIdentifier admins = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+                    DirectorySecurity security = new DirectorySecurity();
+                    security.SetOwner(admins);
+                    security.SetAccessRuleProtection(true, false);
+                    security.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), FileSystemRights.FullControl, AccessControlType.Allow));
+                    security.AddAccessRule(new FileSystemAccessRule(admins, FileSystemRights.FullControl, AccessControlType.Allow));
+                    // OWNER | DACL, on this folder only: the kernel call does not propagate anything to what is inside.
+                    if (!SetKernelObjectSecurity(handle, 5, security.GetSecurityDescriptorBinaryForm())) throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not take over " + path);
+
+                    // FileRenameInfo: BOOLEAN ReplaceIfExists (FALSE), HANDLE RootDirectory (null), DWORD FileNameLength, WCHAR FileName[].
+                    string aside = path + ".untrusted-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmssfff");
+                    int lengthOffset = 2 * IntPtr.Size, nameOffset = lengthOffset + 4, nameBytes = aside.Length * 2;
+                    byte[] rename = new byte[nameOffset + nameBytes + IntPtr.Size];
+                    BitConverter.GetBytes((uint)nameBytes).CopyTo(rename, lengthOffset);
+                    Encoding.Unicode.GetBytes(aside, 0, aside.Length, rename, nameOffset);
+                    if (!SetFileInformationByHandle(handle, 3, rename, rename.Length)) throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not rename " + path + " to " + aside);
+                    return "it was moved aside, unopened, to " + aside + " (check what is in it, then delete it)";
+                }
+            }
+            finally { foreach (string p in privileges) SetPrivilege(p, false); }
+        }
     }
+}
+'@
+
+function Remove-UntrustedDataFolder {
+    param([string] $Path)
+    Add-Type -TypeDefinition $UntrustedFolderSource
+    return [AevoraInstall.UntrustedFolder]::MoveAside($Path)
 }
 
 function Write-Utf8File {
@@ -280,14 +384,8 @@ Get-ChildItem -LiteralPath $InstallDir -Recurse -File | Unblock-File
 Write-Step "Preparing $DataDir"
 $untrusted = Get-UntrustedReason $DataDir
 if ($null -ne $untrusted) {
-    Write-Warning "$DataDir is not safe ($untrusted); deleting and recreating it."
-    $dataItem = Get-Item -LiteralPath $DataDir -Force
-    # A link is removed without following it; a real folder is removed with everything in it.
-    if ($dataItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint) { $dataItem.Delete() }
-    else {
-        Reset-OwnershipForDelete $DataDir
-        Remove-Item -LiteralPath $DataDir -Recurse -Force
-    }
+    $done = Remove-UntrustedDataFolder $DataDir
+    Write-Warning "$DataDir was not safe ($untrusted): $done. Creating a new one."
 }
 if (-not (Test-Path -LiteralPath $DataDir)) { New-Item -ItemType Directory -Path $DataDir | Out-Null }
 $untrusted = Get-UntrustedReason $DataDir
