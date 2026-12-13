@@ -20,7 +20,6 @@ public static class ProcessPolicy
     {
         if (p.Pid <= 4 || p.SessionId == 0 || p.Pid == selfPid) return ProcessAction.Ignore;
         if (p.ImagePath is not null && paths.IsProtected(p.ImagePath)) return ProcessAction.Ignore;
-        if (p.ImagePath is not null && p.ImagePath.StartsWith(paths.WindowsDir.TrimEnd('\\', '/') + "\\", StringComparison.OrdinalIgnoreCase)) return ProcessAction.Ignore;
         if (!rules.AppliesToAccount(p.SessionUser)) return ProcessAction.Ignore;
 
         return CategoryOf(p, rules, paths, exeInfo) switch
