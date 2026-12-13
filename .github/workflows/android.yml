@@ -46,17 +46,18 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
 
       - name: Rules vectors, unit tests, debug APKs
-        run: ./gradlew --console=plain :rules:test :app:testDebugUnitTest :app:assembleDebug :parent:assembleDebug
+        run: ./gradlew --console=plain :rules:test :app:testDebugUnitTest :app:assembleDebug :parent:testDebugUnitTest :parent:assembleDebug
 
-      # The Aevora Parent app is only a manifest (Trusted Web Activity), so this is its test: the built APK must
-      # carry the package, the verified app link for the site, and the launch URL.
+      # The built Aevora Parent APK must carry the package, the verified app link for the site and the WebView
+      # activity, and must no longer contain the Trusted Web Activity libraries it replaced.
       - name: Aevora Parent manifest check
         run: |
+          apk=parent/build/outputs/apk/debug/parent-debug.apk
           aapt2=$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort -V | tail -n 1)
-          manifest=$("$aapt2" dump xmltree --file AndroidManifest.xml parent/build/outputs/apk/debug/parent-debug.apk)
+          manifest=$("$aapt2" dump xmltree --file AndroidManifest.xml "$apk")
           status=0
           for want in 'package="org.aevora.parent"' 'autoVerify\(0x[0-9a-f]+\)=true' \
-            'host\(0x[0-9a-f]+\)="aevora-parent.vercel.app"' 'value\(0x[0-9a-f]+\)="https://aevora-parent.vercel.app/"'; do
+            'host\(0x[0-9a-f]+\)="aevora-parent.vercel.app"' 'name\(0x[0-9a-f]+\)="org.aevora.parent.MainActivity"'; do
             if line=$(printf '%s\n' "$manifest" | grep -E -m1 "$want"); then
               echo "found: $(echo $line)"
             else
@@ -65,6 +66,23 @@ jobs:
             fi
           done
           [ "$status" -eq 0 ] || printf '%s\n' "$manifest"
+          # Class names in the dex files (concatenated into one file, so grep -q cannot cut a pipe short).
+          dex="$RUNNER_TEMP/parent-dex.bin"
+          dexes=$(unzip -Z1 "$apk" | grep -E '^classes[0-9]*\.dex$' || true)
+          echo "dex files: $(echo $dexes)"
+          if [ -n "$dexes" ]; then unzip -p "$apk" $dexes > "$dex"; else : > "$dex"; fi
+          if ! grep -a -q 'Lorg/aevora/parent/MainActivity;' "$dex"; then
+            echo "::error title=Aevora Parent dex::MainActivity not found in the APK's dex files"
+            status=1
+          fi
+          for gone in 'Lcom/google/androidbrowserhelper/' 'Landroidx/browser/'; do
+            if grep -a -q "$gone" "$dex"; then
+              echo "::error title=Aevora Parent dex::$gone classes are still in the APK"
+              status=1
+            else
+              echo "absent from dex: $gone"
+            fi
+          done
           exit $status
 
       # Exercises the release path end to end with a throwaway key made by the owner's keystore script:
@@ -133,4 +151,5 @@ jobs:
           path: |
             apps/android/rules/build/reports/tests/
             apps/android/app/build/reports/tests/
+            apps/android/parent/build/reports/tests/
           if-no-files-found: ignore

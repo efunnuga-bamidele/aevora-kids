@@ -3,4 +3,18 @@
     <string name="app_name">Aevora Parent</string>
     <!-- Digital Asset Links statement; the matching file is apps/parent/public/.well-known/assetlinks.json. -->
     <string name="asset_statements" translatable="false">[{\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://aevora-parent.vercel.app\"}}]</string>
+
+    <string name="offline">Aevora Parent can\'t reach the internet. Check your Wi-Fi or mobile data, then try again.</string>
+    <string name="retry">Try again</string>
+    <string name="webview_missing">Aevora Parent needs Android System WebView, which is missing, turned off or updating on this device. Turn it on or update it in Settings or the Play Store, then open Aevora Parent again.</string>
+
+    <string name="update_title">Update available</string>
+    <string name="update_message">Aevora Parent %1$s is available (you have %2$s). Download and install it now?</string>
+    <string name="update_install">Update</string>
+    <string name="update_later">Later</string>
+    <string name="update_allow_install">Allow Aevora Parent to install apps, then go back.</string>
+    <string name="update_needs_permission">Update not installed: Aevora Parent is not allowed to install apps.</string>
+    <string name="update_downloading">Downloading the update…</string>
+    <string name="update_checksum_failed">Update not installed: the download did not match its checksum.</string>
+    <string name="update_failed">Update not installed. Aevora Parent will offer it again tomorrow.</string>
 </resources>
