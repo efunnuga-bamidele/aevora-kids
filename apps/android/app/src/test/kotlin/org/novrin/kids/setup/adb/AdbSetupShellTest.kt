@@ -8,7 +8,6 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.io.IOException
-import java.io.InputStream
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -69,7 +68,8 @@ private class FakeAdbd(
             check(cnxn.command == AdbMessage.CNXN)
             sock.getOutputStream().write(AdbMessage(AdbMessage.STLS, AdbMessage.STLS_VERSION, 0).encode())
             check(AdbMessage.read(sock.getInputStream()).command == AdbMessage.STLS)
-            val secure = tls.socketFactory.createSocket(sock, null as InputStream?, true) as SSLSocket
+            val secure = tls.socketFactory.createSocket(sock, sock.inetAddress.hostAddress, sock.port, true) as SSLSocket
+            secure.useClientMode = false
             secure.needClientAuth = true
             secure.startHandshake()
             val input = secure.inputStream
