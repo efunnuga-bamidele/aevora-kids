@@ -43,6 +43,22 @@ import java.util.concurrent.TimeUnit
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val settings = Settings(KeystoreStore(applicationContext))
+        try {
+            cycle(settings)
+        } finally {
+            // Every run, a retry included: the protections are re-applied, so a setup mode that ended while its job was
+            // lost still ends, and the Wi-Fi loop goes on.
+            try {
+                SetupModeWorker.reapply(applicationContext)
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "re-applying the protections failed", e)
+            }
+            if (inputData.getBoolean(KEY_FAST, false) || isUnmetered()) scheduleFast(applicationContext, renew = inputData.getBoolean(KEY_FAST, false))
+        }
+    }
+
+    /** One run without the per-run re-apply and rescheduling ([doWork]); retry while a setup code cannot be redeemed yet. */
+    private fun cycle(settings: Settings): Result {
         val backend = backend(settings)
         try {
             // A self-update killed between lifting the install restriction and committing never puts it back itself.
@@ -59,7 +75,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 // Enrolment starts an hour of setup mode; the protections are re-applied below.
                 if (outcome == Enroller.Outcome.ENROLLED) SetupModeWorker.scheduleEnd(applicationContext, settings.setupModeUntil)
                 when (outcome) {
-                    Enroller.Outcome.OFFLINE, Enroller.Outcome.TRY_LATER, Enroller.Outcome.SERVER_ERROR -> return@withContext Result.retry()
+                    Enroller.Outcome.OFFLINE, Enroller.Outcome.TRY_LATER, Enroller.Outcome.SERVER_ERROR -> return Result.retry()
                     // The status screen offers "Enter setup code" from here on.
                     else -> settings.pendingEnrolCode = null
                 }
@@ -75,15 +91,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         } catch (e: RuntimeException) {
             Log.w(TAG, "sync failed", e)
         }
-        try {
-            // Every run re-applies the protections, so a setup mode that ended while its job was lost still ends.
-            SetupModeWorker.reapply(applicationContext)
-        } catch (e: RuntimeException) {
-            Log.w(TAG, "re-applying the protections failed", e)
-        } finally {
-            if (inputData.getBoolean(KEY_FAST, false) || isUnmetered()) scheduleFast(applicationContext, renew = inputData.getBoolean(KEY_FAST, false))
-        }
-        Result.success()
+        return Result.success()
     }
 
     private fun battery(): Int? =
