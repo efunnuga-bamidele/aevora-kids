@@ -64,6 +64,59 @@ public sealed class UnlockPersistenceTests : IDisposable
     }
 }
 
+/// <summary>The engine's pipe unlock goes through the persistent guard when its store can keep unlock state.</summary>
+public sealed class EngineUnlockPersistenceTests : IDisposable
+{
+    private static readonly byte[] Secret = Encoding.ASCII.GetBytes("12345678901234567890");
+    private static readonly DateTimeOffset T0 = new(2027, 3, 10, 17, 0, 0, TimeSpan.FromHours(1));
+    private readonly string _dir = Directory.CreateTempSubdirectory("aevora-engine-unlock-").FullName;
+
+    public void Dispose() => Directory.Delete(_dir, recursive: true);
+
+    /// <summary>A fresh engine over the data folder, as the service builds at every start.</summary>
+    private AgentEngine Start()
+        => new(AgentRules.Parse("{}"), new FunLedger { Day = "2027-03-10" }, [], Secret, new JsonAgentStore(_dir), new FakeExeInfo());
+
+    private static PipeResponse Unlock(AgentEngine e, string code, DateTimeOffset now) => e.Handle(new("unlock", Code: code), now);
+
+    private static string Good(DateTimeOffset now) => Codes.Totp(Secret, now.ToUnixTimeSeconds());
+
+    private static string Wrong(DateTimeOffset now)
+    {
+        var good = Enumerable.Range(-1, 3).Select(s => Codes.Totp(Secret, now.ToUnixTimeSeconds() + s * 30)).ToHashSet();
+        return Enumerable.Range(0, 1000).Select(i => i.ToString("D6")).First(c => !good.Contains(c));
+    }
+
+    [Fact]
+    public void LockoutSurvivesRestartingTheEngine()
+    {
+        var before = Start();
+        for (int i = 0; i < 4; i++) Assert.Equal("wrong_code", Unlock(before, Wrong(T0), T0.AddMinutes(i)).Error);
+        var fifth = Unlock(before, Wrong(T0), T0.AddMinutes(4));
+        Assert.Equal("locked_out", fifth.Error);
+
+        // The service restarts (or the PC reboots): the new engine still refuses even the right code until the lockout ends.
+        var after = Start();
+        var during = T0.AddMinutes(10);
+        var refused = Unlock(after, Good(during), during);
+        Assert.Equal("locked_out", refused.Error);
+        Assert.Equal(fifth.LockedUntil, refused.LockedUntil);
+        Assert.False(after.OverrideActive(during));
+        var end = T0.AddMinutes(14);
+        Assert.True(Unlock(after, Good(end), end).Ok);
+    }
+
+    [Fact]
+    public void AcceptedCodeIsRejectedWhenReusedIncludingAfterARestart()
+    {
+        var engine = Start();
+        var code = Good(T0);
+        Assert.True(Unlock(engine, code, T0).Ok);
+        Assert.Equal("wrong_code", Unlock(engine, code, T0.AddSeconds(20)).Error);
+        Assert.Equal("wrong_code", Unlock(Start(), code, T0.AddSeconds(25)).Error);
+    }
+}
+
 public class HostsRobustnessTests
 {
     [Fact]

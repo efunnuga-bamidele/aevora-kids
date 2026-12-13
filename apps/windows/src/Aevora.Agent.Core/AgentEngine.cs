@@ -46,7 +46,7 @@ public sealed class AgentEngine
     private readonly IAgentStore _store;
     private readonly CachingExeInfo _exeInfo;
     private readonly byte[]? _totpSecret;
-    private readonly UnlockGuard _guard = new();
+    private readonly UnlockGuard _guard;
     private readonly List<TimeRequest> _requests;
     private AgentRules _rules;
     private DateTimeOffset? _overrideUntil;
@@ -66,6 +66,8 @@ public sealed class AgentEngine
         _requests = requests.ToList();
         _totpSecret = totpSecret;
         _store = store;
+        // A store that also keeps unlock state (JsonAgentStore) makes lockouts and used codes survive a restart.
+        _guard = new UnlockGuard(store as IUnlockStore);
         _exeInfo = new CachingExeInfo(exeInfo ?? FileVersionExeInfo.Instance);
     }
 
@@ -284,7 +286,7 @@ public sealed class AgentEngine
         if (_totpSecret is null) return new(false, "not_enrolled");
         lock (_lock)
         {
-            var result = _guard.Attempt(now, () => code.Length == 6 && Codes.AcceptTotp(_totpSecret, now.ToUnixTimeSeconds(), code));
+            var result = _guard.AttemptTotp(now, _totpSecret, code);
             if (result.TamperRaised)
             {
                 QueueEvent(new(now, "tamper", $"{UnlockGuard.MaxFailures} wrong unlock codes; codes refused until {result.LockedUntil:O}"));
