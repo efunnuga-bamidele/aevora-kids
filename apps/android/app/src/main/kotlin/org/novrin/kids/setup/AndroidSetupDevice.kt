@@ -8,10 +8,8 @@ import android.provider.Settings.Global
 import org.novrin.kids.admin.Provisioning
 import org.novrin.kids.policy.SetupModeWorker
 import org.novrin.kids.setup.adb.AccountEntry
-import org.novrin.kids.setup.adb.ConnectResult
-import org.novrin.kids.setup.adb.PairResult
+import org.novrin.kids.setup.adb.AndroidSetupShell
 import org.novrin.kids.setup.adb.SetupShell
-import org.novrin.kids.setup.adb.ShellResult
 import org.novrin.kids.store.EnrolmentState
 import org.novrin.kids.store.KeystoreStore
 import org.novrin.kids.store.Settings
@@ -56,16 +54,5 @@ class AndroidSetupDevice(context: Context) : SetupDevice {
     }
 }
 
-/**
- * The Wireless debugging connection. TODO(merge with org.novrin.kids.setup.adb): return the real adb shell from that
- * package here; until it lands every call reports that it is not ready, so the checklist stops at pairing.
- */
-fun setupShell(@Suppress("UNUSED_PARAMETER") context: Context): SetupShell = NotReadyShell
-
-private object NotReadyShell : SetupShell {
-    private const val MSG = "this build cannot connect yet"
-    override suspend fun pair(code: String, port: Int?): PairResult = PairResult.Failed(MSG)
-    override suspend fun connect(): ConnectResult = ConnectResult.Failed(MSG)
-    override suspend fun run(command: String): ShellResult = ShellResult.NotConnected
-    override fun forget() = Unit
-}
+/** The Wireless debugging connection to this phone's own adbd (one per process). */
+fun setupShell(context: Context): SetupShell = AndroidSetupShell.create(context)

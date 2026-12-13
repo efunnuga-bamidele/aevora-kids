@@ -8,6 +8,7 @@ package org.novrin.kids.setup.adb
  * Security: the adb private key lives only in app-private storage (encrypted with an Android Keystore
  * key), is never exported or logged, and [forget] deletes it. Pairing codes and command output are never
  * logged. [run] refuses any command outside [SetupCommands.ALLOWED]; prefer the typed functions below.
+ * The phone's implementation is [AndroidSetupShell.create]; the logic itself is [AdbSetupShell].
  */
 interface SetupShell {
     /** Discovers the pairing service via mDNS (_adb-tls-pairing._tcp on this device) unless [port] is given; pairs with the 6-digit code. */
@@ -21,9 +22,6 @@ interface SetupShell {
 
     /** Closes any connection and deletes this app's adb key and pairing state. */
     fun forget()
-
-    // TODO(setup-adb): `companion object { fun create(context: Context): SetupShell }` returning the Android
-    // implementation (key storage, mDNS, SPAKE2 binding) lands with that implementation.
 }
 
 sealed interface PairResult {
