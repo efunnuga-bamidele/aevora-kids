@@ -83,6 +83,19 @@ class PairingCodeBoxTest {
     }
 
     @Test
+    fun `Android 17 without the local network permission: the notification says how to allow it and nothing is paired`() = runBlocking {
+        device.sdkInt = LOCAL_NETWORK_PERMISSION_SDK
+        device.localNetwork = false
+        val box = PairingCodeBox(shade, pair)
+        assertTrue(box.receive("123456"))
+        box.pairWaiting()
+        assertTrue(pairings().isEmpty())
+        assertTrue(shell.calls.isEmpty(), "discovery was attempted: ${shell.calls}")
+        // The box stays, so the code can be typed again once the permission is allowed.
+        assertEquals(PairingNotice(ALLOW_LOCAL_NETWORK, codeBox = true), shade.last)
+    }
+
+    @Test
     fun `the box outlives the screen that offered it`() = runBlocking {
         // A screen offers the box and goes away; the phone then kills Novrin while Settings is in front. The reply
         // starts a new process, whose box was never offered by any screen: the code is still paired and answered.

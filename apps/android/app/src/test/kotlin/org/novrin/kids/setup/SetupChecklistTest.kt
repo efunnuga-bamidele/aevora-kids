@@ -83,12 +83,15 @@ class FakeDevice(
 ) : SetupDevice {
     var owner = false
     var enrolled = false
+    /** ACCESS_LOCAL_NETWORK granted; asked about only from [LOCAL_NETWORK_PERMISSION_SDK]. */
+    var localNetwork = true
     var visible = mutableListOf<AccountEntry>()
     val calls = mutableListOf<String>()
 
     override fun developerOptionsOn() = developerOptions
     override fun isDeviceOwner() = owner
     override fun isEnrolled() = enrolled
+    override fun localNetworkGranted() = localNetwork
     override fun visibleAccounts() = visible.toList()
     override fun onDeviceOwner() { calls += "onDeviceOwner"; owner = true }
     override fun turnOffDebugging() { calls += "turnOffDebugging" }
@@ -479,6 +482,35 @@ class SetupChecklistTest {
         assertFalse("pair 123456" in shell.calls)
         assertFalse(c.message!!.ok)
         assertFalse(shell.paired)
+    }
+
+    @Test
+    fun `Android 17 without the local network permission says how to allow it and never looks for the phone`() = runBlocking {
+        device.sdkInt = LOCAL_NETWORK_PERMISSION_SDK
+        device.localNetwork = false
+        val c = checklist.refresh()
+        assertEquals(StepStatus.TODO, c.status(StepId.WIRELESS_DEBUGGING))
+        assertEquals(ALLOW_LOCAL_NETWORK, c.reason(StepId.WIRELESS_DEBUGGING))
+        assertEquals(StepStatus.BLOCKED, c.status(StepId.ACCOUNTS))
+
+        val paired = checklist.pair("123456")
+        assertEquals(StepMessage(StepId.WIRELESS_DEBUGGING, ALLOW_LOCAL_NETWORK, ok = false), paired.message)
+        assertFalse(shell.paired)
+        // Neither pairing nor connecting (both start with discovery) was tried.
+        assertEquals(emptyList<String>(), shell.calls)
+    }
+
+    @Test
+    fun `with the local network permission, or before Android 17, pairing works as before`() = runBlocking {
+        for ((sdk, granted) in listOf(LOCAL_NETWORK_PERMISSION_SDK to true, LOCAL_NETWORK_PERMISSION_SDK - 1 to false)) {
+            val phone = FakeShell()
+            val list = SetupChecklist(phone, StoreSetupNotes(MemoryStore()), FakeDevice(sdkInt = sdk).apply { localNetwork = granted })
+            assertEquals("Not paired yet", list.refresh().reason(StepId.WIRELESS_DEBUGGING), "API $sdk, granted $granted")
+            val ok = list.pair("123456")
+            assertEquals(StepMessage(StepId.WIRELESS_DEBUGGING, "Paired.", ok = true), ok.message, "API $sdk, granted $granted")
+            assertEquals(StepStatus.DONE, ok.status(StepId.WIRELESS_DEBUGGING))
+            assertTrue("pair 123456" in phone.calls)
+        }
     }
 
     @Test

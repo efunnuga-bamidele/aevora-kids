@@ -33,6 +33,8 @@ import org.novrin.kids.policy.AndroidDevicePolicyGateway
 import org.novrin.kids.policy.PolicyManager
 import org.novrin.kids.policy.Protection
 import org.novrin.kids.policy.SetupModeWorker
+import org.novrin.kids.setup.ALLOW_LOCAL_NETWORK
+import org.novrin.kids.setup.LOCAL_NETWORK_PERMISSION_SDK
 import org.novrin.kids.setup.PairingCodeNotification
 import org.novrin.kids.setup.StoreSetupNotes
 import org.novrin.kids.setup.setupChecklist
@@ -80,9 +82,9 @@ class MainActivity : ComponentActivity() {
     private val scope = MainScope()
     /** App-wide, not this screen's: the code box keeps working after this activity is gone. */
     private val pairingNotice by lazy { PairingCodeNotification.get(this) }
-    private var permissionAnswer: CompletableDeferred<Boolean>? = null
-    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        permissionAnswer?.complete(granted)
+    private var permissionAnswer: CompletableDeferred<Map<String, Boolean>>? = null
+    private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
+        permissionAnswer?.complete(answers)
         permissionAnswer = null
     }
 
@@ -136,7 +138,8 @@ class MainActivity : ComponentActivity() {
 
     private fun setupActions() = SetupActions(
         refresh = { withContext(Dispatchers.IO) { checklist.refresh() } },
-        pair = { code -> withContext(Dispatchers.IO) { checklist.pair(code) } },
+        // Denied: the checklist refuses to pair and says how to allow it (ALLOW_LOCAL_NETWORK under the step).
+        pair = { code -> askPermissions(localNetworkPermission()); withContext(Dispatchers.IO) { checklist.pair(code) } },
         pairInNotification = ::showPairingNotice,
         makeManager = { withContext(Dispatchers.IO) { checklist.makeManager() }.also { refresh() } },
         setXiaomiDone = { done -> withContext(Dispatchers.IO) { checklist.setXiaomiDone(done) } },
@@ -152,14 +155,31 @@ class MainActivity : ComponentActivity() {
         },
     )
 
-    /** "Show code box in notifications": asks for the permission (Android 13+) the first time, then shows the box. */
+    /** ACCESS_LOCAL_NETWORK on Android 17+, where finding Wireless debugging needs it; nothing before. */
+    private fun localNetworkPermission(): List<String> =
+        if (Build.VERSION.SDK_INT >= LOCAL_NETWORK_PERMISSION_SDK) listOf(Manifest.permission.ACCESS_LOCAL_NETWORK) else emptyList()
+
+    /** Asks in one dialog for those of [permissions] not yet granted. True for each one granted afterwards. */
+    private suspend fun askPermissions(permissions: List<String>): Map<String, Boolean> {
+        val missing = permissions.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        val answers = if (missing.isEmpty()) emptyMap() else CompletableDeferred<Map<String, Boolean>>().also {
+            permissionAnswer = it
+            permissionLauncher.launch(missing.toTypedArray())
+        }.await()
+        return permissions.associateWith { it !in missing || answers[it] == true }
+    }
+
+    /**
+     * "Show code box in notifications": asks the first time for the notification permission (Android 13+) and, in the
+     * same dialog, the local network one (Android 17+), then shows the box. Without the local network permission the
+     * code could not be paired, so the box is not shown.
+     */
     private suspend fun showPairingNotice(): String {
-        val allowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED ||
-            CompletableDeferred<Boolean>().also {
-                permissionAnswer = it
-                askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }.await()
+        val notifications =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList()
+        val granted = askPermissions(notifications + localNetworkPermission())
+        if (localNetworkPermission().any { granted[it] != true }) return ALLOW_LOCAL_NETWORK
+        val allowed = notifications.all { granted[it] == true }
         return if (allowed && pairingNotice.show()) {
             "The code box is in your notifications. Now open Developer options."
         } else {

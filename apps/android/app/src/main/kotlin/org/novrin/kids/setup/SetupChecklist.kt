@@ -51,6 +51,12 @@ interface SetupDevice {
     fun isDeviceOwner(): Boolean
     fun isEnrolled(): Boolean
 
+    /**
+     * Novrin holds ACCESS_LOCAL_NETWORK, which finding Wireless debugging (network service discovery) needs from
+     * Android 17 ([LOCAL_NETWORK_PERMISSION_SDK]). Only asked about on those versions ([needsLocalNetworkPermission]).
+     */
+    fun localNetworkGranted(): Boolean
+
     /** Accounts this app can see. Complete only once Novrin is Device Owner, which sees every account. */
     fun visibleAccounts(): List<AccountEntry>
 
@@ -87,6 +93,8 @@ data class SetupFacts(
     val developerOptions: Boolean,
     val deviceOwner: Boolean,
     val enrolled: Boolean,
+    /** Android 17+ without ACCESS_LOCAL_NETWORK: Wireless debugging cannot be found, so it is not looked for. */
+    val localNetworkMissing: Boolean = false,
     /** Null when not tried (Developer options off, phone too old, or already Device Owner). */
     val connect: ConnectResult? = null,
     val accounts: List<AccountEntry>? = null,
@@ -97,6 +105,16 @@ data class SetupFacts(
 
 /** Wireless debugging (with pairing codes) arrived in Android 11. */
 const val MIN_SDK_FOR_PHONE_SETUP = 30
+
+/** Android 17 (API 37) asks for ACCESS_LOCAL_NETWORK before an app may discover services on the network. */
+const val LOCAL_NETWORK_PERMISSION_SDK = 37
+
+/** Shown when [SetupDevice.localNetworkGranted] is missing: under the Wireless debugging step, its buttons, and the notification. */
+const val ALLOW_LOCAL_NETWORK =
+    "Allow Novrin to find devices on this network (Settings → Apps → Novrin Kids → Permissions), then try again."
+
+/** Pairing and connecting would find nothing: Android 17+ and ACCESS_LOCAL_NETWORK not granted. */
+fun SetupDevice.needsLocalNetworkPermission(): Boolean = sdkInt >= LOCAL_NETWORK_PERMISSION_SDK && !localNetworkGranted()
 
 fun buildSteps(f: SetupFacts): List<Step> {
     val steps = mutableListOf<Step>()
@@ -125,6 +143,7 @@ fun buildSteps(f: SetupFacts): List<Step> {
         else add(StepId.DEVELOPER_OPTIONS, StepStatus.TODO, "Off")
         when {
             !f.developerOptions -> add(StepId.WIRELESS_DEBUGGING, StepStatus.BLOCKED, "Turn on Developer options first")
+            f.localNetworkMissing -> add(StepId.WIRELESS_DEBUGGING, StepStatus.TODO, ALLOW_LOCAL_NETWORK)
             else -> when (val c = f.connect) {
                 ConnectResult.Ok -> add(StepId.WIRELESS_DEBUGGING, StepStatus.DONE, "Connected")
                 ConnectResult.NotPaired, null -> add(StepId.WIRELESS_DEBUGGING, StepStatus.TODO, "Not paired yet")
@@ -247,6 +266,8 @@ class SetupChecklist(
         )
         if (owner) return base.copy(saved = notes.savedAccounts, visible = device.visibleAccounts())
         if (base.sdkInt < MIN_SDK_FOR_PHONE_SETUP || !base.developerOptions) return base.copy(saved = notes.savedAccounts)
+        // Connecting discovers the connect port first; without the permission that waits 8 s and finds nothing.
+        if (device.needsLocalNetworkPermission()) return base.copy(localNetworkMissing = true, saved = notes.savedAccounts)
         val connect = shell.connect()
         if (connect != ConnectResult.Ok) return base.copy(connect = connect, saved = notes.savedAccounts)
         val accounts = orNull { shell.listAccounts() }
@@ -265,6 +286,10 @@ class SetupChecklist(
         // Pairing after setup would make an adb key that nothing deletes.
         if (device.isDeviceOwner()) {
             return refresh(StepMessage(StepId.WIRELESS_DEBUGGING, "Novrin already looks after this phone. No pairing needed.", ok = false))
+        }
+        // Android 17+: discovery would find nothing without the permission, so the grown-up is told how to allow it.
+        if (device.needsLocalNetworkPermission()) {
+            return refresh(StepMessage(StepId.WIRELESS_DEBUGGING, ALLOW_LOCAL_NETWORK, ok = false))
         }
         val r = shell.pair(code.trim(), port)
         return refresh(StepMessage(StepId.WIRELESS_DEBUGGING, pairMessage(r), r == PairResult.Ok))

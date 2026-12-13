@@ -12,6 +12,9 @@
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <!-- On-phone setup: the pairing-code box in the notification shade (asked for when the grown-up taps the button). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- On-phone setup, Android 17+: finding this phone's own Wireless debugging services (NsdManager) is local network
+         access. Asked for with the notification permission, and before pairing from the in-app field. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
     <!-- LOCK suspends launchable apps, so the app must be able to see them (Android 11+ package visibility). -->
     <queries>

@@ -1,8 +1,10 @@
 package org.novrin.kids.setup
 
+import android.Manifest
 import android.accounts.AccountManager
 import android.app.admin.DevicePolicyManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.UserManager
 import android.provider.Settings.Global
@@ -32,6 +34,10 @@ class AndroidSetupDevice(context: Context) : SetupDevice {
         context.getSystemService(DevicePolicyManager::class.java).isDeviceOwnerApp(context.packageName)
 
     override fun isEnrolled(): Boolean = settings.enrolmentState == EnrolmentState.ENROLLED
+
+    // The permission exists from Android 17; the checklist asks only there (needsLocalNetworkPermission).
+    override fun localNetworkGranted(): Boolean = Build.VERSION.SDK_INT >= LOCAL_NETWORK_PERMISSION_SDK &&
+        context.checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED
 
     // A Device Owner sees every account; before that the list is (nearly) empty, which is why the connection lists them.
     override fun visibleAccounts(): List<AccountEntry> =
