@@ -48,6 +48,17 @@ jobs:
       - name: Rules vectors, unit tests, debug APKs
         run: ./gradlew --console=plain :rules:test :app:testDebugUnitTest :app:assembleDebug :parent:assembleDebug
 
+      # The Aevora Kids debug APK must carry the launcher icon (res/mipmap-*/ic_launcher).
+      - name: Aevora Kids icon check
+        run: |
+          aapt2=$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort -V | tail -n 1)
+          icons=$("$aapt2" dump badging app/build/outputs/apk/debug/app-debug.apk | grep '^application-icon' || true)
+          printf '%s\n' "$icons"
+          if ! printf '%s\n' "$icons" | grep -q "mipmap[^']*/ic_launcher"; then
+            echo "::error title=Aevora Kids icon::no application-icon pointing at mipmap ic_launcher"
+            exit 1
+          fi
+
       # The Aevora Parent app is only a manifest (Trusted Web Activity), so this is its test: the built APK must
       # carry the package, the verified app link for the site, and the launch URL.
       - name: Aevora Parent manifest check

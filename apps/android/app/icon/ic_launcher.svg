@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Aevora Kids app icon: the Aevora Parent icon (apps/parent/public/icons/icon.svg) with the colours swapped
+       (yellow tile, green "A"), a smiling crossbar and a sparkle in place of the dot. Everything sits inside the
+       central circle of radius 204.8 (80%), so the adaptive-icon foreground in res/drawable keeps it in the safe zone. -->
+  <rect width="512" height="512" fill="#f5c542"/>
+  <path d="M160 392 L256 128 L352 392" fill="none" stroke="#12724a" stroke-width="60" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M196 292 Q256 344 316 292" fill="none" stroke="#12724a" stroke-width="40" stroke-linecap="round"/>
+  <path d="M372 104 Q378 144 418 150 Q378 156 372 196 Q366 156 326 150 Q366 144 372 104 Z" fill="#12724a"/>
+</svg>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Adaptive icon background (app/icon/ic_launcher.svg): the family yellow; Aevora Parent uses the green. -->
+    <color name="ic_launcher_background">#f5c542</color>
+    <!-- Warm page background, the same as the app's colour scheme (ui/Theme.kt), so launch has no white flash. -->
+    <color name="window_background">#fffaf0</color>
+</resources>

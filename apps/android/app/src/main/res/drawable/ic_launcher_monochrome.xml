@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 13 themed icons: the foreground shapes in one colour; the launcher tints them by alpha. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.1611"
+        android:scaleY="0.1611"
+        android:translateX="12.75"
+        android:translateY="12.75">
+        <path
+            android:pathData="M160,392 L256,128 L352,392"
+            android:strokeColor="#ffffff"
+            android:strokeWidth="60"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M196,292 Q256,344 316,292"
+            android:strokeColor="#ffffff"
+            android:strokeWidth="40"
+            android:strokeLineCap="round" />
+        <path
+            android:fillColor="#ffffff"
+            android:pathData="M372,104 Q378,144 418,150 Q378,156 372,196 Q366,156 326,150 Q366,144 372,104 Z" />
+    </group>
+</vector>
