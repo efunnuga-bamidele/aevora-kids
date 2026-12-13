@@ -4,13 +4,20 @@ import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings.ACTION_ADD_ACCOUNT
 import android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS
+import android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS
+import android.provider.Settings.ACTION_DEVICE_INFO_SETTINGS
+import android.provider.Settings.ACTION_SETTINGS
+import android.provider.Settings.ACTION_SYNC_SETTINGS
+import android.provider.Settings.EXTRA_ACCOUNT_TYPES
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import android.os.Build
@@ -21,6 +28,10 @@ import org.novrin.kids.policy.AndroidDevicePolicyGateway
 import org.novrin.kids.policy.PolicyManager
 import org.novrin.kids.policy.Protection
 import org.novrin.kids.policy.SetupModeWorker
+import org.novrin.kids.setup.AndroidSetupDevice
+import org.novrin.kids.setup.SetupChecklist
+import org.novrin.kids.setup.StoreSetupNotes
+import org.novrin.kids.setup.setupShell
 import org.novrin.kids.store.EnrolmentState
 import org.novrin.kids.store.KeystoreStore
 import org.novrin.kids.store.Settings
@@ -44,7 +55,13 @@ data class Status(
     val setupModeUntil: Long = 0L,
     /** A `release` command removed Novrin's control ([Settings.released]); the screen offers to uninstall. */
     val released: Boolean = false,
+    /** Show the "Set up this phone" card that opens the on-phone setup checklist. */
+    val offerPhoneSetup: Boolean = false,
 )
+
+/** The checklist is offered until Novrin is Device Owner, and after that only while accounts wait to be signed back in. */
+fun offerPhoneSetup(deviceOwner: Boolean, released: Boolean, accountsWaiting: Boolean): Boolean =
+    !released && (!deviceOwner || accountsWaiting)
 
 // TODO(slice: study UI): this status screen becomes the parent-settings page behind the PIN / offline code.
 class MainActivity : ComponentActivity() {
@@ -53,13 +70,22 @@ class MainActivity : ComponentActivity() {
     }
 
     private var status by mutableStateOf<Status?>(null)
+    private var showSetup by mutableStateOf(false)
+    private var resumes by mutableIntStateOf(0)
+    private val checklist by lazy {
+        SetupChecklist(setupShell(this), StoreSetupNotes(KeystoreStore(this)), AndroidSetupDevice(this))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             NovrinKidsTheme {
                 // Until the first refresh the window background (the same cream) shows, so there is no flash.
-                status?.let { StatusScreen(it, ::enrol, ::uninstall) }
+                if (showSetup) {
+                    SetupScreen(setupActions(), resumes)
+                } else {
+                    status?.let { StatusScreen(it, ::enrol, ::uninstall) { showSetup = true } }
+                }
             }
         }
     }
@@ -98,6 +124,43 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun setupActions() = SetupActions(
+        refresh = { withContext(Dispatchers.IO) { checklist.refresh() } },
+        pair = { code -> withContext(Dispatchers.IO) { checklist.pair(code) } },
+        makeManager = { withContext(Dispatchers.IO) { checklist.makeManager() }.also { refresh() } },
+        setXiaomiDone = { done -> withContext(Dispatchers.IO) { checklist.setXiaomiDone(done) } },
+        finishRestore = { withContext(Dispatchers.IO) { checklist.finishRestore() } },
+        open = ::openSettings,
+        addAccount = { type ->
+            open(Intent(ACTION_ADD_ACCOUNT).putExtra(EXTRA_ACCOUNT_TYPES, arrayOf(type)), Intent(ACTION_SYNC_SETTINGS))
+        },
+        enrol = ::enrol,
+        back = {
+            showSetup = false
+            refresh()
+        },
+    )
+
+    private fun openSettings(page: SettingsPage) {
+        val action = when (page) {
+            SettingsPage.ABOUT_PHONE -> ACTION_DEVICE_INFO_SETTINGS
+            SettingsPage.DEVELOPER_OPTIONS -> ACTION_APPLICATION_DEVELOPMENT_SETTINGS
+            SettingsPage.ACCOUNTS -> ACTION_SYNC_SETTINGS
+            // No public constant; the Users page exists on stock Android, MIUI and XOS.
+            SettingsPage.USERS -> "android.settings.USER_SETTINGS"
+        }
+        open(Intent(action), Intent(ACTION_SETTINGS))
+    }
+
+    /** Starts [intent], or [fallback] if the phone has no such screen. */
+    private fun open(intent: Intent, fallback: Intent) {
+        try {
+            startActivity(intent)
+        } catch (e: ActivityNotFoundException) {
+            startActivity(fallback)
+        }
+    }
+
     /** Opens the system uninstall screen for this app; the app's details page if that screen is missing. */
     private fun uninstall() {
         val pkg = Uri.fromParts("package", packageName, null)
@@ -110,6 +173,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        resumes++
         refresh()
     }
 
@@ -141,6 +205,9 @@ class MainActivity : ComponentActivity() {
                 setupMode = settings.isSetupMode(System.currentTimeMillis()),
                 setupModeUntil = settings.setupModeUntil,
                 released = settings.released,
+                offerPhoneSetup = offerPhoneSetup(
+                    base.deviceOwner, settings.released, StoreSetupNotes(KeystoreStore(this)).savedAccounts != null,
+                ),
             )
         } catch (e: StoreUnreadableException) {
             base

@@ -14,6 +14,27 @@ entered, Novrin Kids has a 60-minute **setup mode** in which accounts can be add
 on, so you sign everything back in during that hour. After it, both are blocked automatically. If you run out of
 time, a parent can restart it: Novrin Parent, device page, **Setup mode**, **Allow for 1 hour**.
 
+## Easiest: set up on the phone, no laptop (Android 11 or newer)
+
+If the phone has Android 11 or newer, mum can do it on the phone alone, with dad on a video call if she likes.
+Nothing is erased. You need the phone on Wi-Fi and Novrin Kids installed on it.
+
+1. Open **Novrin Kids** and tap **Start the setup steps** (under "Set up this phone").
+2. Do the steps from top to bottom. Each one has one button that takes you to the right place in Settings.
+   Come back to Novrin after each one; it ticks the step by itself. Tap **Refresh** if it hasn't.
+3. **Xiaomi, Redmi or POCO:** do the Xiaomi step first, while the Mi account is still signed in (see A below for
+   where the two switches are), then tick **I have turned both on**.
+4. **Wireless debugging:** in Developer options turn on **Wireless debugging**, tap its name, then tap **Pair
+   device with pairing code**. Keep the code showing (Settings and Novrin side by side) and type the 6 numbers into
+   Novrin.
+5. **Sign out of every account:** Novrin lists them (Google, WhatsApp, Mi account ...) and remembers the list.
+   Back up WhatsApp first. Signing out does not delete apps, photos or chats.
+6. Tap the big **Make Novrin the phone manager** button. If something is still in the way, Novrin says what to fix.
+7. **Sign accounts back in** within the hour: Novrin ticks each one as it comes back.
+8. **Link to Novrin Parent:** type the 8-digit code from Novrin Parent.
+
+Android 10, or stuck on a step? Use the laptop route below.
+
 ## Part 1: For mum (at home, with the phone and the laptop)
 
 You need: the phone, the laptop, the phone's charging cable (the one that came with the phone), and a video call
