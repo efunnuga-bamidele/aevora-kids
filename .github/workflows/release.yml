@@ -1,0 +1,74 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag, for example v0.1.0 (a manual run only ever makes a DRAFT prerelease)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  windows-release:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - name: Check the tag
+        shell: pwsh
+        run: |
+          if ($env:TAG -notmatch '^v[0-9A-Za-z][0-9A-Za-z._-]*$') { throw "Bad tag: $env:TAG" }
+      - name: Publish agent and tray (win-x64, self-contained)
+        run: |
+          dotnet publish apps/windows/src/Aevora.Agent/Aevora.Agent.csproj -c Release -r win-x64 --self-contained true -o publish/agent
+          dotnet publish apps/windows/src/Aevora.Tray/Aevora.Tray.csproj -c Release -r win-x64 --self-contained true -o publish/tray
+          Copy-Item apps/windows/install/*.ps1 publish/
+      - name: Write SHA256SUMS.txt into publish/ and zip it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          ./scripts/New-Sha256Sums.ps1 -Root publish
+          New-Item -ItemType Directory -Path dist | Out-Null
+          Compress-Archive -Path publish/* -DestinationPath "dist/AevoraKids-Windows-$($env:TAG).zip"
+          Copy-Item publish/install.ps1 dist/install.ps1
+          ./scripts/New-Sha256Sums.ps1 -Root dist -Files "AevoraKids-Windows-$($env:TAG).zip", 'install.ps1'
+          Get-Content dist/SHA256SUMS.txt
+      - name: Verify the zip with the bootstrap (extract, verify only)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $x = Join-Path $env:RUNNER_TEMP 'zipcheck'
+          Expand-Archive -LiteralPath "dist/AevoraKids-Windows-$($env:TAG).zip" -DestinationPath $x
+          & powershell -ExecutionPolicy Bypass -File (Join-Path $x 'Install-AevoraKids.ps1') -ChildUser verifyonly -WhatIfVerifyOnly
+          if ($LASTEXITCODE -ne 0) { throw 'zip failed its own verification' }
+      - name: Create the GitHub Release and upload assets
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $notes = (Get-Content apps/windows/install/RELEASE_NOTES.md -Raw).Replace('__TAG__', $env:TAG)
+          Set-Content -Path release-notes.md -Value $notes -Encoding ascii
+          $assets = @("dist/AevoraKids-Windows-$($env:TAG).zip", 'dist/install.ps1', 'dist/SHA256SUMS.txt')
+          & gh release view $env:TAG *> $null
+          $exists = ($LASTEXITCODE -eq 0)
+          if ($exists) {
+            gh release upload $env:TAG @assets --clobber
+          } elseif ('${{ github.event_name }}' -eq 'workflow_dispatch') {
+            # Manual runs only ever make a draft prerelease (the tag is not created until someone publishes it).
+            gh release create $env:TAG @assets --draft --prerelease --target $env:GITHUB_SHA --title "Aevora Kids for Windows $env:TAG" --notes-file release-notes.md
+          } else {
+            $pre = @(); if ($env:TAG -match '-') { $pre = @('--prerelease') }
+            gh release create $env:TAG @assets @pre --verify-tag --title "Aevora Kids for Windows $env:TAG" --notes-file release-notes.md
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'gh release failed' }
