@@ -24,6 +24,7 @@ object Enrolment {
      * imported, so nobody can swap in their own numbers and secret. Re-enrolment needs a factory reset.
      */
     fun import(extra: (String) -> String?, settings: Settings): Set<String> {
+        if (settings.enrolmentState != EnrolmentState.NOT_ENROLLED) return emptySet()
         val done = mutableSetOf<String>()
         extra(PARENT_NUMBERS)?.split(',')?.mapNotNull(ParentNumber::normaliseOrNull)?.let { numbers ->
             if (numbers.isNotEmpty()) {
