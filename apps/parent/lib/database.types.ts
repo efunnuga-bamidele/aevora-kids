@@ -20,6 +20,14 @@ export type Database = {
       subject: Table<{ id: string; curriculum_id: string; class_level: string; code: string; name: string; category: string; choose_group: string | null }>;
       curriculum_week: Table<{ subject_id: string; term: number; week: number; kind: string }>;
       topic: Table<{ id: string; subject_id: string; term: number; week: number; ord: number; title: string; subtopics: string[]; status: string }>;
+      device: Table<{ id: string; child_id: string; platform: string; model: string | null; owner_status: string; last_seen: string | null; created_at: string }>;
+      request: Table<{ id: string; child_id: string; kind: string; detail: Record<string, unknown>; status: string; decided_by: string | null; created_at: string; decided_at: string | null }>;
+      data_rule: Table<
+        { id: string; child_id: string; kind: string; network: string; app: string | null; on_date: string | null; weekday: number | null; limit_mb: number | null; time_window: { from: string; to: string } | null },
+        { child_id: string; kind: string; network?: string; app?: string | null; on_date?: string | null; weekday?: number | null; limit_mb?: number | null; time_window?: { from: string; to: string } | null }
+      >;
+      data_usage: Table<{ id: string; child_id: string; device_id: string; day: string; app: string; network: string; bytes: number }>;
+      parent_number: Table<{ id: string; family_id: string; phone: string; can_send_sms_commands: boolean }, { family_id: string; phone: string; can_send_sms_commands?: boolean }>;
     };
     Views: { [_ in never]: never };
     Functions: {

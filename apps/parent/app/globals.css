@@ -30,3 +30,9 @@ legend { font-weight: 600; padding: 0 .25rem; }
 .badge { display: inline-block; font-size: .75rem; font-weight: 600; padding: .05rem .45rem; border-radius: 999px; background: #fff3dc; color: var(--warn); border: 1px solid #f0d29b; vertical-align: middle; }
 .week-kind { font-size: .8rem; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); }
 ul.subtopics { margin: .25rem 0 0; padding-left: 1.2rem; color: var(--muted); }
+.badge.ok { background: #eaf5ef; color: var(--brand); border-color: #b9dcc8; }
+.btn.small { padding: .4rem .7rem; font-size: .9rem; }
+.line { padding: .4rem 0; border-top: 1px solid var(--line); }
+.line:first-of-type { border-top: 0; }
+.row.actions { justify-content: flex-start; margin-top: .35rem; }
+input[type=date], input[type=time], input[type=tel] { width: 100%; padding: .7rem; font-size: 1rem; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
