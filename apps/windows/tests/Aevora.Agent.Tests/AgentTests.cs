@@ -14,54 +14,176 @@ internal sealed class MemoryStore : IAgentStore
     public void AppendEvent(AgentEvent e) => Events.Add(e);
 }
 
+internal sealed class FakeExeInfo(Dictionary<string, ExeIdentity>? ids = null) : IExeInfo
+{
+    public ExeIdentity? Read(string imagePath) => ids is not null && ids.TryGetValue(imagePath, out var id) ? id : null;
+}
+
 public class ProcessPolicyTests
 {
     private const string Win = @"C:\Windows";
+    private static readonly SystemPaths Paths = new(Win, @"C:\Program Files", @"C:\Program Files (x86)", @"C:\Program Files\Aevora");
     private static readonly AgentRules Rules = AgentRules.Parse("""
         { "apps": { "fun": ["minecraft.exe", "explorer.exe"], "blocked": ["roblox.exe", "svchost.exe"] }, "child_accounts": ["tobi"] }
         """);
+    private static readonly AgentRules NoLists = AgentRules.Parse("""{ "child_accounts": ["tobi"] }""");
 
     private static ProcessInfo P(string name, string? path = @"C:\Games\x.exe", int session = 1, int pid = 100, string? user = "tobi")
         => new(pid, name, session, path, user);
+
+    private static ProcessAction Decide(ProcessInfo p, bool funAllowed, AgentRules? rules = null, IExeInfo? exe = null)
+        => ProcessPolicy.Decide(p, rules ?? Rules, funAllowed, selfPid: 999, Paths, exe ?? new FakeExeInfo());
 
     [Theory]
     [InlineData("svchost", @"C:\Windows\System32\svchost.exe", 1)]
     [InlineData("explorer", @"C:\Windows\explorer.exe", 1)]
     [InlineData("minecraft", @"C:\Games\minecraft.exe", 0)]
-    [InlineData("csrss", @"C:\Games\csrss.exe", 1)]
-    [InlineData("Aevora.Tray", @"C:\Program Files\Aevora\Aevora.Tray.exe", 1)]
     [InlineData("anything", @"C:\WINDOWS\System32\notepad.exe", 1)]
+    [InlineData("svchost", @"C:\Windows\SysWOW64\svchost.exe", 1)]
+    [InlineData("explorer", @"C:\Windows\SystemApps\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\explorer.exe", 1)]
+    [InlineData("roblox", @"C:\Windows\ImmersiveControlPanel\SystemSettings.exe", 1)]
+    [InlineData("Aevora.Tray", @"C:\Program Files\Aevora\Tray\Aevora.Tray.exe", 1)]
+    [InlineData("Aevora.Agent", @"c:/program files/aevora/agent/aevora.agent.exe", 1)]
     public void NeverTouchesSystemProcessesEvenWhenListed(string name, string path, int session)
     {
-        Assert.Equal(ProcessAction.Ignore, ProcessPolicy.Decide(P(name, path, session), Rules, funAllowed: false, selfPid: 999, Win));
+        Assert.Equal(ProcessAction.Ignore, Decide(P(name, path, session), funAllowed: false));
+        Assert.Equal(ProcessAction.Ignore, Decide(P(name, path, session), funAllowed: false, NoLists));
     }
 
     [Fact]
-    public void UnreadablePathAndOwnProcessAreIgnored()
+    public void OwnProcessAndLowPidsAreIgnored()
     {
-        Assert.Equal(ProcessAction.Ignore, ProcessPolicy.Decide(P("roblox", path: null), Rules, false, 999, Win));
-        Assert.Equal(ProcessAction.Ignore, ProcessPolicy.Decide(P("roblox", pid: 999), Rules, false, 999, Win));
+        Assert.Equal(ProcessAction.Ignore, Decide(P("roblox", pid: 999), false));
+        Assert.Equal(ProcessAction.Ignore, Decide(P("roblox", pid: 4), false));
+    }
+
+    [Fact]
+    public void UnreadablePathIsNotProtectedButNameRulesStillApply()
+    {
+        Assert.Equal(ProcessAction.KillBlocked, Decide(P("roblox", path: null), true));
+        Assert.Equal(ProcessAction.KillFun, Decide(P("minecraft", path: null), false));
+        Assert.Equal(ProcessAction.Allow, Decide(P("notes", path: null), false));
     }
 
     [Fact]
     public void KillsBlockedAndBuiltInWhatsAppAndPhoneLink()
     {
         foreach (var name in new[] { "roblox", "WhatsApp", "WhatsApp.Root", "PhoneExperienceHost" })
-            Assert.Equal(ProcessAction.KillBlocked, ProcessPolicy.Decide(P(name), Rules, true, 999, Win));
+            Assert.Equal(ProcessAction.KillBlocked, Decide(P(name), true));
     }
 
     [Fact]
     public void KillsFunOnlyWhenFunNotAllowed()
     {
-        Assert.Equal(ProcessAction.Allow, ProcessPolicy.Decide(P("Minecraft"), Rules, true, 999, Win));
-        Assert.Equal(ProcessAction.KillFun, ProcessPolicy.Decide(P("Minecraft"), Rules, false, 999, Win));
-        Assert.Equal(ProcessAction.Allow, ProcessPolicy.Decide(P("notepad++"), Rules, false, 999, Win));
+        Assert.Equal(ProcessAction.Allow, Decide(P("Minecraft"), true));
+        Assert.Equal(ProcessAction.KillFun, Decide(P("Minecraft"), false));
+        Assert.Equal(ProcessAction.Allow, Decide(P("notepad++", @"C:\Program Files\Notepad++\notepad++.exe"), false));
     }
 
     [Fact]
     public void OnlyEnforcesInChildAccounts()
     {
-        Assert.Equal(ProcessAction.Ignore, ProcessPolicy.Decide(P("roblox", user: "parent"), Rules, true, 999, Win));
+        Assert.Equal(ProcessAction.Ignore, Decide(P("roblox", user: "parent"), true));
+    }
+
+    [Fact]
+    public void RenamedGameIsRecognisedByItsVersionResourceNames()
+    {
+        var copy = @"C:\Users\tobi\AppData\Local\x\notes.exe";
+        var installed = @"C:\Program Files\Utils\notes.exe";
+        var exe = new FakeExeInfo(new()
+        {
+            [copy] = new("RobloxPlayerBeta.exe", "RobloxPlayerBeta"),
+            [installed] = new(null, "MINECRAFT.EXE.MUI"),
+        });
+        var rules = AgentRules.Parse("""{ "apps": { "fun": ["minecraft"], "blocked": ["robloxplayerbeta"] } }""");
+        Assert.Equal(ProcessAction.KillBlocked, Decide(P("notes", copy), funAllowed: true, rules, exe));
+        Assert.Equal(ProcessAction.KillFun, Decide(P("notes", installed), funAllowed: false, rules, exe));
+        Assert.Equal(ProcessAction.Allow, Decide(P("notes", installed), funAllowed: false, rules));
+    }
+
+    [Theory]
+    [InlineData("explorer")]
+    [InlineData("taskmgr")]
+    [InlineData("csrss")]
+    [InlineData("Aevora.Tray")]
+    [InlineData("Aevora.Agent")]
+    public void GameNamedLikeASystemProgramInAUserFolderIsKilledWithNoBalance(string name)
+    {
+        Assert.Equal(ProcessAction.KillFun, Decide(P(name, $@"C:\Users\tobi\Downloads\{name}.exe"), false, NoLists));
+        Assert.Equal(ProcessAction.KillFun, Decide(P(name, $@"C:\Games\Tray\{name}.exe"), false, NoLists));
+    }
+
+    [Theory]
+    [InlineData(@"C:\Windows\Temp\game.exe")]
+    [InlineData(@"C:\WINDOWS\tasks\game.exe")]
+    [InlineData(@"C:\Windows\tracing\game.exe")]
+    [InlineData(@"C:\Windows\System32\Tasks\game.exe")]
+    [InlineData(@"C:\Windows\System32\spool\PRINTERS\game.exe")]
+    [InlineData(@"C:\Windows\System32\spool\drivers\color\game.exe")]
+    [InlineData(@"C:\Windows\System32\Microsoft\Crypto\RSA\MachineKeys\game.exe")]
+    [InlineData(@"C:\Windows\SysWOW64\FxsTmp\game.exe")]
+    [InlineData(@"C:/Windows/System32/../Temp/game.exe")]
+    public void UserWritableFoldersUnderWindowsAreNotExempt(string path)
+    {
+        Assert.Equal(ProcessAction.KillFun, Decide(P("game", path), false, NoLists));
+        Assert.Equal(ProcessAction.KillFun, Decide(P("svchost", path), false, NoLists));
+    }
+
+    [Theory]
+    [InlineData(@"C:\x\game.exe")]
+    [InlineData(@"D:\game.exe")]
+    [InlineData(@"C:\ProgramData\x\game.exe")]
+    [InlineData(@"C:\Users\Public\game.exe")]
+    [InlineData(@"C:\Windows2\game.exe")]
+    [InlineData(@"C:\Program Files Games\game.exe")]
+    [InlineData(@"\\server\share\game.exe")]
+    public void UnlistedProgramInAUserWritableFolderIsFun(string path)
+    {
+        Assert.Equal(ProcessAction.KillFun, Decide(P("game", path), false, NoLists));
+        Assert.Equal(ProcessAction.Allow, Decide(P("game", path), true, NoLists));
+    }
+
+    [Theory]
+    [InlineData(@"C:\Windows\notepad.exe")]
+    [InlineData(@"C:\Program Files\Zoom\Zoom.exe")]
+    [InlineData(@"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")]
+    public void UnlistedProgramInAnAdminOnlyFolderIsAllowed(string path)
+    {
+        Assert.Equal(ProcessAction.Allow, Decide(P("app", path), false, NoLists));
+    }
+
+    [Fact]
+    public void EmptyRootsDoNotMakeEveryUncPathAdminOnly()
+    {
+        var paths = new SystemPaths(Win, "", "", "");
+        Assert.False(paths.IsAdminOnly(@"\\server\share\game.exe"));
+        Assert.False(paths.IsAdminOnly(@"C:\Program Files\x.exe"));
+        Assert.True(paths.IsAdminOnly(@"C:\Windows\x.exe"));
+    }
+
+    [Fact]
+    public void MostRestrictiveMatchWins()
+    {
+        var rules = AgentRules.Parse("""
+            { "apps": { "always": ["zoom", "calc"], "study": ["mathsapp"], "fun": ["minecraft", "calc"], "blocked": ["roblox"] } }
+            """);
+        Assert.Equal(AppCategory.Fun, rules.CategoryOf(["zoom", "minecraft.exe", null]));
+        Assert.Equal(AppCategory.Blocked, rules.CategoryOf(["minecraft", "", "Roblox.exe.mui"]));
+        Assert.Equal(AppCategory.Study, rules.CategoryOf(["zoom", "mathsapp"]));
+        Assert.Equal(AppCategory.Always, rules.CategoryOf(["calc"]));
+        Assert.Equal(AppCategory.Unlisted, rules.CategoryOf(["notes", null]));
+
+        var path = @"C:\Program Files\Zoom\Zoom.exe";
+        var exe = new FakeExeInfo(new() { [path] = new("Minecraft.exe", "zoom") });
+        Assert.Equal(ProcessAction.KillFun, Decide(P("Zoom", path), false, rules, exe));
+    }
+
+    [Fact]
+    public void AgentOverloadUsesThePathRules()
+    {
+        Assert.Equal(ProcessAction.KillFun, ProcessPolicy.Decide(P("game", @"C:\Windows\Temp\game.exe"), NoLists, false, 999, Win));
+        Assert.Equal(ProcessAction.Ignore, ProcessPolicy.Decide(P("svchost", @"C:\Windows\System32\svchost.exe"), Rules, false, 999, Win));
     }
 }
 

@@ -42,9 +42,10 @@ Edit them as the parent (administrator) account, for example with Notepad starte
 
 ### `apps`
 
-Four lists of **executable names**. Each entry is matched against the process name: case does not matter and a
-trailing `.exe` is optional, so `Minecraft.exe`, `minecraft` and `MINECRAFT` are the same entry. Do not write a
-folder path: only the file name counts.
+Four lists of **executable names**. Each entry is matched against the process name and against the
+`OriginalFilename` and `InternalName` in the program's version information, so a game that was renamed or copied
+still matches. Case does not matter and a trailing `.exe` is optional, so `Minecraft.exe`, `minecraft` and
+`MINECRAFT` are the same entry. Do not write a folder path: only the file name counts.
 
 | Property | Meaning in this version |
 |---|---|
@@ -53,14 +54,22 @@ folder path: only the file name counts.
 | `fun` | Fun apps. They may run only when **all** of these hold: the schedule mode is `free` (no study or bedtime window is active), there is earned fun time left in the balance, and today's daily cap is not used up. A correct offline unlock code also allows them for `offline_unlock_minutes`. Otherwise they are closed within about 2 seconds. Each full minute a fun app is in the foreground of the child's session spends one minute. |
 | `blocked` | Never allowed for the child accounts; closed within about 2 seconds whenever they start. |
 
-If a name is in more than one list, the first match in this order wins: **blocked** (including the built-in list
-below), **always**, **study**, **fun**. An app in no list is allowed.
+If one name is in more than one list, the first match in this order wins: **blocked** (including the built-in list
+below), **always**, **study**, **fun**. If the process name and the version-information names match different
+lists, the most restrictive wins: **blocked**, then **fun**, then **study** or **always**.
+
+An app in no list is allowed if it runs from a folder only administrators can change: the Windows folder (except
+user-writable parts such as `C:\Windows\Temp`), `Program Files`, `Program Files (x86)` and Aevora's install folder.
+**Unlisted apps anywhere else (your user folders, Downloads, AppData, ProgramData, other folders on a drive, USB
+drives) count as fun time** — list apps you want always allowed there, such as OneDrive, Zoom or Teams, under
+`always`.
 
 **Built-in blocked apps** (always blocked, whatever `rules.json` says): `whatsapp`, `whatsapp.root`,
 `phoneexperiencehost`, `yourphone`, `yourphoneserver` (WhatsApp Desktop and Phone Link).
 
-The agent never closes Windows system processes, programs under the Windows folder, or Aevora's own programs, even if
-they are listed.
+The agent never closes Windows services (session 0), programs in `C:\Windows\System32`, `C:\Windows\SysWOW64`,
+`C:\Windows\SystemApps` or `C:\Windows\ImmersiveControlPanel`, `C:\Windows\explorer.exe`, or Aevora's own agent
+and tray in its install folder, even if they are listed. These are recognised by their full path, never by name.
 
 ### `schedule`
 

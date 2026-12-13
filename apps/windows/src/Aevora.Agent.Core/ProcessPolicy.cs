@@ -7,35 +7,38 @@ public sealed record ProcessInfo(int Pid, string Name, int SessionId, string? Im
 
 public static class ProcessPolicy
 {
-    /// <summary>Never touched, whatever rules.json says (lower-case, no ".exe").</summary>
-    public static readonly IReadOnlySet<string> Protected = new HashSet<string>(StringComparer.Ordinal)
-    {
-        "system", "idle", "registry", "secure system", "memory compression", "smss", "csrss", "wininit", "winlogon",
-        "services", "lsass", "lsaiso", "svchost", "fontdrvhost", "dwm", "explorer", "sihost", "taskhostw", "ctfmon",
-        "runtimebroker", "searchhost", "searchapp", "searchindexer", "startmenuexperiencehost", "shellexperiencehost",
-        "textinputhost", "applicationframehost", "systemsettings", "logonui", "lockapp", "userinit", "conhost", "dllhost",
-        "wudfhost", "audiodg", "spoolsv", "msmpeng", "nissrv", "securityhealthservice", "securityhealthsystray",
-        "smartscreen", "taskmgr", "aevora.tray", "aevora.agent",
-    };
+    /// <summary>Uses this PC's Program Files and install folders and reads version info from disk.</summary>
+    public static ProcessAction Decide(ProcessInfo p, AgentRules rules, bool funAllowed, int selfPid, string windowsDir)
+        => Decide(p, rules, funAllowed, selfPid, SystemPaths.ForThisMachine(windowsDir), FileVersionExeInfo.Instance);
 
     /// <summary>
-    /// System processes are never killed: session 0 (services), PIDs 0-4, the protected names above, the agent itself,
-    /// anything under the Windows folder, and anything whose path cannot be read.
+    /// Never killed: session 0 (services), PIDs 0-4, the agent itself, and the protected paths in
+    /// <see cref="SystemPaths.IsProtected"/>. A process whose path cannot be read is not protected: its name still
+    /// matches the lists, but with no location it is never treated as an unlisted user-folder program.
     /// </summary>
-    public static ProcessAction Decide(ProcessInfo p, AgentRules rules, bool funAllowed, int selfPid, string windowsDir)
+    public static ProcessAction Decide(ProcessInfo p, AgentRules rules, bool funAllowed, int selfPid, SystemPaths paths, IExeInfo exeInfo)
     {
         if (p.Pid <= 4 || p.SessionId == 0 || p.Pid == selfPid) return ProcessAction.Ignore;
-        if (Protected.Contains(AgentRules.NormaliseExe(p.Name))) return ProcessAction.Ignore;
-        if (p.ImagePath is null) return ProcessAction.Ignore;
-        var win = windowsDir.TrimEnd('\\', '/') + "\\";
-        if (p.ImagePath.StartsWith(win, StringComparison.OrdinalIgnoreCase)) return ProcessAction.Ignore;
+        if (p.ImagePath is not null && paths.IsProtected(p.ImagePath)) return ProcessAction.Ignore;
         if (!rules.AppliesToAccount(p.SessionUser)) return ProcessAction.Ignore;
 
-        return rules.CategoryOf(p.Name) switch
+        return CategoryOf(p, rules, paths, exeInfo) switch
         {
             AppCategory.Blocked => ProcessAction.KillBlocked,
             AppCategory.Fun => funAllowed ? ProcessAction.Allow : ProcessAction.KillFun,
             _ => ProcessAction.Allow,
         };
+    }
+
+    /// <summary>
+    /// Matches the process name and the exe's OriginalFilename and InternalName; the most restrictive match wins.
+    /// An unlisted program in a user-writable folder counts as fun, so renaming or copying a game does not free it.
+    /// </summary>
+    public static AppCategory CategoryOf(ProcessInfo p, AgentRules rules, SystemPaths paths, IExeInfo exeInfo)
+    {
+        if (p.ImagePath is null) return rules.CategoryOf(p.Name);
+        var id = exeInfo.Read(p.ImagePath);
+        var category = rules.CategoryOf([p.Name, id?.OriginalFilename, id?.InternalName]);
+        return category == AppCategory.Unlisted && !paths.IsAdminOnly(p.ImagePath) ? AppCategory.Fun : category;
     }
 }
