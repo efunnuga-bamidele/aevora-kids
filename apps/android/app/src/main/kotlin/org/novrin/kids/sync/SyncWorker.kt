@@ -18,6 +18,8 @@ import androidx.work.workDataOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.novrin.kids.BuildConfig
+import org.novrin.kids.data.DataFirewall
+import org.novrin.kids.data.DataFirewallWorker
 import org.novrin.kids.policy.AndroidDevicePolicyGateway
 import org.novrin.kids.policy.PolicyManager
 import org.novrin.kids.policy.SetupModeWorker
@@ -96,9 +98,16 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 }
                 Log.i(TAG, "released: Novrin no longer controls this phone")
             }
+            try {
+                DataFirewall.enqueueUsage(applicationContext, settings)
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "data usage upload not queued", e)
+            }
             val outcome = SyncEngine(backend, settings, policy, Clock(System::currentTimeMillis), ::battery, { policy.isUninstallBlocked() },
                 ::isMetered, setupModeChanged, released).cycle()
             Log.i(TAG, "sync: $outcome")
+            // A data command or new rules may change what the firewall blocks.
+            if (outcome != SyncEngine.Outcome.RELEASED) DataFirewall.evaluateAsync(applicationContext)
         } catch (e: RuntimeException) {
             Log.w(TAG, "sync failed", e)
         }
@@ -142,6 +151,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             )
             // Boot, provisioning and enrolment all come through here: also check for an app update (Wi-Fi only).
             UpdateWorker.schedule(context)
+            DataFirewallWorker.schedule(context)
         }
 
         /** After a release: every job of the app (sync, update, setup-mode end) is cancelled. */
@@ -150,6 +160,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             for (name in listOf(PERIODIC, FAST, NOW)) wm.cancelUniqueWork(name)
             UpdateWorker.cancel(context)
             SetupModeWorker.cancelEnd(context)
+            DataFirewallWorker.cancel(context)
         }
 
         /** The Wi-Fi loop. From inside the loop the next run is appended (REPLACE would cancel the running one). */

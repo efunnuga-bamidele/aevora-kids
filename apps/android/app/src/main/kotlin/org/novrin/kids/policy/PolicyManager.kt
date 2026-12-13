@@ -1,6 +1,7 @@
 package org.novrin.kids.policy
 
 import android.Manifest
+import android.os.UserManager
 import org.novrin.kids.store.Settings
 import org.novrin.kids.store.StoreUnreadableException
 import org.novrin.kids.sync.Clock
@@ -71,6 +72,8 @@ class PolicyManager(
         step("mark released") { settings.released = true }
         val ours = try { dpm.userRestrictions() } catch (e: RuntimeException) { failed += "read restrictions: $e"; emptySet() }
         for (r in Protection.entries.map { it.restriction } + ours) step("clear $r") { dpm.clearUserRestriction(r) }
+        step("stop data firewall") { dpm.setAlwaysOnVpn(false) }
+        step("clear ${UserManager.DISALLOW_CONFIG_VPN}") { dpm.clearUserRestriction(UserManager.DISALLOW_CONFIG_VPN) }
         step("allow uninstall") { dpm.setUninstallBlocked(false) }
         step("allow force stop") { dpm.setUserControlDisabled(false) }
         step("release apps") {
@@ -88,6 +91,17 @@ class PolicyManager(
         step("hand back SMS permission") { dpm.resetRuntimePermission(Manifest.permission.RECEIVE_SMS) }
         step("clear Device Owner") { dpm.clearDeviceOwner() }
         return failed
+    }
+
+    /**
+     * Makes the data firewall the always-on VPN (which grants its VPN consent) and stops the child changing VPNs; this
+     * also (re)starts its service. False, changing nothing, when not Device Owner or released.
+     */
+    fun startDataFirewall(): Boolean {
+        if (!dpm.isDeviceOwner || isReleased()) return false
+        dpm.addUserRestriction(UserManager.DISALLOW_CONFIG_VPN)
+        dpm.setAlwaysOnVpn(true)
+        return true
     }
 
     /** Lets the SMS receiver work without asking the child. */

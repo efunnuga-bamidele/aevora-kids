@@ -86,6 +86,10 @@ class FakeGateway(override var isDeviceOwner: Boolean) : DevicePolicyGateway {
         isDeviceOwner = false
     }
 
+    var alwaysOnVpn = false
+
+    override fun setAlwaysOnVpn(enabled: Boolean) { call("setAlwaysOnVpn"); alwaysOnVpn = enabled }
+
     override fun launchablePackages() = launchable
 
     override fun alwaysAllowedPackages() = exempt

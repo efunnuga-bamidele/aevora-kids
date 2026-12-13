@@ -34,6 +34,12 @@ interface DevicePolicyGateway {
     /** Gives up Device Owner for good (`clearDeviceOwnerApp`); every policy call fails afterwards. */
     fun clearDeviceOwner()
 
+    /**
+     * Makes this app the always-on VPN without lockdown (the data firewall), or clears it. Setting it again restarts
+     * the VPN service, which is how a background job starts it.
+     */
+    fun setAlwaysOnVpn(enabled: Boolean)
+
     /** Packages with a launcher icon. */
     fun launchablePackages(): Set<String>
 
