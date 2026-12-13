@@ -51,7 +51,7 @@ For a test phone, or a phone you are giving or selling to someone else. The phon
 2. When the phone next connects, it lifts every limit and stops being managed by Novrin Kids. The command shows as **Removed Novrin** in the command history.
 3. On the phone, uninstall Novrin Kids from Settings, Apps. Then tap **Remove device** in Novrin Parent.
 
-This is only offered for a phone in use, not one marked lost. If the phone can no longer go online, a factory reset is the only way to clear it.
+This is only offered for a phone in use, not one marked lost. If the phone can no longer go online, the only way to clear it is a recovery-mode wipe (see "settings unreadable" above), which erases everything on it.
 
 ### If the QR code does not work
 
