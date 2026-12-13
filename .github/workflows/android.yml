@@ -10,6 +10,7 @@ on:
       - 'scripts/android-parent-release-asset.sh'
       - 'scripts/make-android-keystore.sh'
       - 'scripts/make-qr-payload.mjs'
+      - 'scripts/android-version.sh'
   pull_request:
     paths:
       - 'apps/android/**'
@@ -19,6 +20,7 @@ on:
       - 'scripts/android-parent-release-asset.sh'
       - 'scripts/make-android-keystore.sh'
       - 'scripts/make-qr-payload.mjs'
+      - 'scripts/android-version.sh'
 
 concurrency:
   group: android-${{ github.ref }}
@@ -36,6 +38,10 @@ jobs:
         working-directory: apps/android
     steps:
       - uses: actions/checkout@v7
+
+      # The release workflow's tag -> versionName/versionCode derivation.
+      - name: Version script self-test
+        run: ../../scripts/android-version.sh --self-test
 
       - uses: actions/setup-java@v6
         with:

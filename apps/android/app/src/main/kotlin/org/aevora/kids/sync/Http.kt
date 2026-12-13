@@ -3,6 +3,7 @@ package org.aevora.kids.sync
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLConnection
 
 data class HttpRequest(val method: String, val url: String, val headers: Map<String, String>, val body: String? = null)
 
@@ -19,10 +20,13 @@ fun interface Clock {
     fun nowMillis(): Long
 }
 
-/** [HttpClient] on [HttpURLConnection]: no extra dependency. */
-class UrlConnectionHttp(private val timeoutMillis: Int = 20_000) : HttpClient {
+/** [HttpClient] on [HttpURLConnection]: no extra dependency. [open] makes the connection (e.g. on one Network). */
+class UrlConnectionHttp(
+    private val timeoutMillis: Int = 20_000,
+    private val open: (URL) -> URLConnection = { it.openConnection() },
+) : HttpClient {
     override fun send(request: HttpRequest): HttpResponse {
-        val conn = URL(request.url).openConnection() as HttpURLConnection
+        val conn = open(URL(request.url)) as HttpURLConnection
         try {
             conn.requestMethod = request.method
             conn.connectTimeout = timeoutMillis

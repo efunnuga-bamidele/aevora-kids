@@ -54,6 +54,16 @@ jobs:
 
       - uses: actions/checkout@v7
 
+      # versionName/versionCode from the tag, so every release installs over the last (the kids app updates itself).
+      # Stops here, before building, on a tag without a numeric MAJOR.MINOR.PATCH.
+      - name: Version from tag
+        id: version
+        # Explicit bash runs with pipefail, so a tag the script rejects fails the step despite the tee.
+        shell: bash
+        run: |
+          ../../scripts/android-version.sh --self-test
+          ../../scripts/android-version.sh "$TAG" | tee -a "$GITHUB_OUTPUT"
+
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -74,7 +84,27 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew --console=plain :rules:test :app:testDebugUnitTest :app:assembleRelease :parent:assembleRelease
+          VERSION_NAME: ${{ steps.version.outputs.versionName }}
+          VERSION_CODE: ${{ steps.version.outputs.versionCode }}
+        run: |
+          ./gradlew --console=plain -Paevora.versionName="$VERSION_NAME" -Paevora.versionCode="$VERSION_CODE" \
+            :rules:test :app:testDebugUnitTest :app:assembleRelease :parent:assembleRelease
+
+      # Both APKs must carry the tag's version, or phones would not take the release as an update.
+      - name: Check APK versions
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.versionName }}
+          VERSION_CODE: ${{ steps.version.outputs.versionCode }}
+        run: |
+          aapt2=$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort -V | tail -n 1)
+          for apk in app/build/outputs/apk/release/app-release.apk parent/build/outputs/apk/release/parent-release.apk; do
+            line=$("$aapt2" dump badging "$apk" | grep -m1 '^package:')
+            echo "$apk: $line"
+            case "$line" in *" versionCode='$VERSION_CODE' versionName='$VERSION_NAME'"*) ;; *)
+              echo "::error title=APK version::$apk is not versionCode $VERSION_CODE / versionName $VERSION_NAME"
+              exit 1 ;;
+            esac
+          done
 
       - name: Remove keystore
         if: always()
@@ -117,8 +147,12 @@ jobs:
             gh release create "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" \
               --draft --prerelease --target "$GITHUB_SHA" --title "Aevora Kids Android $TAG" --notes "$notes"
           else
+            # A suffixed tag (v0.2.0-rc1) is a prerelease, as in the Windows workflow: never "latest", so phones
+            # do not install it (its versionName 0.2.0 would block the final v0.2.0).
+            pre=()
+            case "$TAG" in *-*) pre=(--prerelease) ;; esac
             # If Windows created it in the meantime, add to it instead.
-            gh release create "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" \
+            gh release create "$TAG" "${files[@]}" "${pre[@]}" --repo "$GITHUB_REPOSITORY" \
               --verify-tag --title "Aevora Kids Android $TAG" --notes "$notes" ||
               gh release upload "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
           fi

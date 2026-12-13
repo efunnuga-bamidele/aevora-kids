@@ -150,6 +150,10 @@ Gradle reads the signing config only from environment variables (`ANDROID_KEYSTO
 
 The `android` CI workflow repeats this path on every change with a throwaway key, so the signing config and scripts stay working before the real key exists.
 
+### Automatic updates
+
+A protected phone updates Aevora Kids by itself. Once a day, and once after each restart or enrolment, it asks GitHub for the latest published release (drafts and prereleases are ignored), **only on Wi-Fi or another unmetered network, never on mobile data**. If the release tag (`vMAJOR.MINOR.PATCH`) is newer than the installed version, it downloads `AevoraKids-Android-<tag>.apk`, checks its SHA-256 against `SHA256SUMS-android.txt` from the same release, and installs it silently; on a mismatch nothing is installed. Android itself refuses an APK signed with any key other than the release key, or with a lower version. Only a phone where Aevora Kids is **Device Owner** updates itself; anywhere else it does nothing. The "App installs blocked" protection is lifted for the few seconds of the install and put back afterwards. The release workflow sets each APK's `versionName`/`versionCode` from the tag (`scripts/android-version.sh`: `v1.2.3` gives `1.2.3` / `10203`), so every release installs as an upgrade. The outcome is logged under the `AevoraUpdate` tag (`adb logcat -s AevoraUpdate`).
+
 ### Getting the setup QR text from a release
 
 ```sh

@@ -150,6 +150,14 @@ class Settings(private val store: KeyValueStore) {
         get() = store.get(UPLOAD_QUEUE)
         set(value) = store.put(UPLOAD_QUEUE, value)
 
+    /**
+     * Epoch millis at which the self-update cleared DISALLOW_INSTALL_APPS for an install session; 0 when no install
+     * holds it cleared. Written before the restriction is cleared, so a process killed mid-install is recovered from.
+     */
+    var installRestrictionLiftedAt: Long
+        get() = store.get(INSTALL_LIFTED_AT)?.toLong() ?: 0L
+        set(value) = store.put(INSTALL_LIFTED_AT, value.takeIf { it != 0L }?.toString())
+
     private companion object {
         const val PARENT_NUMBERS = "parent_numbers"
         const val PARENT_NUMBERS_MISSING = "parent_numbers_missing"
@@ -179,6 +187,7 @@ class Settings(private val store: KeyValueStore) {
         const val RULES_PREFIX = "rules."
         const val RULES_FETCHED_AT = "rules_fetched_at"
         const val UPLOAD_QUEUE = "upload_queue"
+        const val INSTALL_LIFTED_AT = "install_restriction_lifted_at"
     }
 }
 
