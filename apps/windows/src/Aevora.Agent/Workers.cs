@@ -14,6 +14,7 @@ public sealed class ProcessWatcher(AgentHost host, ILogger<ProcessWatcher> log) 
     {
         string windowsDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         int self = Environment.ProcessId;
+        host.Engine.StoreError += ex => log.LogWarning(ex, "Could not save agent state; it stays in memory and is retried");
         var last = DateTimeOffset.Now;
         using var timer = new PeriodicTimer(AgentEngine.TickInterval);
         do

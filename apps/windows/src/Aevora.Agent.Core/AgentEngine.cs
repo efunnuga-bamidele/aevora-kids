@@ -20,9 +20,9 @@ public sealed record TimeRequest(DateTimeOffset At, int Minutes, string? Note);
 public sealed record AgentEvent(DateTimeOffset At, string Kind, string Detail);
 
 /// <summary>
-/// Persistence for the engine; the agent writes JSON files under %ProgramData%\Aevora. Saves may throw
-/// <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> (for example a child holding a file open);
-/// the engine keeps its state in memory and retries every tick.
+/// Persistence for the engine; the agent writes JSON files under %ProgramData%\Aevora. Saves may throw (for example
+/// <see cref="IOException"/> while a child holds a file open); the engine reports the error through
+/// <see cref="AgentEngine.StoreError"/>, keeps its state in memory and retries on the next call.
 /// </summary>
 public interface IAgentStore
 {
@@ -44,7 +44,7 @@ public sealed class AgentEngine
 
     private readonly object _lock = new();
     private readonly IAgentStore _store;
-    private readonly TimeZoneInfo _zone;
+    private readonly CachingExeInfo _exeInfo;
     private readonly byte[]? _totpSecret;
     private readonly UnlockGuard _guard = new();
     private readonly List<TimeRequest> _requests;
@@ -54,22 +54,31 @@ public sealed class AgentEngine
     private bool _ledgerDirty;
     private bool _requestsDirty;
     private readonly Queue<AgentEvent> _pendingEvents = new();
+    private readonly HashSet<string> _reportedStoreErrors = [];
 
     public FunLedger Ledger { get; }
 
-    public AgentEngine(AgentRules rules, FunLedger ledger, IReadOnlyList<TimeRequest> requests, byte[]? totpSecret, IAgentStore store, TimeZoneInfo zone)
+    /// <param name="exeInfo">Reads version-resource names from executables; defaults to reading them from disk.</param>
+    public AgentEngine(AgentRules rules, FunLedger ledger, IReadOnlyList<TimeRequest> requests, byte[]? totpSecret, IAgentStore store, IExeInfo? exeInfo = null)
     {
         _rules = rules;
         Ledger = ledger;
         _requests = requests.ToList();
         _totpSecret = totpSecret;
         _store = store;
-        _zone = zone;
+        _exeInfo = new CachingExeInfo(exeInfo ?? FileVersionExeInfo.Instance);
     }
+
+    /// <summary>
+    /// Raised (under the engine's lock) when saving state fails; the state is kept and saved again on the next call.
+    /// A failure with the same type and message is raised once until every save succeeds again.
+    /// </summary>
+    public event Action<Exception>? StoreError;
 
     public AgentRules Rules { get { lock (_lock) return _rules; } set { lock (_lock) _rules = value; } }
 
-    private DateTime Local(DateTimeOffset now) => TimeZoneInfo.ConvertTime(now, _zone).DateTime;
+    /// <summary>Wall-clock time in the rules' time zone, never the PC's own (a child can change that). Caller holds the lock.</summary>
+    private DateTime Local(DateTimeOffset now) => TimeZoneInfo.ConvertTime(now, _rules.Zone).DateTime;
 
     public bool OverrideActive(DateTimeOffset now) { lock (_lock) return _overrideUntil is { } u && now < u; }
 
@@ -115,22 +124,29 @@ public sealed class AgentEngine
         }
     }
 
-    /// <summary>
-    /// One agent tick: roll the day, spend fun time while any fun app runs in any child session, then decide every
-    /// process. Returns one action per process, in the same order. Save failures never stop the returned kills:
-    /// state stays in memory and is saved on a later tick.
-    /// </summary>
+    /// <summary>Uses this PC's Program Files and install folders.</summary>
     public ProcessAction[] Tick(DateTimeOffset now, TimeSpan elapsed, IReadOnlyList<ProcessInfo> processes, int selfPid, string windowsDir)
+        => Tick(now, elapsed, processes, selfPid, SystemPaths.ForThisMachine(windowsDir));
+
+    /// <summary>
+    /// One agent tick: roll the day, spend fun time while any process that would be closed as fun runs in any child
+    /// session (the same <see cref="ProcessPolicy.Classify"/> decision as closing: renamed games and unlisted programs
+    /// in user-writable folders count), then decide every process. Returns one action per process, in the same order.
+    /// Save failures never stop the returned kills: state stays in memory and is saved on a later tick.
+    /// </summary>
+    public ProcessAction[] Tick(DateTimeOffset now, TimeSpan elapsed, IReadOnlyList<ProcessInfo> processes, int selfPid, SystemPaths paths)
     {
         lock (_lock)
         {
             RollDayCore(now);
-            bool funRunning = processes.Any(p => _rules.AppliesToAccount(p.SessionUser) && _rules.CategoryOf(p.Name) == AppCategory.Fun);
-            AccountFunCore(now, funRunning, elapsed);
+            var categories = new AppCategory?[processes.Count];
+            for (int i = 0; i < processes.Count; i++)
+                categories[i] = ProcessPolicy.Classify(processes[i], _rules, selfPid, paths, _exeInfo);
+            AccountFunCore(now, categories.Any(c => c == AppCategory.Fun), elapsed);
             bool funAllowed = FunAllowed(now);
             var actions = new ProcessAction[processes.Count];
             for (int i = 0; i < processes.Count; i++)
-                actions[i] = ProcessPolicy.Decide(processes[i], _rules, funAllowed, selfPid, windowsDir);
+                actions[i] = ProcessPolicy.Decide(categories[i], funAllowed);
             Flush();
             return actions;
         }
@@ -175,19 +191,23 @@ public sealed class AgentEngine
         while (_pendingEvents.Count > MaxQueuedEvents) _pendingEvents.Dequeue();
     }
 
-    /// <summary>Saves whatever changed; on a store error keeps it pending for the next call. Caller holds the lock.</summary>
+    /// <summary>
+    /// Saves whatever changed. Any store exception is reported and swallowed, keeping that state pending for the next
+    /// call, so a broken store can never stop <see cref="Tick"/> from returning its kills. Caller holds the lock.
+    /// </summary>
     private void Flush()
     {
+        bool failed = false;
         try
         {
             if (_ledgerDirty) { _store.SaveLedger(Ledger); _ledgerDirty = false; }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        catch (Exception ex) { failed = true; ReportStoreError(ex); }
         try
         {
             if (_requestsDirty) { _store.SaveRequests(_requests); _requestsDirty = false; }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        catch (Exception ex) { failed = true; ReportStoreError(ex); }
         try
         {
             while (_pendingEvents.Count > 0)
@@ -196,7 +216,15 @@ public sealed class AgentEngine
                 _pendingEvents.Dequeue();
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        catch (Exception ex) { failed = true; ReportStoreError(ex); }
+        if (!failed) _reportedStoreErrors.Clear();
+    }
+
+    private void ReportStoreError(Exception ex)
+    {
+        if (!_reportedStoreErrors.Add(ex.GetType().FullName + ": " + ex.Message)) return;
+        try { StoreError?.Invoke(ex); }
+        catch (Exception) { }   // a failing logger must not stop enforcement either
     }
 
     public void RecordEvent(AgentEvent e)

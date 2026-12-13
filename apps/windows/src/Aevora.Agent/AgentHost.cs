@@ -24,7 +24,7 @@ public sealed class AgentHost
         FolderSecurity.SecureDataFolder(DataDir, SecretsPath, _log);
         var store = new JsonAgentStore(DataDir);
         Engine = new AgentEngine(LoadRules() ?? new AgentRules(), store.Load<FunLedger>(store.LedgerPath),
-            store.Load<List<TimeRequest>>(store.RequestsPath), LoadTotpSecret(), store, TimeZoneInfo.Local);
+            store.Load<List<TimeRequest>>(store.RequestsPath), LoadTotpSecret(), store);
     }
 
     /// <summary>Reloads rules.json when its timestamp changes. A broken file keeps the previous rules.</summary>

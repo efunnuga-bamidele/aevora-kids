@@ -59,8 +59,48 @@ public sealed class AgentRules
     public List<string> BlockedDomains { get; set; } = [];
     public FunSettings Fun { get; set; } = new();
     public int OfflineUnlockMinutes { get; set; } = 30;
+    /// <summary>IANA time zone for every local-time decision (schedule windows, daily caps, day rollover).</summary>
+    public string TimeZone { get => _timeZone; set { _timeZone = value; _zone = null; } }
 
-    public static AgentRules Parse(string json) => JsonSerializer.Deserialize<AgentRules>(json, Json) ?? new AgentRules();
+    public const string DefaultTimeZone = "Africa/Lagos";
+
+    /// <summary>Used when <see cref="TimeZone"/> cannot be resolved on this PC: West Africa Time, which has no daylight saving.</summary>
+    public static readonly TimeZoneInfo FallbackZone = TimeZoneInfo.CreateCustomTimeZone("UTC+01:00", TimeSpan.FromHours(1), "UTC+01:00", "UTC+01:00");
+
+    private string _timeZone = DefaultTimeZone;
+    private TimeZoneInfo? _zone;
+
+    /// <summary>
+    /// The zone named by <see cref="TimeZone"/>, never the PC's own setting (a child can change that without admin rights).
+    /// </summary>
+    [JsonIgnore]
+    public TimeZoneInfo Zone => _zone ??= TimeZoneInfo.TryFindSystemTimeZoneById(TimeZone, out var z) ? z : FallbackZone;
+
+    /// <summary>Parses rules.json. A <c>null</c> object, list, list item or string is treated as missing.</summary>
+    public static AgentRules Parse(string json) => (JsonSerializer.Deserialize<AgentRules>(json, Json) ?? new AgentRules()).Normalised();
+
+    private AgentRules Normalised()
+    {
+        static List<string> Clean(List<string>? list) => list?.Where(x => !string.IsNullOrWhiteSpace(x)).ToList() ?? [];
+        ChildAccounts = Clean(ChildAccounts);
+        Apps ??= new();
+        Apps.Always = Clean(Apps.Always);
+        Apps.Study = Clean(Apps.Study);
+        Apps.Fun = Clean(Apps.Fun);
+        Apps.Blocked = Clean(Apps.Blocked);
+        Schedule = Schedule?.Where(e => e is not null).ToList() ?? [];
+        foreach (var e in Schedule)
+        {
+            e.Mode ??= "";
+            e.Days ??= [];
+            e.From ??= "";
+            e.To ??= "";
+        }
+        BlockedDomains = Clean(BlockedDomains);
+        Fun ??= new();
+        if (string.IsNullOrWhiteSpace(TimeZone)) TimeZone = DefaultTimeZone;
+        return this;
+    }
 
     /// <summary>Lower-case executable name without ".exe".</summary>
     public static string NormaliseExe(string name)

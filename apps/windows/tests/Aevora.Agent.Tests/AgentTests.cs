@@ -32,9 +32,22 @@ internal sealed class FlakyStore : IAgentStore
     }
 }
 
+/// <summary>A store whose every save throws <see cref="InvalidOperationException"/> while <see cref="Fail"/> is set.</summary>
+internal sealed class BrokenStore : IAgentStore
+{
+    public bool Fail { get; set; } = true;
+    public int LedgerSaves { get; private set; }
+    public List<AgentEvent> Events { get; } = [];
+    public void SaveLedger(FunLedger ledger) { Throw(); LedgerSaves++; }
+    public void SaveRequests(IReadOnlyList<TimeRequest> requests) => Throw();
+    public void AppendEvent(AgentEvent e) { Throw(); Events.Add(e); }
+    private void Throw() { if (Fail) throw new InvalidOperationException("store is broken"); }
+}
+
 internal sealed class FakeExeInfo(Dictionary<string, ExeIdentity>? ids = null) : IExeInfo
 {
-    public ExeIdentity? Read(string imagePath) => ids is not null && ids.TryGetValue(imagePath, out var id) ? id : null;
+    public int Reads { get; private set; }
+    public ExeIdentity? Read(string imagePath) { Reads++; return ids is not null && ids.TryGetValue(imagePath, out var id) ? id : null; }
 }
 
 public class ProcessPolicyTests
@@ -207,13 +220,12 @@ public class ProcessPolicyTests
 
 public class EngineTests
 {
-    private static readonly TimeZoneInfo Lagos = TimeZoneInfo.CreateCustomTimeZone("Lagos", TimeSpan.FromHours(1), "Lagos", "Lagos");
     private static readonly byte[] Secret = Encoding.ASCII.GetBytes("12345678901234567890");
     // Wednesday 2027-03-10 17:00 Lagos.
     private static readonly DateTimeOffset Wed5pm = new(2027, 3, 10, 17, 0, 0, TimeSpan.FromHours(1));
 
-    private static AgentEngine Engine(MemoryStore store, int balance = 10, int used = 0, string rulesJson = "{}")
-        => new(AgentRules.Parse(rulesJson), new FunLedger { Day = "2027-03-10", Balance = balance, UsedToday = used }, [], Secret, store, Lagos);
+    private static AgentEngine Engine(IAgentStore store, int balance = 10, int used = 0, string rulesJson = "{}", IExeInfo? exe = null)
+        => new(AgentRules.Parse(rulesJson), new FunLedger { Day = "2027-03-10", Balance = balance, UsedToday = used }, [], Secret, store, exe ?? new FakeExeInfo());
 
     private static string WrongCode(DateTimeOffset now)
     {
@@ -302,15 +314,16 @@ public class EngineTests
 
     private const string ChildRules = """{ "apps": { "fun": ["minecraft.exe"], "blocked": ["roblox.exe"] }, "child_accounts": ["tobi", "ada"] }""";
     private const string Win = @"C:\Windows";
+    private static readonly SystemPaths Paths = new(Win, @"C:\Program Files", @"C:\Program Files (x86)", @"C:\Program Files\Aevora");
     private static readonly TimeSpan Step = AgentEngine.TickInterval;
 
-    private static ProcessInfo Proc(string name, int session = 1, string user = "tobi", int pid = 100)
-        => new(pid, name, session, $@"C:\Games\{name}.exe", user);
+    private static ProcessInfo Proc(string name, int session = 1, string user = "tobi", int pid = 100, string dir = @"C:\Games")
+        => new(pid, name, session, $@"{dir}\{name}.exe", user);
 
     private static ProcessAction[] Ticks(AgentEngine e, int count, IReadOnlyList<ProcessInfo> procs, Action? beforeEach = null)
     {
         ProcessAction[] last = [];
-        for (int i = 0; i < count; i++) { beforeEach?.Invoke(); last = e.Tick(Wed5pm, Step, procs, 999, Win); }
+        for (int i = 0; i < count; i++) { beforeEach?.Invoke(); last = e.Tick(Wed5pm, Step, procs, 999, Paths); }
         return last;
     }
 
@@ -319,11 +332,11 @@ public class EngineTests
     {
         // Spec change: fun time is charged whenever a fun app runs, in any child session, not only when it is in front.
         var e = Engine(new MemoryStore(), rulesJson: ChildRules);
-        Ticks(e, 30, [Proc("notepad"), Proc("minecraft", session: 3, user: "ada")]);
+        Ticks(e, 30, [Proc("notepad", dir: @"C:\Program Files\Notepad"), Proc("minecraft", session: 3, user: "ada")]);
         Assert.Equal(9, e.Ledger.Balance);
         Assert.Equal(1, e.Ledger.UsedToday);
 
-        Ticks(e, 30, [Proc("notepad"), Proc("minecraft", user: "parent")]);
+        Ticks(e, 30, [Proc("notepad", dir: @"C:\Program Files\Notepad"), Proc("minecraft", user: "parent")]);
         Assert.Equal(9, e.Ledger.Balance);
     }
 
@@ -340,7 +353,7 @@ public class EngineTests
     public void SleepIsNotChargedAsFunTime()
     {
         var e = Engine(new MemoryStore(), rulesJson: ChildRules);
-        e.Tick(Wed5pm, TimeSpan.FromHours(1), [Proc("minecraft")], 999, Win);
+        e.Tick(Wed5pm, TimeSpan.FromHours(1), [Proc("minecraft")], 999, Paths);
         Assert.Equal(10, e.Ledger.Balance);
         Assert.Equal(0, e.Ledger.UsedToday);
     }
@@ -349,10 +362,10 @@ public class EngineTests
     public void SaveFailuresStillKillAndKeepSpendingUntilTheStoreRecovers()
     {
         var store = new FlakyStore();
-        var e = new AgentEngine(AgentRules.Parse(ChildRules), new FunLedger { Day = "2027-03-10", Balance = 1 }, [], Secret, store, Lagos);
+        var e = new AgentEngine(AgentRules.Parse(ChildRules), new FunLedger { Day = "2027-03-10", Balance = 1 }, [], Secret, store, new FakeExeInfo());
         ProcessInfo[] procs = [Proc("minecraft", pid: 101), Proc("roblox", pid: 102)];
 
-        var first = e.Tick(Wed5pm, Step, procs, 999, Win);
+        var first = e.Tick(Wed5pm, Step, procs, 999, Paths);
         Assert.Equal(new[] { ProcessAction.Allow, ProcessAction.KillBlocked }, first);
         var last = Ticks(e, 29, procs);
         Assert.Equal(new[] { ProcessAction.KillFun, ProcessAction.KillBlocked }, last);
@@ -365,7 +378,7 @@ public class EngineTests
         Assert.Empty(store.Requests);
 
         store.Fail = false;
-        Assert.Equal(new[] { ProcessAction.KillFun, ProcessAction.KillBlocked }, e.Tick(Wed5pm, Step, procs, 999, Win));
+        Assert.Equal(new[] { ProcessAction.KillFun, ProcessAction.KillBlocked }, e.Tick(Wed5pm, Step, procs, 999, Paths));
         Assert.Equal<(int, int)?>((0, 1), store.SavedLedger);
         Assert.Equal("test", store.Events.Single().Kind);
         Assert.Equal(15, store.Requests.Single().Minutes);
@@ -381,6 +394,143 @@ public class EngineTests
         Assert.Equal("bad_request", e.Handle(new("ask_more_time", Minutes: 0), Wed5pm).Error);
         for (int i = 1; i < AgentEngine.MaxPendingRequests; i++) e.Handle(new("ask_more_time", Minutes: 5), Wed5pm);
         Assert.Equal("too_many_requests", e.Handle(new("ask_more_time", Minutes: 5), Wed5pm).Error);
+    }
+
+    [Fact]
+    public void RenamedGameSpendsFunTime()
+    {
+        // Minecraft installed under another name in an admin-only folder: only its version resource gives it away.
+        const string path = @"C:\Program Files\Tools\notes.exe";
+        var exe = new FakeExeInfo(new() { [path] = new("Minecraft.exe", "minecraft") });
+        var e = Engine(new MemoryStore(), balance: 1, rulesJson: ChildRules, exe: exe);
+        var last = Ticks(e, 30, [new ProcessInfo(100, "notes", 1, path, "tobi")]);
+        Assert.Equal(0, e.Ledger.Balance);
+        Assert.Equal(1, e.Ledger.UsedToday);
+        Assert.Equal(ProcessAction.KillFun, last.Single());
+    }
+
+    [Fact]
+    public void UnlistedProgramInAUserFolderSpendsFunTime()
+    {
+        var e = Engine(new MemoryStore(), rulesJson: ChildRules);
+        Ticks(e, 30, [Proc("thing", dir: @"C:\Users\tobi\Downloads")]);
+        Assert.Equal(9, e.Ledger.Balance);
+        Assert.Equal(1, e.Ledger.UsedToday);
+    }
+
+    [Fact]
+    public void UnlistedProgramInProgramFilesDoesNotSpendFunTime()
+    {
+        var e = Engine(new MemoryStore(), rulesJson: ChildRules);
+        var last = Ticks(e, 30, [Proc("thing", dir: @"C:\Program Files\Thing")]);
+        Assert.Equal(10, e.Ledger.Balance);
+        Assert.Equal(0, e.Ledger.UsedToday);
+        Assert.Equal(ProcessAction.Allow, last.Single());
+    }
+
+    [Fact]
+    public void VersionInfoIsReadOncePerExecutableAcrossTicks()
+    {
+        var exe = new FakeExeInfo(new() { [@"C:\Games\minecraft.exe"] = new("Minecraft.exe", null) });
+        var e = Engine(new MemoryStore(), rulesJson: ChildRules, exe: exe);
+        Ticks(e, 30, [Proc("minecraft", pid: 101), Proc("minecraft", session: 3, user: "ada", pid: 102)]);
+        Assert.Equal(1, exe.Reads);
+    }
+
+    [Fact]
+    public void CachedVersionInfoIsReadAgainWhenTheFileChangesAndFailedReadsAreRetried()
+    {
+        var stamp = new DateTime(2027, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var inner = new FakeExeInfo(new() { [@"C:\Games\a.exe"] = new("a.exe", "a") });
+        var cache = new CachingExeInfo(inner, _ => stamp);
+        cache.Read(@"C:\Games\a.exe");
+        cache.Read(@"C:\GAMES\A.EXE");
+        Assert.Equal(1, inner.Reads);
+        stamp = stamp.AddMinutes(1);
+        Assert.Equal("a.exe", cache.Read(@"C:\Games\a.exe")?.OriginalFilename);
+        Assert.Equal(2, inner.Reads);
+        Assert.Null(cache.Read(@"C:\Games\locked.exe"));
+        Assert.Null(cache.Read(@"C:\Games\locked.exe"));
+        Assert.Equal(4, inner.Reads);
+    }
+
+    [Fact]
+    public void BedtimeAndDayRolloverFollowTheRulesZoneNotThePcZone()
+    {
+        // A standard account can change the Windows time zone; Tokyo is 8 hours ahead of Lagos.
+        var oldTz = Environment.GetEnvironmentVariable("TZ");
+        Environment.SetEnvironmentVariable("TZ", "Asia/Tokyo");
+        TimeZoneInfo.ClearCachedData();
+        try
+        {
+            // TZ only moves the local zone on Linux/macOS; on Windows CI the PC zone (UTC) still differs from Lagos.
+            if (!OperatingSystem.IsWindows()) Assert.Equal(TimeSpan.FromHours(9), TimeZoneInfo.Local.BaseUtcOffset);
+            var bedtime = """{ "schedule": [ { "mode": "bedtime", "days": [3], "from": "21:00", "to": "06:00" } ] }""";
+            var e = Engine(new MemoryStore(), balance: 90, used: 30, rulesJson: bedtime);
+            var wed10pm = new DateTimeOffset(2027, 3, 10, 22, 0, 0, TimeSpan.FromHours(1));   // Thursday 06:00 in Tokyo
+            Assert.Equal(ScheduleMode.Bedtime, e.Mode(wed10pm));
+            Assert.False(e.FunAllowed(wed10pm));
+            Assert.Equal(ScheduleMode.Free, e.Mode(Wed5pm));                                  // Thursday 01:00 in Tokyo
+            Assert.True(e.FunAllowed(Wed5pm));
+
+            e.RollDay(new DateTimeOffset(2027, 3, 10, 23, 59, 0, TimeSpan.FromHours(1)));   // Thursday 07:59 in Tokyo
+            Assert.Equal("2027-03-10", e.Ledger.Day);
+            Assert.Equal(30, e.Ledger.UsedToday);
+            e.RollDay(new DateTimeOffset(2027, 3, 11, 0, 0, 5, TimeSpan.FromHours(1)));
+            Assert.Equal("2027-03-11", e.Ledger.Day);
+            Assert.Equal(0, e.Ledger.UsedToday);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("TZ", oldTz);
+            TimeZoneInfo.ClearCachedData();
+        }
+    }
+
+    [Fact]
+    public void TimeZoneComesFromRulesWithAFixedPlusOneFallback()
+    {
+        Assert.Equal("Africa/Lagos", AgentRules.Parse("{}").TimeZone);
+        Assert.Equal("Africa/Lagos", AgentRules.Parse("""{ "time_zone": null }""").TimeZone);
+        Assert.Equal(TimeSpan.FromHours(1), AgentRules.Parse("{}").Zone.GetUtcOffset(Wed5pm));
+        Assert.Equal(TimeSpan.FromHours(9), AgentRules.Parse("""{ "time_zone": "Asia/Tokyo" }""").Zone.GetUtcOffset(Wed5pm));
+        Assert.Same(AgentRules.FallbackZone, AgentRules.Parse("""{ "time_zone": "Mars/Olympus_Mons" }""").Zone);
+        Assert.Equal(TimeSpan.FromHours(1), AgentRules.FallbackZone.GetUtcOffset(Wed5pm));
+    }
+
+    [Theory]
+    [InlineData("""{ "apps": null, "child_accounts": null, "schedule": null, "blocked_domains": null, "fun": null, "time_zone": null }""", ProcessAction.Allow)]
+    [InlineData("""{ "apps": { "always": null, "study": null, "fun": null, "blocked": [null, "roblox"] }, "child_accounts": [null, "tobi"], "schedule": [null, { "mode": null, "days": null, "from": null, "to": null }], "blocked_domains": [null] }""", ProcessAction.KillBlocked)]
+    public void NullsInRulesAreTreatedAsMissingAndEnforcementKeepsWorking(string json, ProcessAction roblox)
+    {
+        var rules = AgentRules.Parse(json);
+        var e = new AgentEngine(rules, new FunLedger { Day = "2027-03-10", Balance = 10 }, [], Secret, new MemoryStore(), new FakeExeInfo());
+        var actions = e.Tick(Wed5pm, Step, [Proc("whatsapp", pid: 101), Proc("roblox", pid: 102)], 999, Paths);
+        Assert.Equal(new[] { ProcessAction.KillBlocked, roblox }, actions);
+        Assert.Equal("free", e.Status(Wed5pm).Mode);
+        Assert.Contains("web.whatsapp.com", HostsFile.Apply("", AgentRules.BuiltInBlockedDomains.Concat(rules.BlockedDomains)));
+    }
+
+    [Fact]
+    public void AnyStoreExceptionIsReportedOnceAndNeverSkipsKills()
+    {
+        var store = new BrokenStore();
+        var e = Engine(store, balance: 1, rulesJson: ChildRules);
+        var errors = new List<Exception>();
+        e.StoreError += errors.Add;
+        ProcessInfo[] procs = [Proc("minecraft", pid: 101), Proc("roblox", pid: 102)];
+
+        Assert.Equal(new[] { ProcessAction.KillFun, ProcessAction.KillBlocked }, Ticks(e, 30, procs));
+        Assert.Equal(0, e.Ledger.Balance);
+        e.RecordEvent(new(Wed5pm, "test", "while broken"));
+        Assert.Equal(new[] { ProcessAction.KillFun, ProcessAction.KillBlocked }, Ticks(e, 1, procs));
+        Assert.IsType<InvalidOperationException>(Assert.Single(errors));
+        Assert.Equal(0, store.LedgerSaves);
+
+        store.Fail = false;
+        Assert.Equal(new[] { ProcessAction.KillFun, ProcessAction.KillBlocked }, Ticks(e, 1, procs));
+        Assert.Equal(1, store.LedgerSaves);
+        Assert.Equal("test", store.Events.Single().Kind);
     }
 }
 

@@ -17,18 +17,29 @@ public static class ProcessPolicy
     /// matches the lists, but with no location it is never treated as an unlisted user-folder program.
     /// </summary>
     public static ProcessAction Decide(ProcessInfo p, AgentRules rules, bool funAllowed, int selfPid, SystemPaths paths, IExeInfo exeInfo)
-    {
-        if (p.Pid <= 4 || p.SessionId == 0 || p.Pid == selfPid) return ProcessAction.Ignore;
-        if (p.ImagePath is not null && paths.IsProtected(p.ImagePath)) return ProcessAction.Ignore;
-        if (!rules.AppliesToAccount(p.SessionUser)) return ProcessAction.Ignore;
+        => Decide(Classify(p, rules, selfPid, paths, exeInfo), funAllowed);
 
-        return CategoryOf(p, rules, paths, exeInfo) switch
-        {
-            AppCategory.Blocked => ProcessAction.KillBlocked,
-            AppCategory.Fun => funAllowed ? ProcessAction.Allow : ProcessAction.KillFun,
-            _ => ProcessAction.Allow,
-        };
+    /// <summary>
+    /// The category the agent enforces for this process, or null when it is never touched (see
+    /// <see cref="Decide(ProcessInfo, AgentRules, bool, int, SystemPaths, IExeInfo)"/>). Fun-time spending uses the
+    /// same result, so whatever would be closed as fun also spends fun time while it is allowed.
+    /// </summary>
+    public static AppCategory? Classify(ProcessInfo p, AgentRules rules, int selfPid, SystemPaths paths, IExeInfo exeInfo)
+    {
+        if (p.Pid <= 4 || p.SessionId == 0 || p.Pid == selfPid) return null;
+        if (p.ImagePath is not null && paths.IsProtected(p.ImagePath)) return null;
+        if (!rules.AppliesToAccount(p.SessionUser)) return null;
+        return CategoryOf(p, rules, paths, exeInfo);
     }
+
+    /// <summary>The action for a <see cref="Classify"/> result.</summary>
+    public static ProcessAction Decide(AppCategory? category, bool funAllowed) => category switch
+    {
+        null => ProcessAction.Ignore,
+        AppCategory.Blocked => ProcessAction.KillBlocked,
+        AppCategory.Fun => funAllowed ? ProcessAction.Allow : ProcessAction.KillFun,
+        _ => ProcessAction.Allow,
+    };
 
     /// <summary>
     /// Matches the process name and the exe's OriginalFilename and InternalName; the most restrictive match wins.

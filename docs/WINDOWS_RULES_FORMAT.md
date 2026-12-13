@@ -20,7 +20,8 @@ Edit them as the parent (administrator) account, for example with Notepad starte
 - Unknown properties are ignored.
 - A missing property keeps its default (shown in the tables below).
 - `//` and `/* */` comments and trailing commas are allowed.
-- Do not write `null` for a list or an object. Leave the property out, or use `[]`.
+- `null` for an object, list, list entry or text value is treated as if it were left out (its default applies, and a
+  `null` entry in a list is skipped). A `null` number or weekday makes the file invalid (see below).
 - **When it is read:** at service start, and again within about 2 seconds of the file's last-write time changing.
   - If the file cannot be read or is not valid JSON **while the service is running**, the service logs an error and
     keeps the rules it already had.
@@ -39,6 +40,7 @@ Edit them as the parent (administrator) account, for example with Notepad starte
 | `blocked_domains` | list of strings | `[]` | Extra websites to block for **every account on the PC** (the hosts file is machine-wide). See [`blocked_domains`](#blocked_domains). |
 | `fun` | object | see below | Fun-time limits, see [`fun`](#fun). |
 | `offline_unlock_minutes` | integer | `30` | How long fun apps are allowed after the child types a correct 6-digit offline unlock code into the tray. During that time fun minutes are not taken from the balance. |
+| `time_zone` | string | `"Africa/Lagos"` | IANA time zone name used for **every** local-time decision: schedule windows, which daily cap applies, and when the day rolls over. The PC's own time-zone setting is ignored, because a standard account can change it. If the name is not known on the PC, a fixed UTC+01:00 zone (West Africa Time) is used. |
 
 ### `apps`
 
@@ -51,7 +53,7 @@ still matches. Case does not matter and a trailing `.exe` is optional, so `Minec
 |---|---|
 | `always` | Always allowed. |
 | `study` | Study apps. Allowed at all times (the agent does not restrict them). |
-| `fun` | Fun apps. They may run only when **all** of these hold: the schedule mode is `free` (no study or bedtime window is active), there is earned fun time left in the balance, and today's daily cap is not used up. A correct offline unlock code also allows them for `offline_unlock_minutes`. Otherwise they are closed within about 2 seconds. Each full minute a fun app is in the foreground of the child's session spends one minute. |
+| `fun` | Fun apps. They may run only when **all** of these hold: the schedule mode is `free` (no study or bedtime window is active), there is earned fun time left in the balance, and today's daily cap is not used up. A correct offline unlock code also allows them for `offline_unlock_minutes`. Otherwise they are closed within about 2 seconds. Each full minute in which any app the agent treats as fun (listed here, recognised by its version information, or unlisted in a user-writable folder, see below) runs in any child account's session spends one minute. |
 | `blocked` | Never allowed for the child accounts; closed within about 2 seconds whenever they start. |
 
 If one name is in more than one list, the first match in this order wins: **blocked** (including the built-in list
@@ -86,7 +88,7 @@ Each entry is one time window:
   `from` on each listed day until `to` on the following morning. So `"days": [7]` with `"21:00"`–`"06:00"` covers
   Sunday 21:00 to Monday 06:00.
 - If `from` equals `to`, the window is never active.
-- Times use the PC's local time zone.
+- Times are in the rules' `time_zone` (default `Africa/Lagos`), not the PC's time-zone setting.
 - When windows overlap, **bedtime beats study, and study beats free**. Outside every window the mode is `free`.
 - During `study` and `bedtime` windows fun apps are closed (unless an offline unlock is active). During `bedtime` no
   fun minutes are spent, even under an unlock.
@@ -108,7 +110,7 @@ points them at `0.0.0.0` and `::`, and re-checks the file every minute.
 |---|---|---|---|
 | `daily_cap_school_day` | integer | `120` | Most fun minutes that can be spent Monday to Friday. |
 | `daily_cap_weekend` | integer | `180` | Most fun minutes that can be spent on Saturday and Sunday. |
-| `rollover_cap` | integer | `60` | At the first check after local midnight, unspent balance above this many minutes is removed. |
+| `rollover_cap` | integer | `60` | At the first check after midnight in `time_zone`, unspent balance above this many minutes is removed. |
 
 Earned minutes (the balance) come from the learning apps, not from this file.
 
@@ -139,7 +141,8 @@ Earned minutes (the balance) come from the learning apps, not from this file.
     "daily_cap_weekend": 120,
     "rollover_cap": 30
   },
-  "offline_unlock_minutes": 30
+  "offline_unlock_minutes": 30,
+  "time_zone": "Africa/Lagos"
 }
 ```
 
