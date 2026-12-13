@@ -517,6 +517,17 @@ public class SyncEngineTests
     }
 
     [Fact]
+    public async Task Setup_mode_command_is_acked_done_and_changes_nothing()
+    {
+        _server.Commands.Add(Cmd(Id(10), "setup_mode", $"{{\"expires_at\":\"{Later}\",\"minutes\":60}}"));
+        using var sync = NewSync();
+        await sync.RunCycleAsync();
+        Assert.Equal(new[] { $"{{\"p_command_id\":\"{Id(10)}\",\"p_status\":\"done\"}}" }, Acks());
+        Assert.Equal(0, sync.TamperEvents);
+        Assert.False(_engine.Locked);
+    }
+
+    [Fact]
     public async Task Not_enrolled_without_secrets_and_sends_nothing()
     {
         _syncStore.Secrets = null;
