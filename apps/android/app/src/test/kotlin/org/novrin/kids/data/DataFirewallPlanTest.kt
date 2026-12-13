@@ -1,5 +1,6 @@
 package org.novrin.kids.data
 
+import android.os.UserManager
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
@@ -8,7 +9,9 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.novrin.kids.policy.PolicyManager
 import org.novrin.kids.store.Settings
+import org.novrin.kids.testing.FakeGateway
 import org.novrin.kids.testing.MemoryStore
 import java.time.Instant
 import java.time.LocalDate
@@ -38,6 +41,47 @@ class DataFirewallPlanTest {
         assertTrue(DataCandidates.SYSTEM_ESSENTIALS.containsAll(setOf("com.android.phone", "com.android.mms.service",
             "com.android.captiveportallogin", "com.google.android.gms", "com.android.vending", "com.android.providers.downloads")))
         assertTrue(DataDecisions.OWN_PACKAGE in exempt && "com.dialer" in exempt)
+    }
+
+    @Test
+    fun `a candidate sharing a uid with an exempt package is never blocked, as the VPN routes whole uids`() {
+        settings.dataOff = true
+        val shared = installed + listOf(
+            InstalledApp("com.oem.dialer.addon", 10_101, true), // shares com.dialer's uid
+            InstalledApp("com.oem.store.helper", 10_103, true), // shares the Play Store's uid
+        )
+        val candidates = DataCandidates.candidates(shared, exempt)
+        assertEquals(setOf("com.game", "com.video"), candidates)
+        assertEquals(setOf("com.game", "com.video"), plan.blocked(NetworkKind.MOBILE, candidates, snapshot(), now))
+    }
+
+    @Test
+    fun `nothing to block tears the tunnel down and clears a stale always-on, with or without a running service`() {
+        val gateway = FakeGateway(isDeviceOwner = true)
+        val policy = PolicyManager(gateway, settings)
+        val tunnel = RecordingTunnel()
+
+        gateway.alwaysOnVpnSet = true
+        FirewallDriver.drive(emptySet(), null, gateway, policy)
+        assertFalse(gateway.alwaysOnVpnSet)
+        assertTrue(UserManager.DISALLOW_CONFIG_VPN in gateway.restrictions)
+
+        gateway.alwaysOnVpnSet = true
+        FirewallDriver.drive(emptySet(), tunnel, gateway, policy)
+        assertFalse(gateway.alwaysOnVpnSet)
+        assertEquals(listOf(emptySet<String>()), tunnel.applied)
+    }
+
+    @Test
+    fun `something to block is routed into a running tunnel, or starts the firewall`() {
+        val gateway = FakeGateway(isDeviceOwner = true)
+        val policy = PolicyManager(gateway, settings)
+        val tunnel = RecordingTunnel()
+
+        FirewallDriver.drive(setOf("com.game"), tunnel, gateway, policy)
+        assertEquals(listOf(setOf("com.game")), tunnel.applied)
+        FirewallDriver.drive(setOf("com.game"), null, gateway, policy)
+        assertTrue(gateway.alwaysOnVpnSet)
     }
 
     @Test
@@ -85,6 +129,18 @@ class DataFirewallPlanTest {
         )
         assertEquals(mapOf("com.game" to 3_000_000L, "com.video" to 1_000_000L), usage.byApp)
         assertEquals(4_000_000L, usage.total)
+    }
+
+    @Test
+    fun `a shared uid with any exempt package is not counted, whichever package comes first`() {
+        val packages = mapOf(
+            10_200 to listOf("com.game"),
+            10_101 to listOf("com.oem.dialer.addon", "com.dialer"), // exempt dialer is not first
+            10_103 to listOf("com.oem.store.helper", "com.android.vending"),
+        )
+        val usage = DataUsage.byPackage(mapOf(10_200 to 2_000L, 10_101 to 50_000L, 10_103 to 70_000L), packages::get, exempt)
+        assertEquals(mapOf("com.game" to 2_000L), usage.byApp)
+        assertEquals(2_000L, usage.total)
     }
 
     @Test
@@ -137,4 +193,9 @@ class DataFirewallPlanTest {
     }
 
     private fun snapshot() = UsageSnapshot(Usage(emptyMap()), 0L, 0L)
+
+    private class RecordingTunnel : FirewallTunnel {
+        val applied = mutableListOf<Set<String>>()
+        override fun apply(blocked: Set<String>): Set<String> { applied += blocked; return blocked }
+    }
 }

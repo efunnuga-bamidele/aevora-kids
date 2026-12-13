@@ -37,7 +37,8 @@ import java.util.concurrent.TimeUnit
  *
  * No foreground service: the system starts it (always-on, with a temporary allowlist) and binds it once established.
  */
-class NovrinDataFirewall : VpnService() {
+class NovrinDataFirewall : VpnService(), FirewallTunnel {
+    // Touched from the main thread (revoke, destroy) and the firewall thread (apply): only under this instance's lock.
     private var tun: ParcelFileDescriptor? = null
     private var routed: Set<String> = emptySet()
 
@@ -63,8 +64,9 @@ class NovrinDataFirewall : VpnService() {
         super.onDestroy()
     }
 
-    /** Routes exactly [blocked] into the VPN; an empty set tears it down and stops the service. Runs on the firewall thread. */
-    fun apply(blocked: Set<String>): Set<String> {
+    /** Routes exactly [blocked] into the VPN; an empty set tears it down and stops the service. Safe from any thread. */
+    @Synchronized
+    override fun apply(blocked: Set<String>): Set<String> {
         if (blocked.isEmpty()) {
             close()
             stopSelf()
@@ -91,6 +93,7 @@ class NovrinDataFirewall : VpnService() {
         return added
     }
 
+    @Synchronized
     private fun close() {
         try { tun?.close() } catch (e: java.io.IOException) { /* already gone */ }
         tun = null
@@ -107,14 +110,31 @@ class NovrinDataFirewall : VpnService() {
 /** Gathers the phone's state, decides with [DataFirewallPlan] and drives [NovrinDataFirewall]. */
 object DataFirewall {
     private const val TAG = "NovrinData"
-    private val thread = Executors.newSingleThreadExecutor()
+    private const val MIN_GAP_MS = 5_000L
+    private val thread = Executors.newSingleThreadScheduledExecutor()
     @Volatile private var callbackRegistered = false
+    @Volatile private var appContext: Context? = null
+    private val scheduler = EvaluationScheduler(
+        MIN_GAP_MS,
+        System::currentTimeMillis,
+        { delay, task -> thread.schedule(task, delay, TimeUnit.MILLISECONDS) },
+    ) {
+        val app = appContext ?: return@EvaluationScheduler
+        try { evaluate(app) } catch (e: RuntimeException) { Log.w(TAG, "data firewall evaluation failed", e) }
+    }
 
+    /** Evaluates on the firewall thread, coalesced: at most one pending, 5 s apart ([EvaluationScheduler]). */
     fun evaluateAsync(context: Context) {
-        val app = context.applicationContext
-        thread.execute {
-            try { evaluate(app) } catch (e: RuntimeException) { Log.w(TAG, "data firewall evaluation failed", e) }
-        }
+        appContext = context.applicationContext
+        scheduler.request()
+    }
+
+    /**
+     * Closes a running tunnel and stops the service now, from any thread. For the release: clearing always-on alone
+     * does not stop a VPN that is already established.
+     */
+    fun release() {
+        NovrinDataFirewall.instance?.apply(emptySet())
     }
 
     private fun evaluate(context: Context) {
@@ -122,7 +142,7 @@ object DataFirewall {
         val gateway = AndroidDevicePolicyGateway(context)
         val policy = PolicyManager(gateway, settings)
         if (!policy.isDeviceOwner || settings.released) {
-            NovrinDataFirewall.instance?.apply(emptySet())
+            release()
             return
         }
         registerNetworkCallback(context)
@@ -132,15 +152,7 @@ object DataFirewall {
         val candidates = DataCandidates.candidates(installed(context), exempt)
         val usage = if (network == NetworkKind.MOBILE) usageSnapshot(context, exempt, now) else null
         val blocked = DataFirewallPlan(DataDecisions(settings)).blocked(network, candidates, usage, now)
-        val service = NovrinDataFirewall.instance
-        when {
-            service != null -> {
-                service.apply(blocked)
-                if (blocked.isEmpty()) gateway.setAlwaysOnVpn(false)
-            }
-            blocked.isNotEmpty() -> policy.startDataFirewall() // starts the service, which evaluates again
-            else -> gateway.addUserRestriction(android.os.UserManager.DISALLOW_CONFIG_VPN)
-        }
+        FirewallDriver.drive(blocked, NovrinDataFirewall.instance, gateway, policy)
         Log.i(TAG, "network $network: ${blocked.size} of ${candidates.size} apps blocked")
     }
 
@@ -148,21 +160,23 @@ object DataFirewall {
         if (callbackRegistered) return
         callbackRegistered = true
         context.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
-            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = evaluateAsync(context)
+            // Also fires on signal-strength changes: only a change of network kind re-evaluates.
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = scheduler.onNetwork(kindOf(caps))
 
-            override fun onLost(network: Network) = evaluateAsync(context)
+            override fun onLost(network: Network) = scheduler.onNetwork(NetworkKind.NONE)
         })
     }
 
     private fun networkKind(context: Context): NetworkKind {
         val cm = context.getSystemService(ConnectivityManager::class.java)
         val caps = cm.activeNetwork?.let(cm::getNetworkCapabilities) ?: return NetworkKind.NONE
-        return if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) && !caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
-            NetworkKind.MOBILE
-        } else {
-            NetworkKind.OTHER
-        }
+        return kindOf(caps)
     }
+
+    private fun kindOf(caps: NetworkCapabilities) = NetworkKind.of(
+        cellular = caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR),
+        wifi = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI),
+    )
 
     private fun installed(context: Context): List<InstalledApp> {
         @Suppress("DEPRECATION") // the flags overload needs API 33; minSdk is 29

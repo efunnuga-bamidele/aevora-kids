@@ -1,5 +1,6 @@
 package org.novrin.kids.data
 
+import android.os.UserManager
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -8,6 +9,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import org.novrin.kids.policy.DevicePolicyGateway
+import org.novrin.kids.policy.PolicyManager
 import org.novrin.kids.store.Settings
 import org.novrin.kids.sync.UploadQueue
 import java.time.DayOfWeek
@@ -18,7 +21,14 @@ import java.time.temporal.TemporalAdjusters
 data class InstalledApp(val packageName: String, val uid: Int, val usesInternet: Boolean)
 
 /** The default network the phone uses right now. Only [MOBILE] is limited (SHARED_RULES.md 3.1). */
-enum class NetworkKind { MOBILE, OTHER, NONE }
+enum class NetworkKind {
+    MOBILE, OTHER, NONE;
+
+    companion object {
+        /** A default network with these transports: cellular without Wi-Fi is [MOBILE], anything else [OTHER]. */
+        fun of(cellular: Boolean, wifi: Boolean): NetworkKind = if (cellular && !wifi) MOBILE else OTHER
+    }
+}
 
 /** Which packages the data firewall may block, and which are never blocked nor counted. Pure, for JVM tests. */
 object DataCandidates {
@@ -55,10 +65,17 @@ object DataCandidates {
     /** Never blocked and never counted: this app, [lockExempt] (ExemptPackages: dialer, SMS, clock, contacts) and [SYSTEM_ESSENTIALS]. */
     fun exempt(lockExempt: Set<String>): Set<String> = lockExempt + SYSTEM_ESSENTIALS + DataDecisions.OWN_PACKAGE
 
-    /** Installed app packages holding INTERNET, minus [exempt] and the core system UIDs. */
-    fun candidates(installed: Collection<InstalledApp>, exempt: Set<String>): Set<String> =
-        installed.filter { it.usesInternet && it.uid >= FIRST_APPLICATION_UID && it.packageName !in exempt }
-            .map { it.packageName }.toSet()
+    /**
+     * Installed app packages holding INTERNET, minus [exempt] and the core system UIDs. The VPN routes a whole UID
+     * ([android.net.VpnService.Builder.addAllowedApplication]), so a package sharing a UID with an exempt one is left
+     * out too: blocking it would block the exempt package.
+     */
+    fun candidates(installed: Collection<InstalledApp>, exempt: Set<String>): Set<String> {
+        val exemptUids = installed.filter { it.packageName in exempt }.map { it.uid }.toSet()
+        return installed.filter {
+            it.usesInternet && it.uid >= FIRST_APPLICATION_UID && it.packageName !in exempt && it.uid !in exemptUids
+        }.map { it.packageName }.toSet()
+    }
 }
 
 /** Mobile usage of one period, per counted package, plus the total of the counted ones. */
@@ -70,15 +87,16 @@ data class Usage(val byApp: Map<String, Long>) {
 object DataUsage {
     /**
      * Bytes per package from [bytesByUid]. A uid is attributed to the first package [packagesForUid] gives (shared
-     * uids: every package of that uid counts as that one). Core system uids, unknown uids and [exempt] packages are left
-     * out, so nothing always-allowed is counted.
+     * uids: every package of that uid counts as that one). Core system uids, unknown uids and uids holding any [exempt]
+     * package are left out, so nothing always-allowed is counted.
      */
     fun byPackage(bytesByUid: Map<Int, Long>, packagesForUid: (Int) -> List<String>?, exempt: Set<String>): Usage {
         val out = mutableMapOf<String, Long>()
         for ((uid, bytes) in bytesByUid) {
             if (uid < DataCandidates.FIRST_APPLICATION_UID || bytes <= 0) continue
-            val pkg = packagesForUid(uid)?.firstOrNull() ?: continue
-            if (pkg in exempt) continue
+            val pkgs = packagesForUid(uid) ?: continue
+            if (pkgs.any { it in exempt }) continue
+            val pkg = pkgs.firstOrNull() ?: continue
             out[pkg] = (out[pkg] ?: 0L) + bytes
         }
         return Usage(out)
@@ -115,6 +133,72 @@ class DataFirewallPlan(private val decisions: DataDecisions) {
         }
     }
 
+}
+
+/** The VPN service as [FirewallDriver] sees it: routes exactly the given packages, an empty set tears it down. */
+interface FirewallTunnel {
+    fun apply(blocked: Set<String>): Set<String>
+}
+
+/** Drives the running [FirewallTunnel] and the always-on VPN setting for a decided blocked set. */
+object FirewallDriver {
+    /**
+     * With something to block, routes it into [tunnel], or starts the firewall when no service runs (it evaluates again
+     * once started). With nothing to block, tears the tunnel down and clears always-on, so no stale always-on VPN is
+     * left disconnected; DISALLOW_CONFIG_VPN keeps every other VPN out meanwhile.
+     */
+    fun drive(blocked: Set<String>, tunnel: FirewallTunnel?, gateway: DevicePolicyGateway, policy: PolicyManager) {
+        when {
+            blocked.isNotEmpty() && tunnel != null -> tunnel.apply(blocked)
+            blocked.isNotEmpty() -> policy.startDataFirewall()
+            else -> {
+                tunnel?.apply(emptySet())
+                gateway.addUserRestriction(UserManager.DISALLOW_CONFIG_VPN)
+                gateway.setAlwaysOnVpn(false)
+            }
+        }
+    }
+}
+
+/**
+ * Turns evaluation requests into firewall evaluations: at most one pending, each starting at least [minGapMs] after the
+ * previous one began. Network callbacks only count when the kind of network changes ([onNetwork]): capability changes
+ * also fire on every signal-strength change, and each evaluation lists packages and queries usage. Thread-safe.
+ */
+class EvaluationScheduler(
+    private val minGapMs: Long,
+    private val clock: () -> Long,
+    private val schedule: (delayMs: Long, task: () -> Unit) -> Unit,
+    private val evaluate: () -> Unit,
+) {
+    private var lastKind: NetworkKind? = null
+    private var pending = false
+    private var lastStart: Long? = null
+
+    /** A default-network callback: evaluates only if the kind of network differs from the last one seen. */
+    @Synchronized
+    fun onNetwork(kind: NetworkKind) {
+        if (kind == lastKind) return
+        lastKind = kind
+        request()
+    }
+
+    /** Evaluates soon; joins the pending evaluation if there is one. */
+    @Synchronized
+    fun request() {
+        if (pending) return
+        pending = true
+        val delay = lastStart?.let { (it + minGapMs - clock()).coerceIn(0L, minGapMs) } ?: 0L
+        schedule(delay, ::run)
+    }
+
+    private fun run() {
+        synchronized(this) {
+            pending = false
+            lastStart = clock()
+        }
+        evaluate()
+    }
 }
 
 /** The data_usage upload (DEVICE_SYNC.md 3.4): one upsert row per app with bytes > 0, bytes = the day's total so far. */
