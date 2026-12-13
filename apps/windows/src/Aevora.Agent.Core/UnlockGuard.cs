@@ -44,7 +44,7 @@ public sealed class UnlockGuard
     public UnlockGuard(IUnlockStore? store = null)
     {
         _store = store;
-        _state = store?.LoadUnlock() ?? new UnlockState();
+        _state = new UnlockState();   // THROWAWAY: in-memory again
     }
 
     /// <summary>
