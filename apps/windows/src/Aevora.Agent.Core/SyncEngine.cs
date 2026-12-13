@@ -119,6 +119,7 @@ public sealed class SyncEngine : IDisposable
         long now = _time.GetUtcNow().ToUnixTimeSeconds();
         if (s.AccessToken is { Length: > 0 } && s.ExpiresAt is { } exp && exp - now > RefreshMargin.TotalSeconds) return;
         // Backing off after a failed password sign-in: no token request at all until then.
+        if (_time.GetUtcNow() < _signInBlockedUntil) throw new SyncAbort(SyncOutcome.Unauthorized);
         if (s.RefreshToken is { Length: > 0 } refresh && await TokenAsync("refresh_token", new { refresh_token = refresh }, ct)) return;
         if (await TokenAsync("password", new { email = s.Email, password = s.Password }, ct)) return;
         _signInBackoff = _signInBackoff == TimeSpan.Zero ? TimeSpan.FromMinutes(1)
@@ -196,8 +197,7 @@ public sealed class SyncEngine : IDisposable
         }
         // Remembered before running, so a crash part-way can never make it run a second time. When the id cannot be
         // saved the command is not run at all: a restart would forget it and run it again.
-        Remember(cmd.Id, Done);   // THROWAWAY: run even if the save failed
-        if (false)
+        if (!Remember(cmd.Id, Done))
         {
             _run.RemoveAll(x => x.Id == cmd.Id);
             return null;
@@ -245,12 +245,13 @@ public sealed class SyncEngine : IDisposable
         string? updatedAt = row.TryGetProperty("updated_at", out var u) && u.ValueKind == JsonValueKind.String ? u.GetString() : null;
         bool force = _forceRules;
         _forceRules = false;
+        if (!force && !_rulesUnsaved && updatedAt is not null && updatedAt == _state.RulesUpdatedAt) return;   // already applied
         if (!row.TryGetProperty("app_categories", out var categories)) return;
         var current = _engine.Rules;
         var merged = MergeRules(current, categories);
         bool changed = JsonSerializer.Serialize(merged, AgentRules.Json) != JsonSerializer.Serialize(current, AgentRules.Json);
         if (changed) _engine.Rules = merged;
-        if (changed)
+        if (changed || _rulesUnsaved)
         {
             _rulesUnsaved = !Save(() => _store.SaveRules(merged));
             if (_rulesUnsaved)
@@ -316,7 +317,7 @@ public sealed class SyncEngine : IDisposable
     }
 
     private static object RequestDetail(TimeRequest q)
-        => new { minutes = q.Minutes };
+        => string.IsNullOrWhiteSpace(q.Note) ? new { minutes = q.Minutes } : new { minutes = q.Minutes, note = q.Note };
 
     /// <summary>
     /// Sends all the rows as one JSON array insert. When the server refuses the array, each row is sent alone, so only a
@@ -355,7 +356,6 @@ public sealed class SyncEngine : IDisposable
 
     private void Settle(string table, Guid id, UploadResult result, HttpStatusCode code)
     {
-        if (result != UploadResult.Uploaded) return;   // THROWAWAY: keep 4xx items forever
         if (result == UploadResult.Uploaded)
         {
             _engine.MarkUploaded(id);
