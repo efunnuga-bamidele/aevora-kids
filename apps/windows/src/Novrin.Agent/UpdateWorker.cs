@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Reflection;
+using System.Security.Principal;
 using System.Text.Json;
 using Novrin.Agent.Core;
 using Windows.Networking.Connectivity;
@@ -142,7 +143,7 @@ public sealed class UpdateWorker(ILogger<UpdateWorker> log) : BackgroundService
             File.Move(zip + ".partial", zip);
             if (!SelfUpdate.Verify(zip, sums, d.ZipName!)) { log.LogWarning("Update: {Zip} does not match its SHA-256 in {Sums}; refused and deleted", d.ZipName, SelfUpdate.SumsAsset); return; }
             log.LogInformation("Update: {Zip} verified", d.ZipName);
-            Stage(d.Tag!, zip);
+            Stage(d.Tag!, zip, AppContext.BaseDirectory, log);
         }
         finally
         {
@@ -151,19 +152,40 @@ public sealed class UpdateWorker(ILogger<UpdateWorker> log) : BackgroundService
         }
     }
 
-    /// <summary>Extracts to &lt;InstallDir&gt;\vX.Y.Z (inheriting the install folder's ACL) and starts the updater.</summary>
-    private void Stage(string tag, string zip)
+    /// <summary>
+    /// "Novrin.Agent.exe --stage-update &lt;zip&gt; &lt;tag&gt;", for the end-to-end test in CI (.github/workflows/windows.yml)
+    /// only: stages a local release zip exactly as a downloaded and verified one is staged (<see cref="Stage"/>), from the
+    /// program that is run, so the switch is tested with the same code. No checksum is checked, so only an administrator
+    /// or SYSTEM may use it; the install and data folders are theirs alone anyway.
+    /// </summary>
+    public const string StageSwitch = "--stage-update";
+
+    public static int StageLocal(string zip, string tag)
     {
-        var agentDir = AppContext.BaseDirectory;
+        using (var id = WindowsIdentity.GetCurrent())
+            if (!id.IsSystem && !new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator))
+            { Console.Error.WriteLine($"{StageSwitch} needs an administrator or SYSTEM"); return 5; }
+        if (SelfUpdate.ParseTag(tag) is null || tag.Contains('-')) { Console.Error.WriteLine($"'{tag}' is not vMAJOR.MINOR.PATCH"); return 2; }
+        if (!File.Exists(zip)) { Console.Error.WriteLine($"no file {zip}"); return 2; }
+        using var factory = LoggerFactory.Create(b => b.AddSimpleConsole(o => o.SingleLine = true));
+        return Stage(tag, Path.GetFullPath(zip), AppContext.BaseDirectory, factory.CreateLogger<UpdateWorker>()) ? 0 : 1;
+    }
+
+    /// <summary>
+    /// Extracts to &lt;InstallDir&gt;\vX.Y.Z (inheriting the install folder's ACL) and starts the updater. False when
+    /// nothing was started.
+    /// </summary>
+    private static bool Stage(string tag, string zip, string agentDir, ILogger log)
+    {
         var newDir = Path.Combine(SelfUpdate.InstallRoot(agentDir), tag);
         if (string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(agentDir, ".."))), newDir, StringComparison.OrdinalIgnoreCase))
-        { log.LogWarning("Update: already running from {Dir}", newDir); return; }
+        { log.LogWarning("Update: already running from {Dir}", newDir); return false; }
         var partial = newDir + ".partial";
         foreach (var dir in new[] { partial, newDir }) if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
         ZipFile.ExtractToDirectory(zip, partial);
         var agentExe = Path.Combine(partial, "agent", "Novrin.Agent.exe");
         var trayExe = Path.Combine(partial, "tray", "Novrin.Tray.exe");
-        if (!File.Exists(agentExe) || !File.Exists(trayExe)) { log.LogWarning("Update: {Zip} has no agent or tray program; refused", Path.GetFileName(zip)); Directory.Delete(partial, true); return; }
+        if (!File.Exists(agentExe) || !File.Exists(trayExe)) { log.LogWarning("Update: {Zip} has no agent or tray program; refused", Path.GetFileName(zip)); Directory.Delete(partial, true); return false; }
         Directory.Move(partial, newDir);
         log.LogInformation("Update: {Tag} extracted to {Dir}", tag, newDir);
         var plan = new UpdatePlan(tag, SelfUpdate.ParseTag(tag)!.ToString(), Path.Combine(newDir, "agent", "Novrin.Agent.exe"), Path.Combine(newDir, "tray", "Novrin.Tray.exe"), newDir);
@@ -175,5 +197,6 @@ public sealed class UpdateWorker(ILogger<UpdateWorker> log) : BackgroundService
         psi.ArgumentList.Add(UpdatePaths.Plan);
         using var p = Process.Start(psi);
         log.LogInformation("Update: updater started (pid {Pid}) for {Tag}", p?.Id, tag);
+        return p is not null;
     }
 }
