@@ -6,11 +6,17 @@ on:
       - 'apps/android/**'
       - 'shared/**'
       - '.github/workflows/android.yml'
+      - 'scripts/android-release-assets.sh'
+      - 'scripts/make-android-keystore.sh'
+      - 'scripts/make-qr-payload.mjs'
   pull_request:
     paths:
       - 'apps/android/**'
       - 'shared/**'
       - '.github/workflows/android.yml'
+      - 'scripts/android-release-assets.sh'
+      - 'scripts/make-android-keystore.sh'
+      - 'scripts/make-qr-payload.mjs'
 
 concurrency:
   group: android-${{ github.ref }}
@@ -39,6 +45,31 @@ jobs:
 
       - name: Rules vectors, unit tests, debug APK
         run: ./gradlew --console=plain :rules:test :app:testDebugUnitTest :app:assembleDebug
+
+      # Exercises the release path end to end with a throwaway key made by the owner's keystore script:
+      # env-var signing config, apksigner verify, checksum, provisioning JSON, QR payload script.
+      - name: Release signing smoke test (throwaway key)
+        env:
+          SMOKE_PASS: throwaway-smoke-password
+        run: |
+          ks="$RUNNER_TEMP/smoke.jks"
+          printf '%s\n%s\n' "$SMOKE_PASS" "$SMOKE_PASS" \
+            | script -qec "../../scripts/make-android-keystore.sh '$ks'" /dev/null
+          test -s "$ks"
+          export ANDROID_KEYSTORE_PATH="$ks" ANDROID_KEYSTORE_PASSWORD="$SMOKE_PASS" \
+            ANDROID_KEY_ALIAS=aevora ANDROID_KEY_PASSWORD="$SMOKE_PASS"
+          ./gradlew --console=plain :app:assembleRelease
+          ../../scripts/android-release-assets.sh app/build/outputs/apk/release/app-release.apk v0.0.0-smoke "$RUNNER_TEMP/assets"
+          expected=$(keytool -exportcert -alias aevora -keystore "$ks" -storepass:env SMOKE_PASS \
+            | openssl dgst -sha256 -binary | basenc --base64url | tr -d '=')
+          actual=$(node -p 'require(process.argv[1])["android.app.extra.PROVISIONING_DEVICE_ADMIN_SIGNATURE_CHECKSUM"]' \
+            "$RUNNER_TEMP/assets/provisioning-v0.0.0-smoke.json")
+          echo "checksum from keystore: $expected; from APK: $actual"
+          test "$expected" = "$actual"
+          (cd "$RUNNER_TEMP/assets" && sha256sum -c SHA256SUMS.txt)
+          node ../../scripts/make-qr-payload.mjs --self-test
+          node ../../scripts/make-qr-payload.mjs "$RUNNER_TEMP/assets/provisioning-v0.0.0-smoke.json" 12345678 > /dev/null
+          rm -f "$ks"
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v7
