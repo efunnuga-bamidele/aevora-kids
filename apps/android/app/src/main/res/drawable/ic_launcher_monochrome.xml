@@ -11,18 +11,13 @@
         android:translateX="12.75"
         android:translateY="12.75">
         <path
-            android:pathData="M160,392 L256,128 L352,392"
+            android:pathData="M144,372 V148 C220,148 216,372 292,372 V148"
             android:strokeColor="#ffffff"
-            android:strokeWidth="60"
+            android:strokeWidth="64"
             android:strokeLineCap="round"
             android:strokeLineJoin="round" />
         <path
-            android:pathData="M196,292 Q256,344 316,292"
-            android:strokeColor="#ffffff"
-            android:strokeWidth="40"
-            android:strokeLineCap="round" />
-        <path
             android:fillColor="#ffffff"
-            android:pathData="M372,104 Q378,144 418,150 Q378,156 372,196 Q366,156 326,150 Q366,144 372,104 Z" />
+            android:pathData="M378,96 Q384,134 422,140 Q384,146 378,184 Q372,146 334,140 Q372,134 378,96 Z" />
     </group>
 </vector>
