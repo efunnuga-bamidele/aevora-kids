@@ -20,8 +20,8 @@ interface SetupShell {
     /** Runs one of [SetupCommands.ALLOWED]. Anything else returns [ShellResult.Refused]. */
     suspend fun run(command: String): ShellResult
 
-    /** Closes any connection and deletes this app's adb key and pairing state. */
-    fun forget()
+    /** Closes any connection and deletes this app's adb key and pairing state, after any command in flight. */
+    suspend fun forget()
 }
 
 sealed interface PairResult {

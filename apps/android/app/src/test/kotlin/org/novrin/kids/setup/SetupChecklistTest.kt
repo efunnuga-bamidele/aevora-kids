@@ -30,6 +30,8 @@ class FakeShell : SetupShell {
     var pairResult: PairResult = PairResult.Ok
     /** Commands fail as if the connection dropped mid-way. */
     var dropped = false
+    /** What Android does when dpm succeeds: the app becomes Device Owner. */
+    var onOwnerSet: () -> Unit = {}
     val calls = mutableListOf<String>()
 
     override suspend fun pair(code: String, port: Int?): PairResult {
@@ -51,7 +53,7 @@ class FakeShell : SetupShell {
             SetupCommands.LIST_USERS ->
                 ShellResult.Output("Users:\n" + (0 until users).joinToString("") { "\tUserInfo{${it * 10}:User $it:c13} running\n" }, 0)
             SetupCommands.SET_DEVICE_OWNER -> when (val r = ownerResult) {
-                DeviceOwnerResult.Ok -> ShellResult.Output("Success: Device owner set to package org.novrin.kids\n", 0)
+                DeviceOwnerResult.Ok -> ShellResult.Output("Success: Device owner set to package org.novrin.kids\n", 0).also { onOwnerSet() }
                 DeviceOwnerResult.AccountsPresent -> ShellResult.Output(
                     "java.lang.IllegalStateException: Not allowed to set the device owner because there are already some accounts on the device\n", 255,
                 )
@@ -71,7 +73,7 @@ class FakeShell : SetupShell {
         }
     }
 
-    override fun forget() { calls += "forget" }
+    override suspend fun forget() { calls += "forget" }
 }
 
 class FakeDevice(
@@ -89,11 +91,12 @@ class FakeDevice(
     override fun isEnrolled() = enrolled
     override fun visibleAccounts() = visible.toList()
     override fun onDeviceOwner() { calls += "onDeviceOwner"; owner = true }
+    override fun turnOffDebugging() { calls += "turnOffDebugging" }
 }
 
 class SetupChecklistTest {
-    private val shell = FakeShell()
     private val device = FakeDevice()
+    private val shell = FakeShell().apply { onOwnerSet = { device.owner = true } }
     private val notes = StoreSetupNotes(MemoryStore())
     private val checklist = SetupChecklist(shell, notes, device)
 
@@ -388,7 +391,7 @@ class SetupChecklistTest {
 
     @Test
     fun `Novrin still becomes the manager when switching Wireless debugging off fails`() = runBlocking {
-        val forgetting = FakeShell().apply { paired = true }
+        val forgetting = FakeShell().apply { paired = true; onOwnerSet = { device.owner = true } }
         val checklist = SetupChecklist(object : SetupShell by forgetting {
             override suspend fun run(command: String): ShellResult =
                 if (command == SetupCommands.DISABLE_ADB_WIFI) throw java.io.IOException("adbd went away") else forgetting.run(command)
@@ -396,6 +399,93 @@ class SetupChecklistTest {
         val done = checklist.makeManager()
         assertTrue(done.message!!.ok)
         assertTrue("forget" in forgetting.calls)
+        // The connection could not confirm it, so the restriction turns debugging off; setup mode lifts it again.
+        assertEquals(listOf("turnOffDebugging", "onDeviceOwner"), device.calls)
+    }
+
+    /** A connection whose `dpm set-device-owner` makes Novrin Device Owner and then reports [after]. */
+    private fun ownerThen(after: suspend () -> ShellResult) = object : SetupShell by shell {
+        override suspend fun run(command: String): ShellResult =
+            if (command == SetupCommands.SET_DEVICE_OWNER) { shell.calls += command; device.owner = true; after() } else shell.run(command)
+    }
+
+    @Test
+    fun `dpm succeeding with an unreadable answer still finishes the setup`() = runBlocking {
+        val answers = listOf<suspend () -> ShellResult>(
+            { ShellResult.Output("something new\n", 1) },
+            { ShellResult.Failed("SocketTimeoutException") },
+            { throw org.novrin.kids.setup.adb.SetupShellException(ShellResult.NotConnected) },
+        )
+        for (answer in answers) {
+            shell.calls.clear(); device.calls.clear(); device.owner = false
+            shell.paired = true
+            val done = SetupChecklist(ownerThen(answer), notes, device).makeManager()
+            assertTrue(SetupCommands.DISABLE_ADB_WIFI in shell.calls)
+            assertTrue("forget" in shell.calls)
+            assertEquals(listOf("onDeviceOwner"), device.calls)
+            assertEquals(StepMessage(StepId.MAKE_MANAGER, ownerMessage(DeviceOwnerResult.Ok), true), done.message)
+            assertFalse(notes.cleanupPending)
+        }
+    }
+
+    @Test
+    fun `a Success answer without Device Owner is not called done`() = runBlocking {
+        shell.paired = true
+        shell.onOwnerSet = {} // a fake adbd claims success; Android did nothing
+        val c = checklist.makeManager()
+        assertFalse(c.message!!.ok)
+        assertFalse("forget" in shell.calls)
+        assertTrue(device.calls.isEmpty())
+        assertFalse(notes.cleanupPending)
+    }
+
+    @Test
+    fun `a setup cut short after dpm is finished at the next refresh, once`() = runBlocking {
+        notes.cleanupPending = true
+        device.owner = true
+        shell.paired = true
+        checklist.refresh()
+        assertEquals(listOf("connect", SetupCommands.DISABLE_ADB_WIFI, "forget"), shell.calls)
         assertEquals(listOf("onDeviceOwner"), device.calls)
+        assertFalse(notes.cleanupPending)
+        checklist.refresh()
+        assertFalse(checklist.finishSetup())
+        assertEquals(listOf("onDeviceOwner"), device.calls)
+        assertEquals(1, shell.calls.count { it == "forget" })
+    }
+
+    @Test
+    fun `a setup cut short with the connection gone turns debugging off through the restriction`() = runBlocking {
+        notes.cleanupPending = true
+        device.owner = true
+        assertTrue(checklist.finishSetup())
+        assertEquals(listOf("connect", "forget"), shell.calls)
+        assertEquals(listOf("turnOffDebugging", "onDeviceOwner"), device.calls)
+        assertFalse(notes.cleanupPending)
+    }
+
+    @Test
+    fun `nothing is finished without the marker or before Device Owner`() = runBlocking {
+        notes.cleanupPending = true
+        assertFalse(checklist.finishSetup())
+        assertTrue(notes.cleanupPending)
+        assertTrue(device.calls.isEmpty())
+    }
+
+    @Test
+    fun `pairing is refused once Novrin is Device Owner`() = runBlocking {
+        device.owner = true
+        val c = checklist.pair("123456")
+        assertFalse("pair 123456" in shell.calls)
+        assertFalse(c.message!!.ok)
+        assertFalse(shell.paired)
+    }
+
+    @Test
+    fun `the cleanup marker survives clear and is stored`() {
+        val store = MemoryStore()
+        StoreSetupNotes(store).apply { cleanupPending = true; savedAccounts = listOf(GOOGLE); clear() }
+        assertTrue(StoreSetupNotes(store).cleanupPending)
+        assertNull(StoreSetupNotes(store).savedAccounts)
     }
 }

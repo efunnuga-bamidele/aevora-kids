@@ -134,7 +134,8 @@ internal class AdbSetupShell(
         }
     }
 
-    override fun forget() {
+    // Under the lock, so a pairing or connection still in flight cannot write a key after it is deleted.
+    override suspend fun forget() = mutex.withLock {
         synchronized(lock) {
             connection?.let { runCatching { it.close() } }
             connection = null

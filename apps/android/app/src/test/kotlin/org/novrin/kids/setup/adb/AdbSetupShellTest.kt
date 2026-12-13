@@ -153,7 +153,7 @@ class AdbSetupShellTest {
 
     @AfterEach
     fun tearDown() {
-        shell.forget()
+        runBlocking { shell.forget() }
         adbd.close()
     }
 

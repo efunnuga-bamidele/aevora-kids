@@ -1,6 +1,8 @@
 package org.novrin.kids.setup
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.novrin.kids.setup.adb.AccountEntry
 import org.novrin.kids.setup.adb.ConnectResult
 import org.novrin.kids.setup.adb.DeviceOwnerResult
@@ -54,6 +56,13 @@ interface SetupDevice {
 
     /** Novrin just became Device Owner: start the setup-mode hour and apply the protections. */
     fun onDeviceOwner()
+
+    /**
+     * As Device Owner, sets the restriction that turns USB and Wireless debugging off: the fallback when the debugging
+     * connection cannot switch Wireless debugging off itself. Setup mode lifts the restriction again ([onDeviceOwner]
+     * re-applies the protections); debugging stays off until someone turns it back on.
+     */
+    fun turnOffDebugging()
 }
 
 /** The checklist's own notes, kept in app-private storage until setup finishes. Never passwords. */
@@ -62,6 +71,11 @@ interface SetupNotes {
     var savedAccounts: List<AccountEntry>?
     /** The grown-up ticked the Xiaomi step. */
     var xiaomiDone: Boolean
+    /**
+     * Set just before `dpm set-device-owner` runs and cleared once the end of setup (Wireless debugging off, key
+     * deleted, setup mode started) is done, so an attempt cut short is finished later. Not cleared by [clear].
+     */
+    var cleanupPending: Boolean
     fun clear()
 }
 
@@ -208,8 +222,11 @@ class SetupChecklist(
     private val notes: SetupNotes,
     private val device: SetupDevice,
 ) {
+    private val finishing = Mutex()
+
     /** Re-evaluates every step. Lists the accounts once a connection is up, saving the first list for later. */
     suspend fun refresh(message: StepMessage? = null): Checklist {
+        finishSetup()
         val f = facts()
         val restore = f.saved.orEmpty().map { RestoreRow(it, it in f.visible) }
         val checklist = Checklist(buildSteps(f), f.accounts.orEmpty(), restore, message)
@@ -245,40 +262,70 @@ class SetupChecklist(
     }
 
     suspend fun pair(code: String, port: Int? = null): Checklist {
+        // Pairing after setup would make an adb key that nothing deletes.
+        if (device.isDeviceOwner()) {
+            return refresh(StepMessage(StepId.WIRELESS_DEBUGGING, "Novrin already looks after this phone. No pairing needed.", ok = false))
+        }
         val r = shell.pair(code.trim(), port)
         return refresh(StepMessage(StepId.WIRELESS_DEBUGGING, pairMessage(r), r == PairResult.Ok))
     }
 
     /**
      * Makes Novrin Device Owner if every earlier step is done (checked afresh: an app may have signed itself back
-     * in). On success Wireless debugging is switched off (best effort), the debugging connection and its key are
-     * forgotten, and setup mode starts.
+     * in). Success is what Android says ([SetupDevice.isDeviceOwner]), not the words dpm printed: the stream may drop
+     * after dpm succeeded, and only a real Device Owner is told "Done". On success Wireless debugging is switched off,
+     * the debugging connection and its key are forgotten, and setup mode starts ([finishSetup] does it later if this
+     * is cut short).
      */
     suspend fun makeManager(): Checklist {
         val before = refresh()
         if (!before.managerEnabled) {
             return before.copy(message = StepMessage(StepId.MAKE_MANAGER, "Finish the steps above first.", ok = false))
         }
-        val r = try {
+        notes.cleanupPending = true
+        val parsed = try {
             shell.setDeviceOwner()
         } catch (e: SetupShellException) {
             DeviceOwnerResult.Failed(shellProblem(e.result))
         }
-        if (r == DeviceOwnerResult.Ok) {
-            // The adb door closes again before the key that opens it is deleted (forget makes the shell unusable).
-            try {
-                shell.disableWirelessDebugging()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // Best effort: adbd may drop the connection as it turns itself off. The grown-up is told to check.
-            }
-            shell.forget()
-            device.onDeviceOwner()
+        val owner = device.isDeviceOwner()
+        if (owner) finishing.withLock { if (notes.cleanupPending) finish(connected = true) } else notes.cleanupPending = false
+        val r = when {
+            owner -> DeviceOwnerResult.Ok
+            parsed == DeviceOwnerResult.Ok -> DeviceOwnerResult.Failed("Android did not make Novrin the manager")
+            else -> parsed
         }
         // Xiaomi refused: the switches were not on after all, so the Xiaomi step needs doing again.
         if (r == DeviceOwnerResult.XiaomiSecuritySettingNeeded) notes.xiaomiDone = false
         return refresh(StepMessage(StepId.MAKE_MANAGER, ownerMessage(r), r == DeviceOwnerResult.Ok))
+    }
+
+    /**
+     * Finishes a [makeManager] that made Novrin Device Owner but stopped before the end (the process died, or the
+     * stream dropped after dpm succeeded): Wireless debugging off, key deleted, setup mode started. Runs once; true
+     * when it ran. Called by [refresh] and when the app opens.
+     */
+    suspend fun finishSetup(): Boolean = finishing.withLock {
+        if (!notes.cleanupPending || !device.isDeviceOwner()) return@withLock false
+        finish(connected = false)
+        true
+    }
+
+    /** Called holding [finishing]. The marker is cleared last, so a run cut short is finished again next time. */
+    private suspend fun finish(connected: Boolean) {
+        // The adb door closes again before the key that opens it is deleted (forget makes the shell unusable).
+        val off = try {
+            (connected || shell.connect() == ConnectResult.Ok) && run { shell.disableWirelessDebugging(); true }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // adbd may drop the connection as it turns itself off; the restriction below makes sure.
+            false
+        }
+        if (!off) device.turnOffDebugging()
+        shell.forget()
+        device.onDeviceOwner()
+        notes.cleanupPending = false
     }
 
     suspend fun setXiaomiDone(done: Boolean): Checklist {

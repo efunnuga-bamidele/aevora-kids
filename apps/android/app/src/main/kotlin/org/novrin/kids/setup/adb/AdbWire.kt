@@ -149,6 +149,8 @@ internal class ShellV2Decoder {
         while (buf.size - pos >= 5) {
             val id = buf[pos].toInt()
             val len = ByteBuffer.wrap(buf, pos + 1, 4).order(ByteOrder.LITTLE_ENDIAN).int
+            // A length adbd never sends: refused like a bad adb packet, never handed to the buffers below.
+            if (len < 0 || len > AdbMessage.MAX_PAYLOAD) throw IOException("bad shell packet length $len")
             if (buf.size - pos - 5 < len) break
             val start = pos + 5
             when (id) {

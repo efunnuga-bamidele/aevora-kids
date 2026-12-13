@@ -27,6 +27,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.novrin.kids.policy.AndroidDevicePolicyGateway
 import org.novrin.kids.policy.PolicyManager
@@ -207,6 +208,8 @@ class MainActivity : ComponentActivity() {
         pairingNotice.dismissIfPaired()
         resumes++
         refresh()
+        // An on-phone setup cut short after Novrin became Device Owner is finished here (no-op otherwise).
+        scope.launch { if (withContext(Dispatchers.IO) { checklist.finishSetup() }) refresh() }
     }
 
     override fun onDestroy() {
@@ -221,6 +224,8 @@ class MainActivity : ComponentActivity() {
         // Re-apply on every open so the flags and the device agree (no-op unless Device Owner).
         policy.applyProtections()
         policy.grantSmsPermission()
+        // Device Owner: pairing is over, so the code box goes and stops listening.
+        if (policy.isDeviceOwner) pairingNotice.cancel()
         val active = policy.activeProtections()
         val base = Status(
             deviceOwner = policy.isDeviceOwner,

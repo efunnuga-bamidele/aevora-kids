@@ -24,9 +24,12 @@ class StoreSetupNotes(private val store: KeyValueStore) : SetupNotes {
         get() = read(XIAOMI_DONE)?.toBooleanStrictOrNull() ?: false
         set(value) = write(XIAOMI_DONE, value.takeIf { it }?.toString())
 
+    override var cleanupPending: Boolean
+        get() = read(CLEANUP_PENDING)?.toBooleanStrictOrNull() ?: false
+        set(value) = write(CLEANUP_PENDING, value.takeIf { it }?.toString())
+
     override fun clear() {
-        write(SAVED_ACCOUNTS, null)
-        write(XIAOMI_DONE, null)
+        for (k in LIST_KEYS) write(k, null)
     }
 
     private fun read(key: String): String? = try { store.get(key) } catch (e: StoreUnreadableException) { null }
@@ -35,15 +38,22 @@ class StoreSetupNotes(private val store: KeyValueStore) : SetupNotes {
         try { store.put(key, value) } catch (e: StoreUnreadableException) { /* see the class comment */ }
     }
 
-    private companion object {
-        const val SAVED_ACCOUNTS = "setup.saved_accounts"
-        const val XIAOMI_DONE = "setup.xiaomi_done"
+    internal companion object {
+        private const val SAVED_ACCOUNTS = "setup.saved_accounts"
+        private const val XIAOMI_DONE = "setup.xiaomi_done"
+        private const val CLEANUP_PENDING = "setup.cleanup_pending"
 
-        fun encode(accounts: List<AccountEntry>): String = buildJsonArray {
+        /** What [clear] removes: the saved account list and the Xiaomi tick ([org.novrin.kids.store.Settings.forgetEndedSetupMode]). */
+        internal val LIST_KEYS = listOf(SAVED_ACCOUNTS, XIAOMI_DONE)
+
+        /** Every note, for a release ([org.novrin.kids.store.Settings.forgetPhoneSetup]). */
+        internal val ALL_KEYS = LIST_KEYS + CLEANUP_PENDING
+
+        private fun encode(accounts: List<AccountEntry>): String = buildJsonArray {
             for (a in accounts) add(buildJsonArray { add(JsonPrimitive(a.type)); add(JsonPrimitive(a.name)) })
         }.toString()
 
-        fun decode(json: String): List<AccountEntry>? = try {
+        private fun decode(json: String): List<AccountEntry>? = try {
             Json.parseToJsonElement(json).jsonArray.map {
                 val pair = it as JsonArray
                 AccountEntry(pair[0].jsonPrimitive.content, pair[1].jsonPrimitive.content)

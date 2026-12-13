@@ -93,8 +93,12 @@ class AdbWireTest {
         d.feed(v2(3, ByteArray(0)))
         assertEquals(0, d.exitCode)
     }
-}
 
-/** One shell protocol v2 packet: [id:1][length:4 LE][data]. */
-internal fun v2(id: Int, data: ByteArray): ByteArray =
-    ByteBuffer.allocate(5 + data.size).order(ByteOrder.LITTLE_ENDIAN).put(id.toByte()).putInt(data.size).put(data).array()
+    @Test
+    fun `a shell packet with a negative or huge length is an IOException, not a crash`() {
+        for (len in listOf(-1, Int.MIN_VALUE, AdbMessage.MAX_PAYLOAD + 1)) {
+            val packet = ByteBuffer.allocate(5).order(ByteOrder.LITTLE_ENDIAN).put(1).putInt(len).array()
+            assertThrows(IOException::class.java) { ShellV2Decoder().feed(packet + ByteArray(8)) }
+        }
+    }
+}

@@ -4,8 +4,10 @@ import android.accounts.AccountManager
 import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.os.Build
+import android.os.UserManager
 import android.provider.Settings.Global
 import org.novrin.kids.admin.Provisioning
+import org.novrin.kids.policy.AndroidDevicePolicyGateway
 import org.novrin.kids.policy.SetupModeWorker
 import org.novrin.kids.setup.adb.AccountEntry
 import org.novrin.kids.setup.adb.AndroidSetupShell
@@ -37,8 +39,8 @@ class AndroidSetupDevice(context: Context) : SetupDevice {
 
     /**
      * The same hour of setup mode an enrolment starts ([Enroller.SETUP_MODE_AFTER_ENROLMENT_MS]), so accounts can be
-     * signed back in on a phone that was enrolled before; a phone not yet enrolled is in setup mode until it is.
-     * Then what QR provisioning does: protections applied (with setup mode's exceptions) and a sync.
+     * signed back in. It ends on time even if the phone is never linked ([Settings.setupModeEndsUnenrolled]); linking
+     * starts another hour. Then what QR provisioning does: protections applied (with setup mode's exceptions) and a sync.
      */
     override fun onDeviceOwner() {
         val now = System.currentTimeMillis()
@@ -46,11 +48,16 @@ class AndroidSetupDevice(context: Context) : SetupDevice {
             val s = settings
             val until = maxOf(s.setupModeUntil, now + Enroller.SETUP_MODE_AFTER_ENROLMENT_MS)
             s.setupModeUntil = until
+            s.setupModeEndsUnenrolled = true
             SetupModeWorker.scheduleEnd(context, until, now)
         } catch (e: StoreUnreadableException) {
             // Never setup mode on an unreadable store (Settings.isSetupMode); the protections still apply below.
         }
         Provisioning.onProvisioned(context, adminExtras = null)
+    }
+
+    override fun turnOffDebugging() {
+        AndroidDevicePolicyGateway(context).addUserRestriction(UserManager.DISALLOW_DEBUGGING_FEATURES)
     }
 }
 
