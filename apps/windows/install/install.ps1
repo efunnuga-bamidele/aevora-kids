@@ -17,14 +17,21 @@
 .PARAMETER ChildPassword
     Password for a new child account. Needed only when the account does not exist yet; ignored otherwise.
 
-.PARAMETER TotpSecretHex
-    The laptop's offline unlock secret: 40 hexadecimal characters (20 bytes).
+.PARAMETER EnrolCode
+    The 8-digit setup code from Aevora Parent (Devices > Add device > Windows), for example "1234 5678" (spaces are
+    ignored). It is valid for 30 minutes and works once: the script sends it to Aevora and stores the laptop's keys it
+    gets back in secrets.json, before it installs anything. Not needed when the laptop is already enrolled (a
+    secrets.json with a device_id in a safe data folder is kept, and no code is used).
+
+.PARAMETER SecretsFile
+    For CI and testing only: a prepared secrets.json (with a device_id) that is copied instead of enrolling with a
+    setup code. Parents never need it.
 
 .PARAMETER InstallDir
     Where the programs are installed. Default: C:\Program Files\Aevora.
 
 .EXAMPLE
-    .\install.ps1 -ChildUser tobi -ChildPassword (Read-Host -AsSecureString 'Password for tobi') -TotpSecretHex 0123456789abcdef0123456789abcdef01234567
+    .\install.ps1 -ChildUser tobi -ChildPassword (Read-Host -AsSecureString 'Password for tobi') -EnrolCode "1234 5678"
 #>
 [CmdletBinding()]
 param(
@@ -34,9 +41,9 @@ param(
 
     [System.Security.SecureString] $ChildPassword,
 
-    [Parameter(Mandatory = $true)]
-    [ValidatePattern('^[0-9A-Fa-f]{40}$')]
-    [string] $TotpSecretHex,
+    [string] $EnrolCode,
+
+    [string] $SecretsFile,
 
     [ValidateNotNullOrEmpty()]
     [string] $InstallDir = 'C:\Program Files\Aevora'
@@ -45,8 +52,14 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+# Aevora's Supabase project. The publishable key is a public value (it ships in every Aevora app).
+$SupabaseUrl = 'https://thvgyskqesvrnzcjzviw.supabase.co'
+$SupabaseKey = 'sb_publishable_niwa0yaFNcEgMUYkO0nzQA_utVQVlJ7'
+
 $ServiceName = 'AevoraAgent'
 $DataDir = Join-Path $env:ProgramData 'Aevora'
+$secretsPath = Join-Path $DataDir 'secrets.json'
+$rulesPath = Join-Path $DataDir 'rules.json'
 $AgentExe = Join-Path $InstallDir 'Agent\Aevora.Agent.exe'
 $TrayExe = Join-Path $InstallDir 'Tray\Aevora.Tray.exe'
 $RunKey = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run'
@@ -284,6 +297,42 @@ function Write-Utf8File {
     [System.IO.File]::WriteAllText($Path, $Text, (New-Object System.Text.UTF8Encoding($false)))
 }
 
+# The device_id in the text of a secrets.json, or $null if the text is not JSON or has no device_id.
+function Get-SecretsDeviceId {
+    param([string] $Text)
+    try { $parsed = $Text | ConvertFrom-Json } catch { return $null }
+    if ($parsed -isnot [System.Management.Automation.PSCustomObject]) { return $null }
+    $property = $parsed.PSObject.Properties['device_id']
+    if ($null -eq $property -or [string]::IsNullOrWhiteSpace([string] $property.Value)) { return $null }
+    return [string] $property.Value
+}
+
+# Enrols this laptop with a one-time setup code (docs/specs/DEVICE_SYNC.md, section 1) and returns the secrets.json
+# text. Throws a message for the parent if the code is refused or there is no internet.
+function Invoke-Enrolment {
+    param([string] $Code)
+    # Windows PowerShell 5.1 may still default to TLS 1.0, which Supabase refuses.
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $model = [string] (Get-CimInstance -ClassName Win32_ComputerSystem).Model
+    $body = @{ code = $Code; platform = 'windows'; model = $model } | ConvertTo-Json
+    try {
+        $response = Invoke-RestMethod -Method Post -Uri "$SupabaseUrl/functions/v1/enrol-device" -Headers @{ apikey = $SupabaseKey } -ContentType 'application/json' -Body $body -TimeoutSec 60
+    }
+    catch {
+        $status = $null
+        if ($_.Exception.PSObject.Properties['Response'] -and $null -ne $_.Exception.Response) { $status = [int] $_.Exception.Response.StatusCode }
+        # [char]0x2192 is the arrow: the script stays ASCII, which Windows PowerShell 5.1 reads correctly without a BOM.
+        if ($status -eq 400) { throw "That setup code is wrong or has expired. Get a new one in Aevora Parent $([char]0x2192) Devices." }
+        if ($status -eq 429) { throw 'Too many tries; wait 10 minutes.' }
+        if ($null -eq $status) { throw "This laptop needs internet for setup. Connect it and run this script again. ($($_.Exception.Message))" }
+        throw "Setup failed: Aevora answered HTTP $status. Try again later. ($($_.ErrorDetails))"
+    }
+    $required = 'device_id', 'child_id', 'email', 'password', 'hotp_secret_hex', 'totp_secret_hex', 'command_key_hex', 'parent_numbers', 'time_zone'
+    $missing = @($required | Where-Object { $null -eq $response -or $null -eq $response.PSObject.Properties[$_] })
+    if ($missing.Count -gt 0) { throw "Setup failed: Aevora's answer is missing $($missing -join ', '). Get a new code and try again." }
+    return ($response | ConvertTo-Json -Depth 5)
+}
+
 # SIDs of the direct members of a local group, read through ADSI (Get-LocalGroupMember fails on some PCs when the
 # group holds an orphaned or Azure AD member).
 function Get-GroupMemberSid {
@@ -335,8 +384,39 @@ if ($null -ne $childAccount) {
     }
 }
 
+# Where the laptop's keys come from. Decided here, but the setup code is not spent until section 3: it works once, so
+# every check that a parent's input or this PC can fail (sections 1 and 2: account and password policy, install folder
+# writable) must pass first. A laptop that is already enrolled keeps its secrets.json (setup codes work once), but only
+# from a data folder that is ours: one a child made or planted (see Get-UntrustedReason) is never read here, and
+# section 4 moves it aside.
+$code = $null
+if ($PSBoundParameters.ContainsKey('EnrolCode')) {
+    $code = $EnrolCode -replace '\s', ''
+    if ($code -notmatch '^[0-9]{8}$') { throw "The setup code must be 8 digits, for example -EnrolCode `"1234 5678`" (with the quotes)." }
+}
+if ($null -ne $code -and $SecretsFile) { throw 'Use -EnrolCode or -SecretsFile, not both.' }
+$keptDeviceId = $null
+if ($null -eq (Get-UntrustedReason $DataDir) -and (Test-Path -LiteralPath $secretsPath -PathType Leaf)) {
+    try { $keptDeviceId = Get-SecretsDeviceId ([System.IO.File]::ReadAllText($secretsPath)) } catch { $keptDeviceId = $null }
+}
+$secretsText = $null
+if ($null -ne $keptDeviceId) {
+    if ($null -ne $code -or $SecretsFile) { Write-Warning "This laptop is already enrolled (device $keptDeviceId); its secrets.json is kept and the setup code was not used." }
+}
+elseif ($SecretsFile) {
+    $secretsText = [System.IO.File]::ReadAllText((Resolve-Path -LiteralPath $SecretsFile).ProviderPath)
+    if ($null -eq (Get-SecretsDeviceId $secretsText)) { throw "$SecretsFile is not a secrets.json with a device_id." }
+}
+elseif ($null -ne $code) {
+    Write-Verbose 'The setup code is used in section 3, after the account and the install folder are ready.'
+}
+else {
+    throw 'This laptop is not enrolled yet. In Aevora Parent, open Devices, Add device, Windows, and add the code it shows: -EnrolCode "1234 5678".'
+}
+
 # ---------------------------------------------------------------------------------------------------------------
-# 2. Child account: a STANDARD user (member of Users only). Never added to Administrators.
+# 2. Child account: a STANDARD user (member of Users only). Never added to Administrators. Created before the
+#    setup code is used, so a password that fails the PC's password policy is refused while the code is still unspent.
 # ---------------------------------------------------------------------------------------------------------------
 if ($null -eq $childAccount) {
     Write-Step "Creating standard user account '$ChildUser'"
@@ -350,8 +430,18 @@ if ((Get-GroupMemberSid $SidUsers) -notcontains $childAccount.SID.Value) {
     Add-LocalGroupMember -SID $SidUsers.Value -Member $childAccount.SID.Value
 }
 
+# The install folder must be writable too (a read-only or full disk is found now, not after the code is spent).
+Assert-NotLink $InstallDir
+if (-not (Test-Path -LiteralPath $InstallDir)) { New-Item -ItemType Directory -Path $InstallDir | Out-Null }
+$probe = Join-Path $InstallDir ('.write-test-' + [guid]::NewGuid().ToString('N'))
+try { [System.IO.File]::WriteAllText($probe, 'x') }
+catch { throw "Cannot write to the install folder $InstallDir ($($_.Exception.Message)). Nothing was installed and no setup code was used." }
+Remove-Item -LiteralPath $probe -Force
+
 # ---------------------------------------------------------------------------------------------------------------
-# 3. Stop what is running from a previous installation, so its files can be replaced.
+# 3. Stop what is running from a previous installation, so its files can be replaced; then enrol and, as soon as the
+#    keys exist, store them (data folder + secrets.json) before anything else that can fail. If a later step throws,
+#    running the script again finds this secrets.json (the kept-enrolment path) and needs no new setup code.
 # ---------------------------------------------------------------------------------------------------------------
 if (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) {
     Write-Step "Stopping the $ServiceName service"
@@ -360,12 +450,46 @@ if (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) {
 }
 Get-Process -Name 'Aevora.Tray' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 
+if ($null -ne $code -and $null -eq $keptDeviceId -and $null -eq $secretsText) {
+    Write-Step 'Enrolling this laptop with the setup code'
+    $secretsText = Invoke-Enrolment $code
+}
+$deviceId = if ($null -ne $keptDeviceId) { $keptDeviceId } else { Get-SecretsDeviceId $secretsText }
+
+# ---------------------------------------------------------------------------------------------------------------
+# 3 (continued). Data folder %ProgramData%\Aevora (same checks and ACL the service applies at every start): SYSTEM +
+#    Administrators only, except rules.json, which Users may read. secrets.json is written now; rules.json later.
+# ---------------------------------------------------------------------------------------------------------------
+Write-Step "Preparing $DataDir"
+$untrusted = Get-UntrustedReason $DataDir
+if ($null -ne $untrusted) {
+    $done = Remove-UntrustedDataFolder $DataDir
+    Write-Warning "$DataDir was not safe ($untrusted): $done. Creating a new one."
+}
+if (-not (Test-Path -LiteralPath $DataDir)) { New-Item -ItemType Directory -Path $DataDir | Out-Null }
+$untrusted = Get-UntrustedReason $DataDir
+if ($null -ne $untrusted) { throw "$DataDir is still not safe after recreating it ($untrusted)." }
+Set-ProtectedAcl -Path $DataDir
+Get-ChildItem -LiteralPath $DataDir -Force | Where-Object { $_.FullName -ne $secretsPath -and $_.FullName -ne $rulesPath } | ForEach-Object { Reset-ToInheritedAcl $_ }
+
+# secrets.json: SYSTEM + Administrators only. The ACL is set on an empty file before the secrets are written into it,
+# and the file is rewritten in place (never replaced by another file), so it keeps that ACL.
+Assert-NotLink $secretsPath
+if ($null -ne $keptDeviceId) {
+    Write-Step "Keeping secrets.json (already enrolled as device $keptDeviceId)"
+}
+else {
+    Write-Step 'Writing secrets.json (readable by SYSTEM and Administrators only)'
+    if (-not (Test-Path -LiteralPath $secretsPath)) { Write-Utf8File -Path $secretsPath -Text '' }
+    Set-ProtectedAcl -Path $secretsPath
+    Write-Utf8File -Path $secretsPath -Text ($secretsText.Trim() + "`r`n")
+}
+Set-ProtectedAcl -Path $secretsPath
+
 # ---------------------------------------------------------------------------------------------------------------
 # 4. Programs: InstallDir\Agent and InstallDir\Tray. Administrators + SYSTEM full control, Users read & execute.
 # ---------------------------------------------------------------------------------------------------------------
 Write-Step "Copying the programs to $InstallDir"
-Assert-NotLink $InstallDir
-if (-not (Test-Path -LiteralPath $InstallDir)) { New-Item -ItemType Directory -Path $InstallDir | Out-Null }
 Set-ProtectedAcl -Path $InstallDir -UsersReadExecute
 foreach ($pair in @(@($agentSource, 'Agent'), @($traySource, 'Tray'))) {
     $target = Join-Path $InstallDir $pair[1]
@@ -378,31 +502,8 @@ Get-ChildItem -LiteralPath $InstallDir -Recurse -Force | ForEach-Object { Reset-
 Get-ChildItem -LiteralPath $InstallDir -Recurse -File | Unblock-File
 
 # ---------------------------------------------------------------------------------------------------------------
-# 5. Data folder %ProgramData%\Aevora (same checks and ACL the service applies at every start): SYSTEM +
-#    Administrators only, except rules.json, which Users may read. secrets.json, rules.json.
+# 5. rules.json (the data folder and secrets.json are already in place, see section 3).
 # ---------------------------------------------------------------------------------------------------------------
-Write-Step "Preparing $DataDir"
-$untrusted = Get-UntrustedReason $DataDir
-if ($null -ne $untrusted) {
-    $done = Remove-UntrustedDataFolder $DataDir
-    Write-Warning "$DataDir was not safe ($untrusted): $done. Creating a new one."
-}
-if (-not (Test-Path -LiteralPath $DataDir)) { New-Item -ItemType Directory -Path $DataDir | Out-Null }
-$untrusted = Get-UntrustedReason $DataDir
-if ($null -ne $untrusted) { throw "$DataDir is still not safe after recreating it ($untrusted)." }
-Set-ProtectedAcl -Path $DataDir
-$secretsPath = Join-Path $DataDir 'secrets.json'
-$rulesPath = Join-Path $DataDir 'rules.json'
-Get-ChildItem -LiteralPath $DataDir -Force | Where-Object { $_.FullName -ne $secretsPath -and $_.FullName -ne $rulesPath } | ForEach-Object { Reset-ToInheritedAcl $_ }
-
-# secrets.json: SYSTEM + Administrators only. The ACL is set on an empty file before the secret is written into it.
-Write-Step 'Writing secrets.json (readable by SYSTEM and Administrators only)'
-Assert-NotLink $secretsPath
-if (-not (Test-Path -LiteralPath $secretsPath)) { Write-Utf8File -Path $secretsPath -Text '' }
-Set-ProtectedAcl -Path $secretsPath
-Write-Utf8File -Path $secretsPath -Text ('{ "totp_secret_hex": "' + $TotpSecretHex.ToLowerInvariant() + '" }' + "`r`n")
-Set-ProtectedAcl -Path $secretsPath
-
 # rules.json: format in docs/WINDOWS_RULES_FORMAT.md.
 Assert-NotLink $rulesPath
 $childJson = ConvertTo-Json -InputObject $ChildUser
@@ -507,7 +608,8 @@ Write-Host 'Aevora Kids is installed.'
 Write-Host "  Child account : $ChildUser (standard user)"
 Write-Host "  Programs      : $InstallDir"
 Write-Host "  Rules         : $rulesPath"
-Write-Host "  Secret        : $secretsPath (SYSTEM and Administrators only)"
+Write-Host "  Enrolled as   : device $deviceId"
+Write-Host "  Secrets       : $secretsPath (SYSTEM and Administrators only)"
 Write-Host "  Service       : $ServiceName is $($service.Status), starts automatically, restarts after a failure, also in Safe Mode"
 Write-Host "  Tray          : starts when $ChildUser signs in (sign out and back in if $ChildUser is signed in now)"
 Write-Host ''

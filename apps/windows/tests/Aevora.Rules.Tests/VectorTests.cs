@@ -132,6 +132,34 @@ public class DataVectorTests
     }
 }
 
+public class CommandVectorTests
+{
+    private const string F = "commands.json";
+    private static byte[] Key => Convert.FromHexString(Vectors.File(F).GetProperty("command_key_hex").GetString()!);
+
+    public static TheoryData<int, string> SignCases => Vectors.Cases(F, "sign");
+    public static TheoryData<int, string> VerifyCases => Vectors.Cases(F, "verify");
+
+    private static DeviceCommand Command(JsonElement c) => new(c.GetProperty("id").GetString()!, c.GetProperty("device_id").GetString()!,
+        c.GetProperty("kind").GetString()!, c.GetProperty("payload"), c.GetProperty("signature").GetString()!);
+
+    [Theory, MemberData(nameof(SignCases))]
+    public void Sign(int i, string _)
+    {
+        var v = Vectors.Case(F, "sign", i);
+        var cmd = Command(v.GetProperty("command"));
+        Assert.Equal(v.GetProperty("canonical_payload").GetString(), Commands.CanonicalPayload(cmd.Payload));
+        Assert.Equal(v.GetProperty("signature").GetString(), Commands.Sign(Key, cmd.Id, cmd.DeviceId, cmd.Kind, cmd.Payload));
+    }
+
+    [Theory, MemberData(nameof(VerifyCases))]
+    public void Verify(int i, string _)
+    {
+        var v = Vectors.Case(F, "verify", i);
+        Assert.Equal(v.GetProperty("expect").GetString(), Commands.Verify(Key, Command(v.GetProperty("command")), v.GetProperty("now").GetString()!));
+    }
+}
+
 /// <summary>Fails if a vector file or section appears that no test above executes.</summary>
 public class VectorCoverageTests
 {
@@ -140,6 +168,7 @@ public class VectorCoverageTests
         ["codes.json"] = ["hotp", "totp", "hotp_accept", "totp_accept", "parse_sms", "normalise_phone"],
         ["rewards.json"] = ["earned_minutes", "spend_allowed", "rollover_expired"],
         ["data.json"] = ["rules", "cases"],
+        ["commands.json"] = ["sign", "verify"],
     };
 
     [Fact]
