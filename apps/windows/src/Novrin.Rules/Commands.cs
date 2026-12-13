@@ -30,6 +30,7 @@ public static class Commands
         ["apply_rules"] = [],
         ["status"] = [],
         ["setup_mode"] = ["minutes"],
+        ["release"] = [],
     };
 
     /// <summary>

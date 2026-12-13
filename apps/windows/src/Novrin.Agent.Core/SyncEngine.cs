@@ -67,6 +67,9 @@ public sealed class SyncEngine : IDisposable
     /// <summary>Raised when sync state cannot be saved; it is kept in memory and saved again later.</summary>
     public event Action<Exception>? StoreError;
 
+    /// <summary>Why a <c>release</c> command is acknowledged failed here (recorded as a command_failed event).</summary>
+    public const string ReleaseUnsupported = "not supported on Windows; use uninstall.ps1";
+
     /// <summary>Commands refused this run (bad signature, expired, unknown kind, bad payload); each is also a tamper event.</summary>
     public int TamperEvents { get; private set; }
 
@@ -192,6 +195,13 @@ public sealed class SyncEngine : IDisposable
         {
             TamperEvents++;
             _engine.RecordEvent(new(now, "tamper", $"refused command {cmd.Id} ({cmd.Kind}): {verdict}"));
+            Remember(cmd.Id, Failed);
+            return Failed;
+        }
+        // release (DEVICE_SYNC.md section 4) hands an Android phone back; a laptop is removed with uninstall.ps1 on the laptop.
+        if (cmd.Kind == "release")
+        {
+            _engine.RecordEvent(new(now, "command_failed", $"command {cmd.Id} (release): {ReleaseUnsupported}"));
             Remember(cmd.Id, Failed);
             return Failed;
         }

@@ -528,6 +528,18 @@ public class SyncEngineTests
     }
 
     [Fact]
+    public async Task Release_command_is_acked_failed_with_the_reason_and_changes_nothing()
+    {
+        _server.Commands.Add(Cmd(Id(11), "release", $"{{\"expires_at\":\"{Later}\"}}"));
+        using var sync = NewSync();
+        await sync.RunCycleAsync();
+        Assert.Equal(new[] { $"{{\"p_command_id\":\"{Id(11)}\",\"p_status\":\"failed\"}}" }, Acks());
+        Assert.Equal(0, sync.TamperEvents);
+        Assert.False(_engine.Locked);
+        Assert.Contains(_store.Events, e => e.Kind == "command_failed" && e.Detail.Contains("not supported on Windows; use uninstall.ps1"));
+    }
+
+    [Fact]
     public async Task Not_enrolled_without_secrets_and_sends_nothing()
     {
         _syncStore.Secrets = null;
