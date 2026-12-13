@@ -1,7 +1,7 @@
 "use server";
 import { redirect } from "next/navigation";
 import { requireParent } from "@/lib/dal";
-import { CURRENT_SESSION, CURRICULUM_ID, parseChildForm } from "@/lib/child-form";
+import { CURRENT_SESSION, CURRICULUM_ID, UUID_RE, parseChildForm } from "@/lib/child-form";
 import type { ChildFormState } from "@/components/ChildForm";
 
 /** Adds a child (childId null) or edits one. Also keeps the active 2026/2027 enrolment and its subjects in step. */
@@ -22,7 +22,6 @@ export async function saveChild(childId: string | null, _prev: ChildFormState, f
   if (!parsed.ok) return { errors: parsed.errors, values, seq: _prev.seq + 1 };
   const v = parsed.value;
   const fail = (msg: string): ChildFormState => ({ errors: { form: msg }, values, seq: _prev.seq + 1 });
-  const childRow = { name: v.name, birth_year: v.birthYear, profile_type: v.profileType, current_class_level: v.classLevel };
 
   if (childId === null) {
     // One transaction: child, active enrolment and subjects are all saved or none are.
@@ -34,34 +33,12 @@ export async function saveChild(childId: string | null, _prev: ChildFormState, f
     redirect("/");
   }
 
-  const { data: updated, error } = await supabase.from("child").update(childRow).eq("id", childId).select("id");
-  if (error || !updated?.length) return fail("Could not save the changes. Please try again.");
-
-  const { data: existing } = await supabase.from("enrolment").select("id")
-    .eq("child_id", childId).eq("session", CURRENT_SESSION).maybeSingle();
-  let enrolmentId = existing?.id;
-  if (enrolmentId) {
-    const { error: e } = await supabase.from("enrolment").update({ class_level: v.classLevel }).eq("id", enrolmentId);
-    if (e) return fail("Could not update the child's class for this session.");
-  } else {
-    const { data: enr, error: e } = await supabase.from("enrolment")
-      .insert({ child_id: childId, class_level: v.classLevel, session: CURRENT_SESSION, status: "active" }).select("id").single();
-    if (e) return fail("Could not enrol the child for this session.");
-    enrolmentId = enr.id;
-  }
-
-  const { data: current, error: e4 } = await supabase.from("child_subject").select("subject_id").eq("enrolment_id", enrolmentId);
-  if (e4) return fail("Could not load the child's subjects.");
-  const have = new Set(current.map((r) => r.subject_id));
-  const remove = [...have].filter((id) => !v.subjectIds.includes(id));
-  const add = v.subjectIds.filter((id) => !have.has(id));
-  if (remove.length) {
-    const { error: e } = await supabase.from("child_subject").delete().eq("enrolment_id", enrolmentId).in("subject_id", remove);
-    if (e) return fail("Could not update the child's subjects.");
-  }
-  if (add.length) {
-    const { error: e } = await supabase.from("child_subject").insert(add.map((subject_id) => ({ enrolment_id: enrolmentId, subject_id })));
-    if (e) return fail("Could not update the child's subjects.");
-  }
+  if (!UUID_RE.test(childId)) return fail("Could not save the changes. Please try again.");
+  // One transaction: child, active enrolment's class and the subject diff are all saved or none are.
+  const { error } = await supabase.rpc("update_child", {
+    p_child_id: childId, p_name: v.name, p_birth_year: v.birthYear, p_profile: v.profileType,
+    p_class_level: v.classLevel, p_session: CURRENT_SESSION, p_subject_ids: v.subjectIds,
+  });
+  if (error) return fail("Could not save the changes. Nothing was changed; please try again.");
   redirect("/");
 }

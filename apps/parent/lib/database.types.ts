@@ -28,6 +28,10 @@ export type Database = {
         Args: { p_name: string; p_birth_year: number | null; p_profile: string; p_class_level: string; p_session: string; p_subject_ids: string[] };
         Returns: string;
       };
+      update_child: {
+        Args: { p_child_id: string; p_name: string; p_birth_year: number | null; p_profile: string; p_class_level: string; p_session: string; p_subject_ids: string[] };
+        Returns: undefined;
+      };
     };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };

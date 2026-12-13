@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseChildForm, type SubjectOption } from "@/lib/child-form";
+import { parseChildForm, subjectIdsFor, UUID_RE, type SubjectOption } from "@/lib/child-form";
 
 const s = (id: string, class_level: string, category: string, choose_group: string | null = null): SubjectOption =>
   ({ id, class_level, code: id, name: id, category, choose_group });
@@ -51,5 +51,23 @@ describe("parseChildForm", () => {
   it("validates name, birth year, profile and class", () => {
     const r = parseChildForm(form([["name", ""], ["birth_year", "20x4"], ["profile_type", "adult"], ["class_level", "SS9"]]), classes, subjects, 2026);
     expect(!r.ok && Object.keys(r.errors).sort()).toEqual(["birth_year", "class_level", "name", "profile_type"]);
+  });
+});
+
+describe("subjectIdsFor", () => {
+  const jss1 = subjects.filter((x) => x.class_level === "JSS1");
+  it("is every core subject of the class plus the picks, without repeats", () => {
+    expect(subjectIdsFor(jss1, ["crs1", "yor1", "mth1"])).toEqual(["mth1", "eng1", "crs1", "yor1"]);
+  });
+  it("edit validation yields core + validated picks only", () => {
+    const r = parseChildForm(form([...base, ...picks]), classes, subjects, 2026);
+    expect(r.ok && r.value.subjectIds).toEqual(["mth1", "eng1", "crs1", "yor1", "tsp1"]);
+  });
+});
+
+describe("UUID_RE", () => {
+  it("accepts a uuid and rejects junk", () => {
+    expect(UUID_RE.test("123e4567-e89b-12d3-a456-426614174000")).toBe(true);
+    expect(UUID_RE.test("not-a-uuid")).toBe(false);
   });
 });

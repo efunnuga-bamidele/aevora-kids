@@ -19,6 +19,16 @@ export type ChildInput = {
   subjectIds: string[]; // every subject the child will take this session
 };
 
+/** Same shape check the edit page uses before looking a child up. */
+export const UUID_RE = /^[0-9a-f-]{36}$/i;
+
+/** Every subject a child takes: all core subjects of the class, then the validated picks (no repeats). */
+export function subjectIdsFor(classSubjects: SubjectOption[], picks: string[]): string[] {
+  const ids = classSubjects.filter((s) => s.category === "core").map((s) => s.id);
+  for (const id of picks) if (!ids.includes(id)) ids.push(id);
+  return ids;
+}
+
 export type FormResult = { ok: true; value: ChildInput } | { ok: false; errors: Record<string, string> };
 
 /**
@@ -46,22 +56,23 @@ export function parseChildForm(form: FormData, classLevels: string[], subjects: 
   if (!classLevels.includes(classLevel)) errors.class_level = "Choose a class.";
 
   const ofClass = subjects.filter((s) => s.class_level === classLevel);
-  const subjectIds = ofClass.filter((s) => s.category === "core").map((s) => s.id);
+  const picks: string[] = [];
 
   const groups = [...new Set(ofClass.map((s) => s.choose_group).filter((g): g is string => !!g))];
   for (const g of groups) {
     const picked = form.getAll(`pick_${g}`).map(String);
     const valid = picked.filter((id) => ofClass.some((s) => s.id === id && s.choose_group === g));
     if (picked.length !== 1 || valid.length !== 1) errors[`pick_${g}`] = `Choose one ${(CHOOSE_GROUP_LABELS[g] ?? g).toLowerCase()}.`;
-    else subjectIds.push(valid[0]);
+    else picks.push(valid[0]);
   }
 
   for (const id of form.getAll("optional").map(String)) {
     if (ofClass.some((s) => s.id === id && s.category === "optional" && !s.choose_group)) {
-      if (!subjectIds.includes(id)) subjectIds.push(id);
+      picks.push(id);
     } else errors.optional = "One of the optional subjects is not offered in this class.";
   }
 
   if (Object.keys(errors).length) return { ok: false, errors };
+  const subjectIds = subjectIdsFor(ofClass, picks);
   return { ok: true, value: { name, birthYear, profileType, classLevel, subjectIds } };
 }

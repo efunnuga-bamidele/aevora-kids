@@ -31,6 +31,14 @@ export async function proxy(request: NextRequest) {
     response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
     return redirect;
   }
+  if (data?.claims && path === "/login") {
+    const to = request.nextUrl.clone();
+    to.pathname = "/";
+    to.search = "";
+    const redirect = NextResponse.redirect(to);
+    response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
+    return redirect;
+  }
   return response;
 }
 

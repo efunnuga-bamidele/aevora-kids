@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { requireParent } from "@/lib/dal";
 import { loadClassesAndSubjects } from "@/lib/queries";
-import { CURRENT_SESSION } from "@/lib/child-form";
+import { CURRENT_SESSION, UUID_RE } from "@/lib/child-form";
 import { ChildForm } from "@/components/ChildForm";
 import { saveChild } from "../actions";
 
@@ -17,7 +17,7 @@ export default function EditChildPage({ params }: PageProps<"/children/[id]">) {
 
 async function EditChild({ params }: { params: PageProps<"/children/[id]">["params"] }) {
   const { id } = await params;
-  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  if (!UUID_RE.test(id)) notFound();
   const { supabase } = await requireParent();
   const { data: child } = await supabase.from("child").select("id, name, birth_year, profile_type, current_class_level").eq("id", id).maybeSingle();
   if (!child) notFound();
