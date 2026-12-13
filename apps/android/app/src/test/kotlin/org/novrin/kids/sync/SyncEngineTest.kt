@@ -5,7 +5,9 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import org.novrin.kids.data.DataDecisions
 import org.novrin.kids.rules.Commands
+import org.novrin.kids.rules.DataDecision
 import org.novrin.kids.rules.SignedCommand
 import org.novrin.kids.store.KeyValueStore
 import org.novrin.kids.store.Settings
@@ -131,10 +133,46 @@ class SyncEngineTest {
     }
 
     @Test
-    fun `bonus and data commands are recorded like the SMS ones`() {
-        queue(json(signed(id(5), "bonus", extra = mapOf("minutes" to 30))), json(signed(id(6), "data", extra = mapOf("mode" to "add", "mb" to 50))))
+    fun `a bonus command is recorded like the SMS one`() {
+        queue(json(signed(id(5), "bonus", extra = mapOf("minutes" to 30))))
         engine.cycle()
-        assertEquals(listOf("$now|BONUS|30", "$now|DATA|+50"), settings.pendingCommands)
+        assertEquals(listOf("$now|BONUS|30"), settings.pendingCommands)
+    }
+
+    private val dataRules = """[{"kind":"strict_allow","network":"mobile","app":"com.whatsapp","limit_mb":null},""" +
+        """{"kind":"daily","network":"mobile","app":null,"limit_mb":50}]"""
+
+    private fun blocked(usageMb: Long, at: Long) =
+        DataDecisions(settings).blockedApps(listOf("com.whatsapp"), mapOf("com.whatsapp" to usageMb * 1_000_000L), 0L, 0L, at)
+
+    @Test
+    fun `data off blocks every app on mobile data, data on lifts it`() {
+        http.on("GET", "/rest/v1/data_rule", 200, dataRules)
+        queue(json(signed(id(6), "data", extra = mapOf("mode" to "off"))))
+        engine.cycle()
+        assertEquals(mapOf("com.whatsapp" to DataDecision.Reason.DATA_OFF), blocked(0, now))
+        assertEquals(listOf(id(6) to "done"), acks())
+
+        queue(json(signed(id(7), "data", extra = mapOf("mode" to "on"))))
+        engine.cycle()
+        assertEquals(emptyMap<String, DataDecision.Reason>(), blocked(0, now))
+        assertEquals(emptyList<String>(), settings.pendingCommands)
+    }
+
+    @Test
+    fun `data add raises today's limit in Lagos, and not the next Lagos day's`() {
+        http.on("GET", "/rest/v1/data_rule", 200, dataRules)
+        engine.cycle()
+        assertEquals(mapOf("com.whatsapp" to DataDecision.Reason.DAILY_LIMIT), blocked(60, now))
+
+        queue(json(signed(id(8), "data", extra = mapOf("mode" to "add", "mb" to 50))))
+        engine.cycle()
+        assertEquals(emptyMap<String, DataDecision.Reason>(), blocked(60, now))
+        assertEquals(40.0, DataDecisions(settings).decide("com.whatsapp", mapOf("com.whatsapp" to 60_000_000L), 0L, 0L, now).remainingMb)
+
+        // 23:30 UTC on the same UTC date is 00:30 the next day in Lagos: the bonus no longer applies.
+        val nextLagosDay = Instant.parse("2027-03-10T23:30:00Z").toEpochMilli()
+        assertEquals(mapOf("com.whatsapp" to DataDecision.Reason.DAILY_LIMIT), blocked(60, nextLagosDay))
     }
 
     @Test

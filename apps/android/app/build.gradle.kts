@@ -63,6 +63,10 @@ android {
     testOptions {
         unitTests.all { test ->
             test.useJUnitPlatform()
+            // The shared vectors at the repo root (shared/test-vectors), as in rules/build.gradle.kts.
+            val testVectorsDir = rootProject.layout.projectDirectory.dir("../../shared/test-vectors")
+            test.systemProperty("novrin.testVectorsDir", testVectorsDir.asFile.absolutePath)
+            test.inputs.dir(testVectorsDir).withPropertyName("testVectors").withPathSensitivity(PathSensitivity.RELATIVE)
             test.testLogging {
                 events("passed", "skipped", "failed")
                 exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL

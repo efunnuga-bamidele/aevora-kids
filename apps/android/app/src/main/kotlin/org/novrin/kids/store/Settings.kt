@@ -2,6 +2,7 @@ package org.novrin.kids.store
 
 import org.novrin.kids.policy.Protection
 import org.novrin.kids.setup.StoreSetupNotes
+import java.time.LocalDate
 
 /** Whether this phone holds its SMS command secret. Shown on the status screen. */
 enum class EnrolmentState { ENROLLED, NOT_ENROLLED, STORE_UNREADABLE }
@@ -116,6 +117,20 @@ class Settings(private val store: KeyValueStore) {
         get() = store.get(SUSPENDED)?.split(',')?.filter { it.isNotEmpty() }?.toSet() ?: emptySet()
         set(value) = store.put(SUSPENDED, value.sorted().joinToString(","))
 
+    /** `DATA OFF` is in force: every app but the always-allowed ones is blocked on mobile data (SHARED_RULES.md 3.3). */
+    var dataOff: Boolean
+        get() = store.get(DATA_OFF)?.toBooleanStrict() ?: false
+        set(value) = store.put(DATA_OFF, value.takeIf { it }?.toString())
+
+    /** Bonus MB (`DATA +N`) for [date], an Africa/Lagos date; 0 for any other date. */
+    fun dataBonusMb(date: LocalDate): Long {
+        val v = store.get(DATA_BONUS) ?: return 0L
+        return if (v.substringBefore('|') == date.toString()) v.substringAfter('|').toLongOrNull() ?: 0L else 0L
+    }
+
+    /** Adds [mb] to [date]'s bonus. A bonus kept for any other date is dropped. */
+    fun addDataBonus(date: LocalDate, mb: Long) = store.put(DATA_BONUS, "$date|${dataBonusMb(date) + mb}")
+
     var rejectedSmsCodes: Int
         get() = store.get(REJECTED_CODES)?.toInt() ?: 0
         set(value) = store.put(REJECTED_CODES, value.toString())
@@ -226,7 +241,7 @@ class Settings(private val store: KeyValueStore) {
         for (k in listOf(
             HOTP_SECRET, TOTP_SECRET, HOTP_LAST_USED, COMMAND_KEY, DEVICE_ID, CHILD_ID, DEVICE_EMAIL, DEVICE_PASSWORD,
             ACCESS_TOKEN, REFRESH_TOKEN, ACCESS_EXPIRES, PENDING_ENROL_CODE, PARENT_NUMBERS, PARENT_NUMBERS_MISSING,
-            SETUP_MODE_UNTIL, LOCKED, BEDTIME, SUSPENDED, PENDING, UPLOAD_QUEUE, RULES_FETCHED_AT, INSTALL_LIFTED_AT,
+            SETUP_MODE_UNTIL, LOCKED, BEDTIME, SUSPENDED, DATA_OFF, DATA_BONUS, PENDING, UPLOAD_QUEUE, RULES_FETCHED_AT, INSTALL_LIFTED_AT,
         ) + listOf("rule_set", "data_rule", "approved_contact").map { RULES_PREFIX + it }) {
             store.put(k, null)
         }
@@ -247,6 +262,8 @@ class Settings(private val store: KeyValueStore) {
         const val LOCKED = "locked"
         const val BEDTIME = "bedtime"
         const val SUSPENDED = "suspended_packages"
+        const val DATA_OFF = "data_off"
+        const val DATA_BONUS = "data_bonus"
         const val REJECTED_CODES = "rejected_sms_codes"
         const val PENDING = "pending_commands"
         const val MAX_PENDING = 50
