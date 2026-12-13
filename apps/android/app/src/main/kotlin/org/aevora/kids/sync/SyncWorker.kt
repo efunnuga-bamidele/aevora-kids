@@ -1,0 +1,113 @@
+package org.aevora.kids.sync
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.os.BatteryManager
+import android.os.Build
+import android.util.Log
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.aevora.kids.BuildConfig
+import org.aevora.kids.policy.AndroidDevicePolicyGateway
+import org.aevora.kids.policy.PolicyManager
+import org.aevora.kids.store.KeystoreStore
+import org.aevora.kids.store.Settings
+import java.util.concurrent.TimeUnit
+
+/**
+ * Redeems a pending setup code, then runs one [SyncEngine] cycle.
+ *
+ * Network policy (DEVICE_SYNC.md section 3), all through WorkManager, no foreground service:
+ * - a unique periodic job every 15 minutes (WorkManager's minimum) on any network: the mobile-data rate;
+ * - on Wi-Fi a self-renewing one-off job 60 s after each run, constrained to an unmetered network. Off Wi-Fi it
+ *   simply waits; it resumes when Wi-Fi returns. Doze can stretch the 60 s while the screen is off.
+ * - on mobile data the rules are fetched only when due (SyncEngine.rulesDue), to save data;
+ * - every run takes [SyncLock] (inside SyncEngine and Enroller), so overlapping jobs run one after another;
+ * - "now" runs after enrolment, boot and setup are plain one-off jobs, not expedited: expedited work on
+ *   Android 10 and 11 needs a foreground-service notification.
+ */
+class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        val settings = Settings(KeystoreStore(applicationContext))
+        val backend = backend(settings)
+        try {
+            settings.pendingEnrolCode?.let { code ->
+                val outcome = Enroller(backend, settings).enrol(code, Build.MODEL)
+                Log.i(TAG, "enrolment from setup code: $outcome")
+                when (outcome) {
+                    Enroller.Outcome.OFFLINE, Enroller.Outcome.TRY_LATER, Enroller.Outcome.SERVER_ERROR -> return@withContext Result.retry()
+                    // The status screen offers "Enter setup code" from here on.
+                    else -> settings.pendingEnrolCode = null
+                }
+            }
+            val policy = PolicyManager(AndroidDevicePolicyGateway(applicationContext), settings)
+            val outcome = SyncEngine(backend, settings, policy, Clock(System::currentTimeMillis), ::battery, ::isMetered).cycle()
+            Log.i(TAG, "sync: $outcome")
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "sync failed", e)
+        } finally {
+            if (inputData.getBoolean(KEY_FAST, false) || isUnmetered()) scheduleFast(applicationContext, renew = inputData.getBoolean(KEY_FAST, false))
+        }
+        Result.success()
+    }
+
+    private fun battery(): Int? =
+        (applicationContext.getSystemService(Context.BATTERY_SERVICE) as BatteryManager)
+            .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it in 0..100 }
+
+    private fun isMetered(): Boolean =
+        (applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered
+
+    private fun isUnmetered(): Boolean {
+        val cm = applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        return cm.activeNetwork != null && !cm.isActiveNetworkMetered
+    }
+
+    companion object {
+        private const val TAG = "AevoraSync"
+        private const val PERIODIC = "aevora-sync-periodic"
+        private const val FAST = "aevora-sync-wifi"
+        private const val NOW = "aevora-sync-now"
+        private const val KEY_FAST = "fast"
+
+        fun backend(settings: Settings) =
+            Backend(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY, UrlConnectionHttp(), Clock(System::currentTimeMillis), settings)
+
+        private fun connected(type: NetworkType) = Constraints.Builder().setRequiredNetworkType(type).build()
+
+        /** Starts the 15-minute job (kept if already scheduled) and a sync as soon as there is a network. */
+        fun syncNow(context: Context) {
+            val wm = WorkManager.getInstance(context)
+            wm.enqueueUniquePeriodicWork(
+                PERIODIC, ExistingPeriodicWorkPolicy.KEEP,
+                PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES).setConstraints(connected(NetworkType.CONNECTED)).build(),
+            )
+            wm.enqueueUniqueWork(
+                NOW, ExistingWorkPolicy.REPLACE,
+                OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(connected(NetworkType.CONNECTED)).build(),
+            )
+        }
+
+        /** The Wi-Fi loop. From inside the loop the next run is appended (REPLACE would cancel the running one). */
+        private fun scheduleFast(context: Context, renew: Boolean) {
+            val request = OneTimeWorkRequestBuilder<SyncWorker>()
+                .setInitialDelay(60, TimeUnit.SECONDS)
+                .setConstraints(connected(NetworkType.UNMETERED))
+                .setInputData(workDataOf(KEY_FAST to true))
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                FAST, if (renew) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP, request,
+            )
+        }
+    }
+}

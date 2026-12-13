@@ -18,12 +18,19 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
+
+        // Public values (DEVICE_SYNC.md): override with -Paevora.supabaseUrl / -Paevora.supabaseKey.
+        val supabaseUrl = providers.gradleProperty("aevora.supabaseUrl").getOrElse("https://thvgyskqesvrnzcjzviw.supabase.co")
+        val supabaseKey = providers.gradleProperty("aevora.supabaseKey").getOrElse("")
+        buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
+        buildConfigField("String", "SUPABASE_KEY", "\"$supabaseKey\"")
     }
 
     // TODO(slice: release): sign releases with a fixed key from CI secrets; QR provisioning pins its checksum.
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     compileOptions {
@@ -54,6 +61,8 @@ dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)
+    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.kotlinx.serialization.json)
 
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)

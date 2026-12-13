@@ -184,4 +184,38 @@ class SharedVectorsTest {
             }
         }
     }
+    // ---------- commands.json ----------
+
+    private val commands by lazy { load("commands.json") }
+    private val commandKey by lazy {
+        val h = commands.str("command_key_hex")!!
+        ByteArray(h.length / 2) { i -> h.substring(2 * i, 2 * i + 2).toInt(16).toByte() }
+    }
+
+    private fun command(o: JsonObject) = SignedCommand(
+        id = o.str("id")!!,
+        deviceId = o.str("device_id")!!,
+        kind = o.str("kind")!!,
+        payload = o.getValue("payload").jsonObject.mapValues { (_, e) ->
+            val p = e.jsonPrimitive
+            if (p.isString) p.content else p.booleanOrNull ?: p.longOrNull ?: p.double
+        },
+        signature = o.str("signature")!!,
+    )
+
+    @TestFactory
+    fun signCommand(): List<DynamicTest> = commands.cases("sign").map { v ->
+        dynamicTest("sign ${v.getValue("command").jsonObject.str("id")}") {
+            val cmd = command(v.getValue("command").jsonObject)
+            assertEquals(v.str("canonical_payload"), Commands.canonicalPayload(cmd.payload))
+            assertEquals(v.str("signature"), Commands.sign(commandKey, cmd))
+        }
+    }
+
+    @TestFactory
+    fun verifyCommand(): List<DynamicTest> = commands.cases("verify").map { v ->
+        dynamicTest("verify: ${v.str("why")}") {
+            assertEquals(v.str("expect"), Commands.verify(commandKey, command(v.getValue("command").jsonObject), v.str("now")!!).wire)
+        }
+    }
 }

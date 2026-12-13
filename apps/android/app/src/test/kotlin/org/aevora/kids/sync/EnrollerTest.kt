@@ -1,0 +1,81 @@
+package org.aevora.kids.sync
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.aevora.kids.store.EnrolmentState
+import org.aevora.kids.store.Settings
+import org.aevora.kids.testing.FakeHttp
+import org.aevora.kids.testing.MemoryStore
+import org.junit.jupiter.api.Assertions.assertArrayEquals
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Test
+
+class EnrollerTest {
+    private val http = FakeHttp()
+    private val settings = Settings(MemoryStore())
+    private val enroller = Enroller(Backend(FakeHttp.BASE, "pk_test", http, { 0L }, settings), settings)
+
+    private val response = """
+        {"device_id":"5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f","child_id":"0b9a6f62-1111-4a2b-8c3d-000000000001",
+         "email":"device-5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f@devices.aevora.invalid","password":"pw_abc",
+         "hotp_secret_hex":"3132333435363738393031323334353637383930","totp_secret_hex":"6161616161616161616161616161616161616161",
+         "command_key_hex":"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+         "parent_numbers":["+2348031234567","Mum","0803 999 0000"],"time_zone":"Africa/Lagos"}
+    """.trimIndent()
+
+    @Test
+    fun `a good code enrols and stores everything from the response`() {
+        http.on("POST", "/functions/v1/enrol-device", 200, response)
+        assertEquals(Enroller.Outcome.ENROLLED, enroller.enrol("1234 5678", "Redmi 13C"))
+
+        val req = http.requests.single()
+        assertEquals("pk_test", req.headers["apikey"])
+        val body = Json.parseToJsonElement(req.body!!).jsonObject
+        assertEquals("12345678", body.getValue("code").jsonPrimitive.content)
+        assertEquals("android", body.getValue("platform").jsonPrimitive.content)
+
+        assertEquals(EnrolmentState.ENROLLED, settings.enrolmentState)
+        assertEquals("5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f", settings.deviceId)
+        assertEquals("0b9a6f62-1111-4a2b-8c3d-000000000001", settings.childId)
+        assertEquals("pw_abc", settings.devicePassword)
+        assertArrayEquals("12345678901234567890".toByteArray(), settings.hotpSecret)
+        assertArrayEquals("aaaaaaaaaaaaaaaaaaaa".toByteArray(), settings.totpSecret)
+        assertEquals(32, settings.commandKey!!.size)
+        assertEquals(setOf("+2348031234567", "+2348039990000"), settings.parentNumbers)
+        assertEquals("Africa/Lagos", settings.timeZone)
+    }
+
+    @Test
+    fun `a bad code stores nothing`() {
+        http.on("POST", "/functions/v1/enrol-device", 400, """{"error":"bad_code"}""")
+        assertEquals(Enroller.Outcome.BAD_CODE, enroller.enrol("12345678", "x"))
+        assertEquals(EnrolmentState.NOT_ENROLLED, settings.enrolmentState)
+        assertNull(settings.deviceId)
+    }
+
+    @Test
+    fun `throttled, offline and malformed answers do not enrol`() {
+        http.on("POST", "/functions/v1/enrol-device", 429, """{"error":"try_later"}""")
+        assertEquals(Enroller.Outcome.TRY_LATER, enroller.enrol("12345678", "x"))
+        http.on("POST", "/functions/v1/enrol-device", 200, response.replace("\"command_key_hex\":\"00", "\"command_key_hex\":\""))
+        assertEquals(Enroller.Outcome.SERVER_ERROR, enroller.enrol("12345678", "x"))
+        http.offline = true
+        assertEquals(Enroller.Outcome.OFFLINE, enroller.enrol("12345678", "x"))
+        assertEquals(EnrolmentState.NOT_ENROLLED, settings.enrolmentState)
+    }
+
+    @Test
+    fun `a malformed code is refused without a request`() {
+        assertEquals(Enroller.Outcome.BAD_CODE, enroller.enrol("1234", "x"))
+        assertEquals(0, http.requests.size)
+    }
+
+    @Test
+    fun `first enrolment wins - an enrolled phone never calls the server`() {
+        settings.hotpSecret = "12345678901234567890".toByteArray()
+        assertEquals(Enroller.Outcome.ALREADY_ENROLLED, enroller.enrol("12345678", "x"))
+        assertEquals(0, http.requests.size)
+    }
+}

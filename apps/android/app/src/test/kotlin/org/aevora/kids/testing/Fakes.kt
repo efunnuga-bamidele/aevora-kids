@@ -71,3 +71,28 @@ class FakeGateway(override var isDeviceOwner: Boolean) : DevicePolicyGateway {
 
     override fun alwaysAllowedPackages() = exempt
 }
+
+/** Scripted Supabase: answers by "METHOD path-prefix" (longest match wins); records every request. */
+class FakeHttp : org.aevora.kids.sync.HttpClient {
+    val requests: MutableList<org.aevora.kids.sync.HttpRequest> = java.util.Collections.synchronizedList(mutableListOf())
+    val routes = mutableMapOf<String, org.aevora.kids.sync.HttpResponse>()
+    var offline = false
+
+    fun on(method: String, pathPrefix: String, code: Int, body: String) {
+        routes["$method $pathPrefix"] = org.aevora.kids.sync.HttpResponse(code, body)
+    }
+
+    fun paths(method: String? = null) = requests.filter { method == null || it.method == method }.map { it.url.removePrefix(BASE) }
+
+    override fun send(request: org.aevora.kids.sync.HttpRequest): org.aevora.kids.sync.HttpResponse {
+        if (offline) throw java.io.IOException("offline")
+        requests += request
+        val path = request.url.removePrefix(BASE)
+        return routes.entries.filter { (k, _) -> k.substringBefore(' ') == request.method && path.startsWith(k.substringAfter(' ')) }
+            .maxByOrNull { it.key.length }?.value ?: org.aevora.kids.sync.HttpResponse(404, "{}")
+    }
+
+    companion object {
+        const val BASE = "https://example.supabase.co"
+    }
+}

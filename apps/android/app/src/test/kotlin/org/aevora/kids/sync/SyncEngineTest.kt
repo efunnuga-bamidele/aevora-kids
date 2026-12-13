@@ -1,0 +1,305 @@
+package org.aevora.kids.sync
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import org.aevora.kids.rules.Commands
+import org.aevora.kids.rules.SignedCommand
+import org.aevora.kids.store.KeyValueStore
+import org.aevora.kids.store.Settings
+import org.aevora.kids.testing.FakeHttp
+import org.aevora.kids.testing.MemoryStore
+import org.aevora.kids.testing.RecordingActions
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+
+class SyncEngineTest {
+    private val key = ByteArray(32) { it.toByte() }
+    private val deviceId = "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f"
+    private val now = Instant.parse("2027-03-10T12:00:00Z").toEpochMilli()
+    private val http = FakeHttp()
+    private val settings = Settings(MemoryStore())
+    private val actions = RecordingActions()
+    private val engine = SyncEngine(Backend(FakeHttp.BASE, "pk", http, { now }, settings), settings, actions, { now })
+
+    private fun id(n: Int) = "00000000-0000-4000-8000-%012d".format(n)
+
+    private fun enrol(s: Settings) {
+        s.hotpSecret = ByteArray(20)
+        s.deviceId = deviceId
+        s.childId = "0b9a6f62-1111-4a2b-8c3d-000000000001"
+        s.deviceEmail = "device@devices.aevora.invalid"
+        s.devicePassword = "pw"
+        s.commandKey = key
+    }
+
+    @BeforeEach
+    fun setUp() {
+        enrol(settings)
+        http.on("POST", "/auth/v1/token?grant_type=password", 200, """{"access_token":"at","refresh_token":"rt","expires_in":3600}""")
+        http.on("POST", "/rest/v1/rpc/", 204, "")
+        http.on("GET", "/rest/v1/command", 200, "[]")
+        http.on("GET", "/rest/v1/rule_set", 200, "[]")
+        http.on("GET", "/rest/v1/data_rule", 200, "[]")
+        http.on("GET", "/rest/v1/approved_contact", 200, "[]")
+        http.on("GET", "/rest/v1/parent_number", 200, "[]")
+    }
+
+    private fun signed(id: String, kind: String, expires: String = "2027-03-10T18:00:00Z", extra: Map<String, Any> = emptyMap()): SignedCommand {
+        val c = SignedCommand(id, deviceId, kind, extra + ("expires_at" to expires), "")
+        return c.copy(signature = Commands.sign(key, c))
+    }
+
+    private fun json(c: SignedCommand) = buildJsonObject {
+        put("id", c.id); put("device_id", c.deviceId); put("kind", c.kind); put("signature", c.signature)
+        put("payload", buildJsonObject {
+            c.payload.forEach { (k, v) -> when (v) { is String -> put(k, v); is Int -> put(k, v); is Boolean -> put(k, v) } }
+        })
+    }.toString()
+
+    private fun queue(vararg cmds: String) = http.on("GET", "/rest/v1/command", 200, cmds.joinToString(",", "[", "]"))
+
+    private fun acks() = http.requests.filter { it.url.endsWith("/rpc/device_ack_command") }.map {
+        val o = Json.parseToJsonElement(it.body!!).jsonObject
+        o.getValue("p_command_id").jsonPrimitive.content to o.getValue("p_status").jsonPrimitive.content
+    }
+
+    @Test
+    fun `a verified command runs and is acked done, after heartbeat and before rules`() {
+        queue(json(signed(id(1), "lock")))
+        assertEquals(SyncEngine.Outcome.OK, engine.cycle())
+        assertEquals(listOf("lock"), actions.calls)
+        assertEquals(listOf(id(1) to "done"), acks())
+        val paths = http.paths().filter { !it.startsWith("/auth") }
+        assertTrue(paths[0].startsWith("/rest/v1/rpc/device_heartbeat"), paths.toString())
+        assertTrue(paths[1].startsWith("/rest/v1/command?device_id=eq.$deviceId&status=eq.queued"), paths.toString())
+        assertTrue(paths.indexOfFirst { it.startsWith("/rest/v1/rule_set") } > paths.indexOfFirst { it.contains("ack") })
+        assertEquals("Bearer at", http.requests.last().headers["Authorization"])
+    }
+
+    @Test
+    fun `a tampered command is acked failed and never runs`() {
+        val c = signed(id(2), "bonus", extra = mapOf("minutes" to 5))
+        queue(json(c.copy(payload = c.payload + ("minutes" to 240))))
+        engine.cycle()
+        assertEquals(emptyList<String>(), settings.pendingCommands)
+        assertEquals(listOf(id(2) to "failed"), acks())
+        assertEquals(1, settings.tamperEvents)
+    }
+
+    @Test
+    fun `an expired command is refused`() {
+        queue(json(signed(id(3), "lock", expires = "2027-03-10T12:00:00Z")))
+        engine.cycle()
+        assertEquals(emptyList<String>(), actions.calls)
+        assertEquals(listOf(id(3) to "failed"), acks())
+    }
+
+    @Test
+    fun `a command id already run is never run again`() {
+        queue(json(signed(id(4), "lock")))
+        engine.cycle()
+        engine.cycle()
+        assertEquals(listOf("lock"), actions.calls)
+        assertEquals(listOf(id(4) to "done", id(4) to "done"), acks())
+    }
+
+    @Test
+    fun `bonus and data commands are recorded like the SMS ones`() {
+        queue(json(signed(id(5), "bonus", extra = mapOf("minutes" to 30))), json(signed(id(6), "data", extra = mapOf("mode" to "add", "mb" to 50))))
+        engine.cycle()
+        assertEquals(listOf("$now|BONUS|30", "$now|DATA|+50"), settings.pendingCommands)
+    }
+
+    @Test
+    fun `parent numbers from the server replace the local list`() {
+        settings.parentNumbers = setOf("+2348000000000")
+        http.on("GET", "/rest/v1/parent_number", 200,
+            """[{"phone":"0803 123 4567","can_send_sms_commands":true},{"phone":"+2348099999999","can_send_sms_commands":false},{"phone":"Mum","can_send_sms_commands":true}]""")
+        http.on("GET", "/rest/v1/rule_set", 200, """[{"earn_rate":0.5}]""")
+        engine.cycle()
+        assertEquals(setOf("+2348031234567"), settings.parentNumbers)
+        assertEquals("""[{"earn_rate":0.5}]""", settings.cachedRules("rule_set"))
+    }
+
+    @Test
+    fun `offline - uploads stay queued until the network returns`() {
+        val q = UploadQueue(settings)
+        q.enqueue("/rest/v1/request", buildJsonObject { put("child_id", "c"); put("kind", "more_time") })
+        http.offline = true
+        assertEquals(SyncEngine.Outcome.OFFLINE, engine.cycle())
+        assertEquals(1, q.size)
+
+        http.offline = false
+        http.on("POST", "/rest/v1/request", 201, "")
+        assertEquals(SyncEngine.Outcome.OK, engine.cycle())
+        assertEquals(0, q.size)
+        val up = http.requests.single { it.url.endsWith("/rest/v1/request") }
+        assertEquals("resolution=ignore-duplicates", up.headers["Prefer"])
+        assertEquals(36, Json.parseToJsonElement(up.body!!).jsonObject.getValue("id").jsonPrimitive.content.length)
+    }
+
+    @Test
+    fun `an empty or unusable parent number list keeps the local one and flags it`() {
+        settings.parentNumbers = setOf("+2348031234567")
+        http.on("GET", "/rest/v1/parent_number", 200, "[]")
+        engine.cycle()
+        assertEquals(setOf("+2348031234567"), settings.parentNumbers)
+        assertTrue(settings.parentNumbersMissing)
+
+        http.on("GET", "/rest/v1/parent_number", 200, """[{"phone":"Mum","can_send_sms_commands":true}]""")
+        engine.cycle()
+        assertEquals(setOf("+2348031234567"), settings.parentNumbers)
+        assertTrue(settings.parentNumbersMissing)
+
+        http.on("GET", "/rest/v1/parent_number", 200, """[{"phone":"+2348099999999","can_send_sms_commands":true}]""")
+        engine.cycle()
+        assertEquals(setOf("+2348099999999"), settings.parentNumbers)
+        assertFalse(settings.parentNumbersMissing)
+    }
+
+    @Test
+    fun `a failed sign-in ends the cycle and leaves the upload queue untouched`() {
+        UploadQueue(settings).enqueue("/rest/v1/request", buildJsonObject { put("child_id", "c"); put("kind", "more_time") })
+        val before = settings.uploadQueueJson
+        http.on("POST", "/auth/v1/token?grant_type=password", 400, """{"error":"invalid_grant"}""")
+        http.on("POST", "/rest/v1/request", 201, "")
+        assertEquals(SyncEngine.Outcome.AUTH_FAILED, engine.cycle())
+        assertEquals(before, settings.uploadQueueJson)
+        assertTrue(http.paths().none { it.startsWith("/rest/") }, http.paths().toString())
+    }
+
+    @Test
+    fun `a 401 after renewing the session ends the cycle and keeps the queue`() {
+        UploadQueue(settings).enqueue("/rest/v1/request", buildJsonObject { put("child_id", "c"); put("kind", "more_time") })
+        val before = settings.uploadQueueJson
+        http.on("POST", "/rest/v1/", 401, "")
+        http.on("GET", "/rest/v1/", 401, "")
+        assertEquals(SyncEngine.Outcome.AUTH_FAILED, engine.cycle())
+        assertEquals(before, settings.uploadQueueJson)
+    }
+
+    @Test
+    fun `an upload refused with 403 stays queued`() {
+        val q = UploadQueue(settings)
+        q.enqueue("/rest/v1/request", buildJsonObject { put("child_id", "c"); put("kind", "more_time") })
+        http.on("POST", "/rest/v1/request", 403, """{"code":"42501"}""")
+        repeat(4) { assertEquals(SyncEngine.Outcome.OK, engine.cycle()) }
+        assertEquals(1, q.size)
+    }
+
+    @Test
+    fun `an upload the endpoint rejects is dropped only on the third attempt, then the next one is sent`() {
+        val q = UploadQueue(settings)
+        q.enqueue("/rest/v1/request", buildJsonObject { put("child_id", "c"); put("kind", "bad") })
+        q.enqueue("/rest/v1/usage", buildJsonObject { put("child_id", "c"); put("minutes", 5) })
+        http.on("POST", "/rest/v1/request", 422, """{"code":"23514"}""")
+        http.on("POST", "/rest/v1/usage", 201, "")
+        engine.cycle()
+        engine.cycle()
+        assertEquals(2, q.size)
+        assertEquals(0, http.paths("POST").count { it == "/rest/v1/usage" })
+        engine.cycle()
+        assertEquals(0, q.size)
+        assertEquals(3, http.paths("POST").count { it == "/rest/v1/request" })
+        assertEquals(1, http.paths("POST").count { it == "/rest/v1/usage" })
+    }
+
+    @Test
+    fun `rules are due on every cycle when unmetered, on mobile data only when forced or 6 hours old`() {
+        val h = 60 * 60 * 1000L
+        assertTrue(SyncEngine.rulesDue(metered = false, lastFetchedAt = now, now = now))
+        assertTrue(SyncEngine.rulesDue(metered = true, lastFetchedAt = 0L, now = now))
+        assertFalse(SyncEngine.rulesDue(metered = true, lastFetchedAt = now - 1 * h, now = now))
+        assertFalse(SyncEngine.rulesDue(metered = true, lastFetchedAt = now - 6 * h + 1, now = now))
+        assertTrue(SyncEngine.rulesDue(metered = true, lastFetchedAt = now - 6 * h, now = now))
+        assertTrue(SyncEngine.rulesDue(metered = true, lastFetchedAt = now + h, now = now))
+    }
+
+    @Test
+    fun `on mobile data the rules are fetched first, then only after an apply_rules command`() {
+        val metered = SyncEngine(Backend(FakeHttp.BASE, "pk", http, { now }, settings), settings, actions, { now }, metered = { true })
+        fun ruleGets() = http.paths("GET").count { it.startsWith("/rest/v1/rule_set") || it.startsWith("/rest/v1/parent_number") }
+        metered.cycle()
+        assertEquals(2, ruleGets())
+        assertEquals(now, settings.rulesFetchedAt)
+        metered.cycle()
+        assertEquals(2, ruleGets())
+        queue(json(signed(id(7), "apply_rules")))
+        metered.cycle()
+        assertEquals(4, ruleGets())
+        assertEquals(listOf(id(7) to "done"), acks())
+    }
+
+    @Test
+    fun `a command whose id is not a lowercase UUID is acked failed, never stored or run`() {
+        val upper = "5F0C3A8E-1B2D-4C6E-9F10-2A3B4C5D6E7F"
+        queue(json(signed("c1", "lock")), json(signed(upper, "lock")))
+        engine.cycle()
+        assertEquals(emptyList<String>(), actions.calls)
+        assertEquals(emptyMap<String, String>(), settings.handledCommands)
+        assertEquals(listOf("c1" to "failed", upper to "failed"), acks())
+    }
+
+    @Test
+    fun `two cycles at once run a queued command only once`() {
+        val cmd = id(9)
+        val handledKey = MemoryStore().also { Settings(it).markCommandHandled(cmd, "done") }.map.keys.single()
+        val firstDone = CountDownLatch(1)
+        val store = GatedStore(handledKey, firstDone)
+        enrol(Settings(store))
+        queue(json(signed(cmd, "bonus", extra = mapOf("minutes" to 30))))
+        val signalling = HttpClient { r -> http.send(r).also { if (r.url.endsWith("/rpc/device_ack_command")) firstDone.countDown() } }
+        // Separate engines, settings and backends over one store, as two WorkManager jobs would have.
+        fun newEngine(): SyncEngine {
+            val s = Settings(store)
+            return SyncEngine(Backend(FakeHttp.BASE, "pk", signalling, { now }, s), s, RecordingActions(), { now })
+        }
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            val runs = listOf(newEngine(), newEngine()).map { e -> pool.submit<SyncEngine.Outcome> { e.cycle() } }
+            runs.forEach { assertEquals(SyncEngine.Outcome.OK, it.get(10, TimeUnit.SECONDS)) }
+        } finally {
+            pool.shutdownNow()
+        }
+        assertEquals(listOf("$now|BONUS|30"), Settings(store).pendingCommands)
+    }
+
+    /**
+     * Makes the race deterministic. Each thread's first read of the handled-commands entry is held until both
+     * threads have read it (at most 1 s, which is what happens when a lock keeps the second one out); the second
+     * then also waits for the first to ack. Without a lock both read "not handled" and both run the command.
+     */
+    private class GatedStore(private val gatedKey: String, private val firstDone: CountDownLatch) : KeyValueStore {
+        private val map = ConcurrentHashMap<String, String>()
+        private val arrivals = AtomicInteger()
+        private val bothRead = CountDownLatch(2)
+        private val gated = ThreadLocal.withInitial { false }
+
+        override fun get(key: String): String? {
+            val value = map[key]
+            if (key == gatedKey && !gated.get()) {
+                gated.set(true)
+                val n = arrivals.incrementAndGet()
+                bothRead.countDown()
+                if (bothRead.await(1, TimeUnit.SECONDS) && n == 2) firstDone.await(5, TimeUnit.SECONDS)
+            }
+            return value
+        }
+
+        override fun put(key: String, value: String?) {
+            if (value == null) map.remove(key) else map[key] = value
+        }
+    }
+}

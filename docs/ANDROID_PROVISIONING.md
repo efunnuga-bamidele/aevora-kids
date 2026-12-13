@@ -29,13 +29,18 @@ Tested targets: Infinix Note 8 (Android 10) and Xiaomi Redmi 13C (Android 13/14)
 
 ### Important warnings
 
-- **The QR code contains this phone's secret codes** (the unlock and parent-call secrets). Show it only at the moment of setup. **Never take or share a photo or screenshot of it**, and do not leave it on screen afterwards. Anyone with it can unlock the phone.
+- **The QR code contains a one-time setup code** (8 digits, valid 30 minutes, works once). It holds no secrets, but until it is used anyone with it could link their phone in place of your child's. Show it only at the moment of setup and do not share a photo of it.
+- **If setup had no internet**, open Aevora Kids on the child's phone: under **Enter setup code**, type the 8-digit code shown in Aevora Parent (Devices, Add device) and tap **Set up**. The box disappears once the phone is linked.
 - **Infinix (XOS):** battery saving can stop Aevora in the background. Aevora will ask to be excluded from battery optimisation. Say yes. If you skipped it: Settings, Battery, App battery management, Aevora Kids, No restrictions.
 - **Xiaomi (MIUI / HyperOS):** the USB method may need extra switches, see the technical section.
 
 ### If the phone says "settings unreadable"
 
 Very rarely the phone's secure storage can fail. Aevora then ignores every SMS command, so the phone can no longer be unlocked remotely, and the normal factory reset is blocked on purpose. The only way out is a **recovery-mode wipe**: switch the phone off, then hold Power + Volume Up until the recovery menu appears (Infinix and Xiaomi both use this), choose "Wipe data / factory reset", then set the phone up again with a new QR code. Everything on the phone is erased, so keep photos backed up.
+
+### Phones set up with an older Aevora Kids build
+
+Phones set up before the setup-code change (when the QR code itself carried the secrets) show "already set up" but never sync with Aevora Parent: they have no device account, and Aevora never enrols a phone twice. Factory reset such a phone and set it up again with a new QR code (Part 1). Back up photos first.
 
 ### If the QR code does not work
 
@@ -53,13 +58,11 @@ Use the USB method (technical section below) or ask whoever set up the app for y
 
 ### Admin extras (first-run settings)
 
-Read by `apps/android/app/src/main/kotlin/org/aevora/kids/admin/Enrolment.kt` from the extras bundle. All values are strings. Malformed values are skipped and the rest are still imported. They are imported once: if the phone already holds a HOTP secret, the whole bundle is ignored (re-enrolment needs a factory reset).
+Read by `apps/android/app/src/main/kotlin/org/aevora/kids/admin/Enrolment.kt` from the extras bundle. Only one key, a string. It is used once: if the phone is already enrolled (holds a HOTP secret) or its store cannot be read, it is ignored (re-enrolment needs a factory reset). Secrets and parent numbers are **not** read from the QR any more; they come from the enrolment response (`docs/specs/DEVICE_SYNC.md` section 1).
 
 | Key | Value |
 |---|---|
-| `aevora.parent_numbers` | Comma-separated parent phone numbers. Each must normalise to `+` and 8 to 15 digits (e.g. `0803 123 4567` or `+2348031234567`); names, letters and junk are dropped |
-| `aevora.hotp_secret_hex` | HOTP secret, hex. Must decode to exactly 20 bytes (40 hex characters). Importing it resets the last-used counter to 0 |
-| `aevora.totp_secret_hex` | TOTP secret, hex. Must decode to exactly 20 bytes (40 hex characters) |
+| `aevora.enrol_code` | The 8-digit one-time code from `create_enrolment_code` (spaces allowed, e.g. `1234 5678`). Kept in the encrypted store; the sync worker redeems it at `functions/v1/enrol-device` as soon as there is a network, retrying while offline. A rejected code (`bad_code`) is dropped and the status screen offers **Enter setup code** |
 
 ### QR code payload
 
@@ -74,7 +77,7 @@ A JSON object. Every key is `android.app.extra.` plus the name below:
 | `PROVISIONING_WIFI_PASSWORD` | Wi-Fi password |
 | `PROVISIONING_WIFI_SECURITY_TYPE` | `WPA`, `WEP` or `NONE` |
 | `PROVISIONING_SKIP_ENCRYPTION` | `true` or `false` |
-| `PROVISIONING_ADMIN_EXTRAS_BUNDLE` | Object holding the three admin extras keys above |
+| `PROVISIONING_ADMIN_EXTRAS_BUNDLE` | Object holding the `aevora.enrol_code` key above |
 
 Example (placeholders only, never commit real values):
 
@@ -88,9 +91,7 @@ Example (placeholders only, never commit real values):
   "android.app.extra.PROVISIONING_WIFI_SECURITY_TYPE": "WPA",
   "android.app.extra.PROVISIONING_SKIP_ENCRYPTION": true,
   "android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE": {
-    "aevora.parent_numbers": "<+234...,+234...>",
-    "aevora.hotp_secret_hex": "<40 hex chars>",
-    "aevora.totp_secret_hex": "<40 hex chars>"
+    "aevora.enrol_code": "<8 digits>"
   }
 }
 ```
@@ -131,7 +132,7 @@ Requires **no Google account (and no other accounts) on the phone**, or `set-dev
 adb shell dpm set-device-owner org.aevora.kids/.admin.AevoraAdminReceiver
 ```
 
-The admin extras are not applied by this route. Enter parent numbers and secrets by other means (the Supabase sync slice is planned to fill this in).
+The admin extras are not applied by this route. Open Aevora Kids and use **Enter setup code** with a code from Aevora Parent.
 
 ### Device notes
 
