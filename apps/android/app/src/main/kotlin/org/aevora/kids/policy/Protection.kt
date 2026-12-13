@@ -1,0 +1,26 @@
+package org.aevora.kids.policy
+
+import android.os.UserManager
+
+/**
+ * User restrictions applied while the app is Device Owner (PLAN.md 7.4, 7.8, 7.9). Each one is on by
+ * default and has a flag in [org.aevora.kids.store.Settings] so a parent can relax it.
+ * The UserManager names are compile-time constants, so this enum loads in plain JVM tests.
+ */
+enum class Protection(val restriction: String, val label: String) {
+    FACTORY_RESET(UserManager.DISALLOW_FACTORY_RESET, "Factory reset blocked"),
+    SAFE_BOOT(UserManager.DISALLOW_SAFE_BOOT, "Safe mode blocked"),
+    ADD_USER(UserManager.DISALLOW_ADD_USER, "Adding users blocked"),
+    MODIFY_ACCOUNTS(UserManager.DISALLOW_MODIFY_ACCOUNTS, "Account changes blocked"),
+    DEBUGGING(UserManager.DISALLOW_DEBUGGING_FEATURES, "Developer options blocked"),
+    USB_FILE_TRANSFER(UserManager.DISALLOW_USB_FILE_TRANSFER, "USB file transfer blocked"),
+    CONFIG_DATE_TIME(UserManager.DISALLOW_CONFIG_DATE_TIME, "Date and time locked"),
+    CONFIG_MOBILE_NETWORKS(UserManager.DISALLOW_CONFIG_MOBILE_NETWORKS, "Mobile network settings locked"),
+    CONFIG_TETHERING(UserManager.DISALLOW_CONFIG_TETHERING, "Hotspot blocked"),
+    // TODO(slice: app approvals): app updates and approved installs must lift this briefly; Device Owner installs are blocked too.
+    INSTALL_APPS(UserManager.DISALLOW_INSTALL_APPS, "App installs blocked"),
+    /** Airplane mode would cut the phone off from SMS commands. API 28+, below minSdk 29. */
+    AIRPLANE_MODE(UserManager.DISALLOW_AIRPLANE_MODE, "Airplane mode blocked"),
+    /** Force stop, clear data and disable in Settings. On API 30+ the flag also covers setUserControlDisabledPackages for this app. */
+    APPS_CONTROL(UserManager.DISALLOW_APPS_CONTROL, "Force stop and clear data blocked"),
+}

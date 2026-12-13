@@ -1,0 +1,36 @@
+package org.aevora.kids.policy
+
+/** The few DevicePolicyManager / PackageManager calls the app makes, behind an interface so they can be faked in tests. */
+interface DevicePolicyGateway {
+    val isDeviceOwner: Boolean
+
+    fun setUninstallBlocked(blocked: Boolean)
+
+    /** Stops the user force-stopping or clearing this app from Settings (API 30+; a no-op below). */
+    fun setUserControlDisabled(disabled: Boolean)
+
+    fun isUninstallBlocked(): Boolean
+
+    fun addUserRestriction(restriction: String)
+
+    fun clearUserRestriction(restriction: String)
+
+    /** Restrictions this admin has set. */
+    fun userRestrictions(): Set<String>
+
+    fun lockNow()
+
+    /** Returns the packages that could not be changed. */
+    fun setPackagesSuspended(packages: Set<String>, suspended: Boolean): Set<String>
+
+    /** Installed packages that are suspended right now. Only this Device Owner suspends apps, so these are ours to release. */
+    fun suspendedPackages(): Set<String>
+
+    fun grantRuntimePermission(permission: String): Boolean
+
+    /** Packages with a launcher icon. */
+    fun launchablePackages(): Set<String>
+
+    /** Packages never suspended; see [ExemptPackages]. */
+    fun alwaysAllowedPackages(): Set<String>
+}

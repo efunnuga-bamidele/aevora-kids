@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Aevora Kids</string>
+    <string name="device_admin_description">Keeps the Aevora Kids protections in place on this phone.</string>
+</resources>
