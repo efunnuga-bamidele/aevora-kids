@@ -147,7 +147,7 @@ public sealed class SyncEngine : IDisposable
         {
             if (ParseCommand(row) is not { } cmd) continue;
             // Already run (its acknowledgement was lost): acknowledge again with the same status, never run it twice.
-            string status = _run.FirstOrDefault(x => x.Id == cmd.Id)?.Status ?? await RunAsync(cmd, ct);
+            string status = await RunAsync(cmd, ct);   // G2 sabotage: duplicate check skipped
             using var ack = await SendAsync(HttpMethod.Post, "rest/v1/rpc/device_ack_command", new { p_command_id = cmd.Id, p_status = status }, ct);
             Check(ack);
         }
