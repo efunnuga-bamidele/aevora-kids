@@ -1,6 +1,7 @@
 package org.novrin.kids.store
 
 import org.novrin.kids.policy.Protection
+import org.novrin.kids.setup.StoreSetupNotes
 
 /** Whether this phone holds its SMS command secret. Shown on the status screen. */
 enum class EnrolmentState { ENROLLED, NOT_ENROLLED, STORE_UNREADABLE }
@@ -58,28 +59,46 @@ class Settings(private val store: KeyValueStore) {
         set(value) = store.put(SETUP_MODE_UNTIL, value.takeIf { it > 0L }?.toString())
 
     /**
+     * The on-phone setup made this phone Device Owner, so its setup mode ends at [setupModeUntil] even before the phone
+     * is linked. Unset on QR and laptop setups, whose setup mode lasts until enrolment. Kept when the end passes.
+     */
+    var setupModeEndsUnenrolled: Boolean
+        get() = store.get(SETUP_MODE_ENDS_UNENROLLED)?.toBooleanStrict() ?: false
+        set(value) = store.put(SETUP_MODE_ENDS_UNENROLLED, value.takeIf { it }?.toString())
+
+    /**
      * Setup mode lifts [Protection.DEBUGGING] and [Protection.MODIFY_ACCOUNTS] so a grown-up can finish a USB setup and
-     * sign accounts back in. On while the phone is not enrolled, or while [now] is before [setupModeUntil] and no more
-     * than the longest setup mode (240 minutes, plus a margin) ahead of it: an end further away means the clock was
-     * set back. Off when the store cannot be read (fail closed).
+     * sign accounts back in. On while the phone is not enrolled (unless [setupModeEndsUnenrolled]), or while [now] is
+     * before [setupModeUntil] and no more than the longest setup mode (240 minutes, plus a margin) ahead of it: an end
+     * further away means the clock was set back. Off when the store cannot be read (fail closed).
      */
     fun isSetupMode(now: Long): Boolean = try {
-        enrolmentState == EnrolmentState.NOT_ENROLLED || setupModeOpen(setupModeUntil, now)
+        (enrolmentState == EnrolmentState.NOT_ENROLLED && !setupModeEndsUnenrolled) || setupModeOpen(setupModeUntil, now)
     } catch (e: StoreUnreadableException) {
         false
     }
 
     /**
      * Clears [setupModeUntil] once it no longer gives setup mode at [now], so a clock set back later cannot bring the
-     * setup mode back. Nothing when the store cannot be read.
+     * setup mode back, and with it the on-phone setup's saved account list: accounts can no longer be added. Nothing
+     * when the store cannot be read.
      */
     fun forgetEndedSetupMode(now: Long) {
         try {
             val until = setupModeUntil
-            if (until != 0L && !setupModeOpen(until, now)) setupModeUntil = 0L
+            if (until != 0L && !setupModeOpen(until, now)) {
+                setupModeUntil = 0L
+                for (k in StoreSetupNotes.LIST_KEYS) store.put(k, null)
+            }
         } catch (e: StoreUnreadableException) {
             // Never setup mode (isSetupMode); nothing to clear.
         }
+    }
+
+    /** Forgets the on-phone setup's notes (saved account list included), for a release. */
+    fun forgetPhoneSetup() {
+        for (k in StoreSetupNotes.ALL_KEYS) store.put(k, null)
+        store.put(SETUP_MODE_ENDS_UNENROLLED, null)
     }
 
     private fun setupModeOpen(until: Long, now: Long) = now < until && until - now <= MAX_SETUP_MODE_MS
@@ -222,6 +241,7 @@ class Settings(private val store: KeyValueStore) {
         const val HOTP_LAST_USED = "hotp_last_used"
         const val PROTECTION_PREFIX = "protection."
         const val SETUP_MODE_UNTIL = "setup_mode_until"
+        const val SETUP_MODE_ENDS_UNENROLLED = "setup_mode_ends_unenrolled"
         /** A `setup_mode` command allows at most 240 minutes; 5 more for clock drift. */
         const val MAX_SETUP_MODE_MS = (240 + 5) * 60_000L
         const val LOCKED = "locked"

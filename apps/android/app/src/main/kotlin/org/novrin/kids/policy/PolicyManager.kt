@@ -58,7 +58,8 @@ class PolicyManager(
 
     /**
      * Removes Novrin's control so the phone is a normal phone again (the `release` command): marks [Settings.released],
-     * clears every user restriction, allows uninstall and force stop, releases every suspended app, hands the SMS
+     * clears every user restriction, allows uninstall and force stop, releases every suspended app, forgets the on-phone
+     * setup's notes (its saved account list), hands the SMS
      * permission back, then gives up Device Owner. Fail-safe: every step runs even when an earlier one throws, and
      * Device Owner is always cleared last. Returns the steps that failed, for the log.
      */
@@ -83,6 +84,7 @@ class PolicyManager(
             settings.bedtime = false
             settings.suspendedPackages = emptySet()
         }
+        step("forget phone setup") { settings.forgetPhoneSetup() }
         step("hand back SMS permission") { dpm.resetRuntimePermission(Manifest.permission.RECEIVE_SMS) }
         step("clear Device Owner") { dpm.clearDeviceOwner() }
         return failed

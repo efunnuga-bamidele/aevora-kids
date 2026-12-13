@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -103,7 +104,7 @@ private const val SETUP_CODE_LENGTH = 8
 const val RELEASED_MESSAGE = "Novrin has been removed from this phone. You can uninstall it now."
 
 @Composable
-fun StatusScreen(s: Status, enrol: suspend (String) -> SetupResult, uninstall: () -> Unit) {
+fun StatusScreen(s: Status, enrol: suspend (String) -> SetupResult, uninstall: () -> Unit, openSetup: () -> Unit = {}) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             Modifier
@@ -120,6 +121,7 @@ fun StatusScreen(s: Status, enrol: suspend (String) -> SetupResult, uninstall: (
                     Text("Uninstall Novrin Kids")
                 }
             } else {
+                if (s.offerPhoneSetup) PhoneSetupCard(s.deviceOwner, openSetup)
                 // Shown only until the phone is enrolled (DEVICE_SYNC.md section 1).
                 if (s.enrolment == EnrolmentState.NOT_ENROLLED) SetupCodeEntry(enrol)
                 ProtectedCard(s)
@@ -236,6 +238,27 @@ private fun SectionCard(content: @Composable ColumnScope.() -> Unit) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+    }
+}
+
+/** Opens the on-phone setup checklist (no laptop); "Continue" once Novrin is the manager but accounts are left. */
+@Composable
+private fun PhoneSetupCard(deviceOwner: Boolean, openSetup: () -> Unit) {
+    SectionCard {
+        Text("Set up this phone", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+        Text(
+            if (deviceOwner) "Finish the last setup steps: sign your accounts back in."
+            else "For grown-ups: make Novrin the phone manager, step by step, without a laptop.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Button(
+            onClick = openSetup,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
+        ) {
+            Text(if (deviceOwner) "Continue the setup steps" else "Start the setup steps")
+        }
     }
 }
 
@@ -362,6 +385,7 @@ private fun ProtectedCard(s: Status) {
 @Composable
 private fun GrownUpsCard(s: Status) {
     var showAll by rememberSaveable { mutableStateOf(false) }
+    var showLicences by rememberSaveable { mutableStateOf(false) }
     val on = s.protections.count { it.second }
     SectionCard {
         Text("For grown-ups", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
@@ -392,7 +416,35 @@ private fun GrownUpsCard(s: Status) {
             )
         }
         if (showAll) s.protections.forEach { (p, active) -> CheckRow(p.label, active) }
+        TextButton(
+            onClick = { showLicences = true },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        ) { Text("Licences") }
     }
+    if (showLicences) LicencesDialog { showLicences = false }
+}
+
+@Composable
+private fun LicencesDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Licences") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "Novrin Kids is open source under the Apache License 2.0. " +
+                        "Source code: https://github.com/efunnuga-bamidele/novrin-kids",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    "This app includes spake2-android 3.0.0 by Muntashir Al-Islam, licensed under the " +
+                        "GNU LGPL 3.0, used unmodified. Its source code: https://github.com/MuntashirAkon/spake2-java",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } },
+    )
 }
 
 /** A label with its value; the value is green when good, red when not, plain when neither ([good] null). */

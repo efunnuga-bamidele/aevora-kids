@@ -209,4 +209,46 @@ class PolicyManagerTest {
 
         assertEquals(all, dpm.restrictions)
     }
+
+    @Test
+    fun `an on-phone setup mode ends on time even before enrolment, and the QR setup mode does not`() {
+        val dpm = FakeGateway(isDeviceOwner = true)
+        val phone = Settings(MemoryStore()).apply { setupModeUntil = now + 60_000; setupModeEndsUnenrolled = true }
+        var clock = now
+        val policy = PolicyManager(dpm, phone, { clock })
+        policy.applyProtections()
+        assertEquals(all - lifted, dpm.restrictions)
+        clock = now + 60_000
+        policy.applyProtections()
+        assertEquals(all, dpm.restrictions)
+        assertFalse(phone.isSetupMode(clock))
+        clock = now // the end is forgotten, the flag is not: a clock set back changes nothing
+        assertFalse(phone.isSetupMode(clock))
+
+        val qr = Settings(MemoryStore()) // not enrolled, no end set: setup mode until enrolment, as before
+        assertTrue(qr.isSetupMode(now + 24 * 60 * 60_000L))
+    }
+
+    @Test
+    fun `the saved account list is forgotten when setup mode ends and on release`() {
+        val store = MemoryStore()
+        val s = Settings(store).apply { hotpSecret = ByteArray(20); setupModeUntil = now + 60_000 }
+        val notes = org.novrin.kids.setup.StoreSetupNotes(store)
+        notes.savedAccounts = listOf(org.novrin.kids.setup.adb.AccountEntry("com.google", "mum@gmail.com"))
+        var clock = now
+        val policy = PolicyManager(FakeGateway(isDeviceOwner = true), s, { clock })
+        policy.applyProtections()
+        assertTrue(notes.savedAccounts != null)
+        clock = now + 60_000
+        policy.applyProtections()
+        assertEquals(null, notes.savedAccounts)
+
+        notes.savedAccounts = emptyList()
+        notes.cleanupPending = true
+        s.setupModeEndsUnenrolled = true
+        policy.release()
+        assertEquals(null, notes.savedAccounts)
+        assertFalse(notes.cleanupPending)
+        assertFalse(s.setupModeEndsUnenrolled)
+    }
 }
