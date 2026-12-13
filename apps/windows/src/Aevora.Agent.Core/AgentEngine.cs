@@ -142,7 +142,7 @@ public sealed class AgentEngine
             var categories = new AppCategory?[processes.Count];
             for (int i = 0; i < processes.Count; i++)
                 categories[i] = ProcessPolicy.Classify(processes[i], _rules, selfPid, paths, _exeInfo);
-            AccountFunCore(now, processes.Any(p => _rules.AppliesToAccount(p.SessionUser) && _rules.CategoryOf(p.Name) == AppCategory.Fun), elapsed);
+            AccountFunCore(now, categories.Any(c => c == AppCategory.Fun), elapsed);
             bool funAllowed = FunAllowed(now);
             var actions = new ProcessAction[processes.Count];
             for (int i = 0; i < processes.Count; i++)
