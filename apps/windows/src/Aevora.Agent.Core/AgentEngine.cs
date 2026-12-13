@@ -152,7 +152,6 @@ public sealed class AgentEngine
     private void AccountFunCore(DateTimeOffset now, bool funRunning, TimeSpan elapsed)
     {
         if (!funRunning || (_overrideUntil is { } u && now < u)) return;
-        if (elapsed > MaxChargedElapsed) elapsed = MaxChargedElapsed;
         if (elapsed < TimeSpan.Zero) elapsed = TimeSpan.Zero;
         _funSeconds += elapsed.TotalSeconds;
         while (_funSeconds >= 60)
