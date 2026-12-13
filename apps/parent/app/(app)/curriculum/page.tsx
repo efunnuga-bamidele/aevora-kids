@@ -72,19 +72,23 @@ async function Term({ subjectId, term, name }: { subjectId: string; term: number
   return (
     <>
       <h2>{name}, Term {term}</h2>
-      {buildTerm(weeks.data, topics.data).map((w) => (
-        <div key={w.week} className="card">
-          <strong>Week {w.week}</strong>{" "}
-          {w.label && <span className="week-kind">{w.label}</span>}
-          {!w.label && w.topics.length === 0 && <div className="muted">No topics yet.</div>}
-          {w.topics.map((t) => (
-            <div key={t.ord}>
-              <div>{t.title} {t.status === "draft" && <span className="badge">Draft</span>}</div>
-              {t.subtopics.length > 0 && <ul className="subtopics">{t.subtopics.map((s) => <li key={s}>{s}</li>)}</ul>}
+      <ul className="list card flush">
+        {buildTerm(weeks.data, topics.data).map((w) => (
+          <li key={w.week} className="list-row">
+            <span className="list-num" aria-hidden="true">{w.week}</span>
+            <div className="list-main">
+              <strong>Week {w.week} {w.label && <span className="week-kind">{w.label}</span>}</strong>
+              {!w.label && w.topics.length === 0 && <span className="muted">No topics yet.</span>}
+              {w.topics.map((t) => (
+                <div key={t.ord}>
+                  <div>{t.title} {t.status === "draft" && <span className="badge">Draft</span>}</div>
+                  {t.subtopics.length > 0 && <ul className="subtopics">{t.subtopics.map((s) => <li key={s}>{s}</li>)}</ul>}
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-      ))}
+          </li>
+        ))}
+      </ul>
     </>
   );
 }

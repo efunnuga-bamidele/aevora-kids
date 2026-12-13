@@ -31,6 +31,8 @@ function Fields({ formAction, pending, classLevels, subjects, submitLabel, value
 
   return (
     <form action={formAction} className="card">
+      <section className="panel-section" aria-labelledby="sec-details">
+      <h2 id="sec-details">Details</h2>
       <label htmlFor="name">Child&apos;s name</label>
       <input id="name" name="name" type="text" defaultValue={values.name} required maxLength={60} />
       {err("name")}
@@ -45,7 +47,10 @@ function Fields({ formAction, pending, classLevels, subjects, submitLabel, value
         <label className="choice"><input type="radio" name="profile_type" value="early" defaultChecked={values.profile_type === "early"} /> Early (KG and lower primary, simpler screens)</label>
         {err("profile_type")}
       </fieldset>
+      </section>
 
+      <section className="panel-section" aria-labelledby="sec-class">
+      <h2 id="sec-class">Class</h2>
       <label htmlFor="class_level">Class</label>
       <select id="class_level" name="class_level" value={classLevel} onChange={(e) => setClassLevel(e.target.value)} required>
         <option value="" disabled>Choose a class</option>
@@ -56,11 +61,13 @@ function Fields({ formAction, pending, classLevels, subjects, submitLabel, value
       {classLevel && ofClass.length === 0 && (
         <p className="muted">Subjects for this class are not loaded yet. You can still add the child; subjects will come later.</p>
       )}
+      </section>
+
+      {ofClass.length > 0 && (
+      <section className="panel-section" aria-labelledby="sec-subjects">
+      <h2 id="sec-subjects">Subjects</h2>
       {core.length > 0 && (
-        <>
-          <h2>Subjects for 2026/2027</h2>
-          <p className="muted">Every child in this class takes: {core.map((s) => s.name).join(", ")}.</p>
-        </>
+        <p className="muted">Subjects for 2026/2027. Every child in this class takes: {core.map((s) => s.name).join(", ")}.</p>
       )}
       {groups.map((g) => (
         <fieldset key={g}>
@@ -83,6 +90,8 @@ function Fields({ formAction, pending, classLevels, subjects, submitLabel, value
           ))}
           {err("optional")}
         </fieldset>
+      )}
+      </section>
       )}
       {err("form")}
       <p><button className="btn" disabled={pending}>{pending ? "Saving…" : submitLabel}</button></p>
