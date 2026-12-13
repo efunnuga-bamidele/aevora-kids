@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 
 namespace Aevora.Agent;
 
@@ -109,10 +110,7 @@ internal static class Native
     [DllImport("advapi32.dll", SetLastError = true)]
     private static extern bool AdjustTokenPrivileges(IntPtr token, bool disableAll, ref TokenPrivileges newState, int length, IntPtr previous, IntPtr returnLength);
 
-    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "SetFileSecurityW")]
-    private static extern bool SetFileSecurityNative(string fileName, uint securityInformation, byte[] securityDescriptor);
-
-    /// <summary>Enables or disables a privilege the process token holds (LocalSystem holds SeTakeOwnership and SeRestore).</summary>
+    /// <summary>Enables or disables a privilege the process token holds (LocalSystem holds SeBackup, SeRestore and SeTakeOwnership).</summary>
     /// <exception cref="Win32Exception">The token does not hold it, or it could not be changed.</exception>
     public static void SetPrivilege(string name, bool enable)
     {
@@ -128,9 +126,114 @@ internal static class Native
         finally { CloseHandle(token); }
     }
 
-    /// <summary>Sets one part of a file's or folder's security descriptor, without propagating anything to its children.</summary>
-    public static void SetFileSecurity(string path, uint securityInformation, byte[] securityDescriptor)
+    // The data folder is handled through a handle to the item itself, never by path again: a path can be swapped for a
+    // junction between two calls, a handle cannot. Nothing here follows links, walks a folder or propagates ACLs.
+    public const uint ReadControl = 0x20000, WriteDac = 0x40000, WriteOwner = 0x80000, Delete = 0x10000, FileReadAttributes = 0x80;
+    private const uint FileShareAll = 0x7, OpenExisting = 3, FileFlagBackupSemantics = 0x02000000, FileFlagOpenReparsePoint = 0x00200000;
+    private const int ErrorFileNotFound = 2, ErrorPathNotFound = 3, ErrorAlreadyExists = 183;
+    private const int FileRenameInfo = 3, FileDispositionInfo = 4, SeFileObject = 1;
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "CreateFileW")]
+    private static extern SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ByHandleFileInformation
     {
-        if (!SetFileSecurityNative(path, securityInformation, securityDescriptor)) throw new Win32Exception(Marshal.GetLastWin32Error(), $"Could not change the security of {path}");
+        public uint Attributes, CreatedLow, CreatedHigh, AccessedLow, AccessedHigh, WrittenLow, WrittenHigh;
+        public uint VolumeSerial, SizeHigh, SizeLow, Links, IndexHigh, IndexLow;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetFileInformationByHandle(SafeFileHandle file, out ByHandleFileInformation info);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetFileInformationByHandle(SafeFileHandle file, int infoClass, byte[] info, int size);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool SetKernelObjectSecurity(SafeFileHandle handle, uint securityInformation, byte[] securityDescriptor);
+
+    [DllImport("advapi32.dll")]
+    private static extern int GetSecurityInfo(SafeFileHandle handle, int objectType, uint securityInformation, out IntPtr owner, out IntPtr group, out IntPtr dacl, out IntPtr sacl, out IntPtr securityDescriptor);
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr LocalFree(IntPtr memory);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SecurityAttributes { public int Length; public IntPtr SecurityDescriptor; public int InheritHandle; }
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "CreateDirectoryW")]
+    private static extern bool CreateDirectoryNative(string path, ref SecurityAttributes security);
+
+    public readonly record struct FileIdentity(FileAttributes Attributes, uint Volume, ulong Index)
+    {
+        public bool SameFile(FileIdentity other) => Volume == other.Volume && Index == other.Index;
+    }
+
+    /// <summary>
+    /// Opens the item at <paramref name="path"/> itself (a link is opened as the link, not followed) with backup semantics,
+    /// so with SeBackup/SeRestore/SeTakeOwnership enabled the access is granted whatever its ACL says. Every sharing mode
+    /// is allowed, so a program holding it open cannot stop the open. Null if nothing is there.
+    /// </summary>
+    public static SafeFileHandle? OpenNoFollow(string path, uint access)
+    {
+        var handle = CreateFile(path, access, FileShareAll, IntPtr.Zero, OpenExisting, FileFlagBackupSemantics | FileFlagOpenReparsePoint, IntPtr.Zero);
+        if (!handle.IsInvalid) return handle;
+        int error = Marshal.GetLastWin32Error();
+        handle.Dispose();
+        if (error is ErrorFileNotFound or ErrorPathNotFound) return null;
+        throw new Win32Exception(error, $"Could not open {path}");
+    }
+
+    public static FileIdentity Identity(SafeFileHandle handle)
+    {
+        if (!GetFileInformationByHandle(handle, out var info)) throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not read a file's attributes");
+        return new FileIdentity((FileAttributes)info.Attributes, info.VolumeSerial, ((ulong)info.IndexHigh << 32) | info.IndexLow);
+    }
+
+    public static System.Security.Principal.SecurityIdentifier Owner(SafeFileHandle handle)
+    {
+        int error = GetSecurityInfo(handle, SeFileObject, OwnerSecurityInformation, out var owner, out _, out _, out _, out var descriptor);
+        if (error != 0) throw new Win32Exception(error, "Could not read a file's owner");
+        try { return new System.Security.Principal.SecurityIdentifier(owner); }
+        finally { LocalFree(descriptor); }
+    }
+
+    /// <summary>Sets parts of the item's security descriptor through the handle, without propagating anything to its children.</summary>
+    public static void SetSecurity(SafeFileHandle handle, uint securityInformation, byte[] securityDescriptor)
+    {
+        if (!SetKernelObjectSecurity(handle, securityInformation, securityDescriptor)) throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not change a file's security");
+    }
+
+    /// <summary>Marks the opened item for deletion when the handle closes: only that name, a link's target is not touched.</summary>
+    public static void DeleteOnClose(SafeFileHandle handle)
+    {
+        byte[] info = [1];   // FILE_DISPOSITION_INFO.DeleteFile = TRUE
+        if (!SetFileInformationByHandle(handle, FileDispositionInfo, info, info.Length)) throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not delete a file");
+    }
+
+    /// <summary>Renames the opened item to the full path <paramref name="newPath"/>; fails if something is already there.</summary>
+    public static void Rename(SafeFileHandle handle, string newPath)
+    {
+        // FILE_RENAME_INFO: BOOLEAN ReplaceIfExists (FALSE), padding, HANDLE RootDirectory (null), DWORD FileNameLength, WCHAR FileName[].
+        int lengthOffset = 2 * IntPtr.Size, nameOffset = lengthOffset + 4, nameBytes = newPath.Length * 2;
+        var info = new byte[nameOffset + nameBytes + IntPtr.Size];   // room for the terminating NUL and struct padding
+        BitConverter.TryWriteBytes(info.AsSpan(lengthOffset), (uint)nameBytes);
+        System.Text.Encoding.Unicode.GetBytes(newPath, 0, newPath.Length, info, nameOffset);
+        if (!SetFileInformationByHandle(handle, FileRenameInfo, info, info.Length)) throw new Win32Exception(Marshal.GetLastWin32Error(), $"Could not rename a folder to {newPath}");
+    }
+
+    /// <summary>Creates a folder that has <paramref name="securityDescriptor"/> from the start; false if something is already there.</summary>
+    public static bool CreateDirectory(string path, byte[] securityDescriptor)
+    {
+        var pin = GCHandle.Alloc(securityDescriptor, GCHandleType.Pinned);
+        try
+        {
+            var security = new SecurityAttributes { Length = Marshal.SizeOf<SecurityAttributes>(), SecurityDescriptor = pin.AddrOfPinnedObject() };
+            if (CreateDirectoryNative(path, ref security)) return true;
+            int error = Marshal.GetLastWin32Error();
+            if (error == ErrorAlreadyExists) return false;
+            throw new Win32Exception(error, $"Could not create {path}");
+        }
+        finally { pin.Free(); }
     }
 }
