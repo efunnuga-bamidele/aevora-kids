@@ -9,9 +9,11 @@ import org.novrin.kids.testing.MemoryStore
 import org.novrin.kids.testing.RecordingActions
 import org.novrin.kids.testing.UnreadableStore
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import java.time.LocalDate
 
 class SmsCommandProcessorTest {
     private val secret = "12345678901234567890".toByteArray(Charsets.US_ASCII)
@@ -108,13 +110,34 @@ class SmsCommandProcessorTest {
     }
 
     @Test
-    fun `BEDTIME acts and BONUS DATA STATUS are recorded for later slices`() {
+    fun `BEDTIME acts and BONUS STATUS are recorded for later slices`() {
         processor.process(parent, "NOVRIN BEDTIME ${code(1)}")
         processor.process(parent, "NOVRIN BONUS 30 ${code(2)}")
         processor.process(parent, "NOVRIN DATA OFF ${code(3)}")
         processor.process(parent, "NOVRIN STATUS ${code(4)}")
         assertEquals(listOf("bedtime"), actions.calls)
-        assertEquals(listOf("1000|BONUS|30", "1000|DATA|OFF", "1000|STATUS|"), settings.pendingCommands)
+        assertEquals(listOf("1000|BONUS|30", "1000|STATUS|"), settings.pendingCommands)
         assertEquals(4L, settings.hotpLastUsed)
+    }
+
+    @Test
+    fun `DATA OFF with a valid code switches data off, ON switches it back, +N adds today's bonus`() {
+        assertEquals(Outcome.Executed(SmsCommand.DATA, "OFF"), processor.process(parent, "NOVRIN DATA OFF ${code(1)}"))
+        assertTrue(settings.dataOff, "DATA OFF sets dataOff")
+        processor.process(parent, "NOVRIN DATA ON ${code(2)}")
+        assertFalse(settings.dataOff, "DATA ON clears dataOff")
+        processor.process(parent, "NOVRIN DATA +50 ${code(3)}")
+        processor.process(parent, "NOVRIN DATA +25 ${code(4)}")
+        // now() is 1,000 ms after the epoch: 1970-01-01 in Lagos.
+        assertEquals(75L, settings.dataBonusMb(LocalDate.parse("1970-01-01")))
+        assertEquals(emptyList<String>(), settings.pendingCommands)
+    }
+
+    @Test
+    fun `DATA OFF with a wrong or reused code changes nothing`() {
+        processor.process(parent, "NOVRIN DATA ON ${code(1)}")
+        assertEquals(Outcome.RejectedCode, processor.process(parent, "NOVRIN DATA OFF ${code(1)}"))
+        assertEquals(Outcome.RejectedCode, processor.process(parent, "NOVRIN DATA OFF 000000"))
+        assertFalse(settings.dataOff)
     }
 }

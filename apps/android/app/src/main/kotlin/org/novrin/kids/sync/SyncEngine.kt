@@ -10,6 +10,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import org.novrin.kids.data.DataDecisions
 import org.novrin.kids.policy.DeviceActions
 import org.novrin.kids.rules.Commands
 import org.novrin.kids.rules.SignedCommand
@@ -153,10 +154,14 @@ class SyncEngine(
                 settings.locked -> settings.bedtime = false // still locked: keep the apps suspended
                 else -> actions.unlock()
             }
-            // TODO(slice: learn-to-earn ledger / VPN data firewall): act on BONUS and DATA, as for SMS.
+            // TODO(slice: learn-to-earn ledger): act on BONUS, as for SMS.
             "bonus" -> settings.recordPending(clock.nowMillis(), "BONUS", p["minutes"].toString())
-            "data" -> settings.recordPending(clock.nowMillis(), "DATA",
-                if (p["mode"] == "add") "+${p["mb"]}" else p["mode"].toString().uppercase())
+            // Verified: mode on or off, or add with an integer mb 1..2048 (today's bonus, Africa/Lagos).
+            "data" -> when (p["mode"]) {
+                "on" -> settings.dataOff = false
+                "off" -> settings.dataOff = true
+                "add" -> settings.addDataBonus(DataDecisions.lagosDate(clock.nowMillis()), (p.getValue("mb") as Number).toLong())
+            }
             "setup_mode" -> {
                 // Verified: an integer 0..240. 0 ends setup mode now.
                 settings.setupModeUntil = clock.nowMillis() + (p.getValue("minutes") as Number).toLong() * 60_000L
