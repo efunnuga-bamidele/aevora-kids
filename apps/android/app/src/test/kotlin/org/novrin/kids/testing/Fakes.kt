@@ -91,16 +91,16 @@ class FakeGateway(override var isDeviceOwner: Boolean) : DevicePolicyGateway {
 
     override fun alwaysAllowedPackages() = exempt
 
-    var cameraDisabled = false
+    var cameraOff = false
     var dnsHost: String? = null
     val hidden = mutableSetOf<String>()
     val blockedPackages = mutableSetOf<String>()
     /** Every package an app-control call touched. */
     val touched = mutableListOf<String>()
     var notInstalled = setOf<String>()
-    var locationEnabled = false
+    var locationOn = false
 
-    override fun setCameraDisabled(disabled: Boolean) { call("setCameraDisabled"); cameraDisabled = disabled }
+    override fun setCameraDisabled(disabled: Boolean) { call("setCameraDisabled"); cameraOff = disabled }
 
     override fun privateDnsHost() = dnsHost
 
@@ -118,7 +118,7 @@ class FakeGateway(override var isDeviceOwner: Boolean) : DevicePolicyGateway {
         if (blocked) blockedPackages += pkg else blockedPackages -= pkg
     }
 
-    override fun setLocationEnabled(enabled: Boolean) { locationEnabled = enabled }
+    override fun setLocationEnabled(enabled: Boolean) { locationOn = enabled }
 }
 
 /** Scripted Supabase: answers by "METHOD path-prefix" (longest match wins); records every request. */

@@ -73,20 +73,20 @@ class DeviceControlsTest {
     fun `USB file transfer, camera and safe browsing follow the controls`() {
         policy.applyProtections()
         assertTrue(UserManager.DISALLOW_USB_FILE_TRANSFER in dpm.restrictions)
-        assertFalse(dpm.cameraDisabled)
+        assertFalse(dpm.cameraOff)
         assertEquals(null, dpm.dnsHost)
 
         rules("""{"usb_file_transfer":true,"camera":false,"safe_browsing":true}""")
         policy.applyProtections()
         assertFalse(UserManager.DISALLOW_USB_FILE_TRANSFER in dpm.restrictions)
-        assertTrue(dpm.cameraDisabled)
+        assertTrue(dpm.cameraOff)
         assertEquals(DeviceControls.SAFE_DNS_HOST, dpm.dnsHost)
         assertTrue(UserManager.DISALLOW_CONFIG_PRIVATE_DNS in dpm.restrictions)
 
         rules("{}")
         policy.applyProtections()
         assertTrue(UserManager.DISALLOW_USB_FILE_TRANSFER in dpm.restrictions)
-        assertFalse(dpm.cameraDisabled)
+        assertFalse(dpm.cameraOff)
         assertEquals(null, dpm.dnsHost)
         assertFalse(UserManager.DISALLOW_CONFIG_PRIVATE_DNS in dpm.restrictions)
     }
@@ -161,11 +161,11 @@ class DeviceControlsTest {
     fun `release undoes camera, safe browsing, hidden, off and protected apps`() {
         rules("""{"camera":false,"safe_browsing":true,"apps":{"com.video":"banned","com.game":"off"},"protected_apps":["com.game"]}""")
         policy.applyProtections()
-        assertTrue(dpm.cameraDisabled && dpm.hidden.isNotEmpty() && dpm.blockedPackages.isNotEmpty() && dpm.suspended.isNotEmpty())
+        assertTrue(dpm.cameraOff && dpm.hidden.isNotEmpty() && dpm.blockedPackages.isNotEmpty() && dpm.suspended.isNotEmpty())
 
         assertEquals(emptyList<String>(), policy.release())
 
-        assertFalse(dpm.cameraDisabled)
+        assertFalse(dpm.cameraOff)
         assertEquals(null, dpm.dnsHost)
         assertFalse(UserManager.DISALLOW_CONFIG_PRIVATE_DNS in dpm.restrictions)
         assertEquals(emptySet<String>(), dpm.hidden)
