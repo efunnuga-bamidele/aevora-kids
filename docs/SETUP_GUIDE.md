@@ -61,6 +61,10 @@ the wrong browser or app. For the code to appear in the email, change the email 
 start, back up the child's photos and contacts (for example to Google Photos / Google Contacts), and know the
 phone's Google account password.
 
+**Phone already in use and you can't wipe it?** There is a way that keeps everything: you briefly sign the
+phone out of its accounts, connect it to a computer by USB, and run one command. See "No-wipe setup" in
+[ANDROID_PROVISIONING.md](ANDROID_PROVISIONING.md#no-wipe-setup-usb-and-adb).
+
 1. Charge the phone to at least half and connect it to Wi-Fi.
 2. Reset it: **Settings → System (or "About phone") → Reset → Erase all data (factory reset)**.
 3. When it restarts at the **Welcome / Hello** screen, **tap the same spot on the screen 6 times** quickly.

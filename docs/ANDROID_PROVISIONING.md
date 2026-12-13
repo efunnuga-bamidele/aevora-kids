@@ -166,24 +166,31 @@ The checksum in the JSON must match the one `make-android-keystore.sh` printed f
 
 Novrin Parent does the same in `apps/parent/lib/qr-payload.ts` (stricter: exact keys, component name and this repository's release download URL), fetching the latest release's JSON server-side (cached for an hour) and drawing the QR code in the browser. The script is for setup without Novrin Parent. **Never paste the output into a QR website**: it holds the live setup code. Render it with an offline tool on your own computer (for example `qrencode -t ansiutf8`), at setup time, and do not save the output.
 
-### Fallback: USB and adb
+### No-wipe setup: USB and adb
 
-Requires **no Google account (and no other accounts) on the phone**, or `set-device-owner` is refused.
+Use this for a phone already in use: **nothing on the phone is erased**. Android only needs, at the moment the command runs:
 
-1. Factory reset the phone. Skip account sign-in during setup.
-2. Enable Developer options (tap Build number 7 times) and turn on USB debugging.
-3. Connect by USB, accept the debugging prompt, and install the APK: `adb install app-release.apk`
+- **no accounts signed in**: none in Settings → Accounts (Google, Mi account, and apps that add an account there, such as WhatsApp, Telegram or Facebook). Removing an account there does not delete the app or, for WhatsApp, its chats; but back up WhatsApp chats first anyway, and note photos synced only to Google Photos stay in the cloud.
+- **only one user**: turn off Second space, Dual apps / App twin and any guest or other user.
+- **no other device owner**: an old Aevora Kids that was set up by QR code cannot be replaced without a wipe.
+
+1. Enable Developer options (tap Build number 7 times) and turn on **USB debugging** (Xiaomi: also **Install via USB** and **USB debugging (Security settings)**; these need the Mi account signed in, so turn them on first, then remove the Mi account).
+2. Remove every account and extra user as above.
+3. Connect by USB to a computer with adb, accept the debugging prompt, and install the APK: `adb install NovrinKids-Android-<tag>.apk`
 4. Run:
 
 ```sh
 adb shell dpm set-device-owner org.novrin.kids/.admin.NovrinAdminReceiver
 ```
 
-The admin extras are not applied by this route. Open Novrin Kids and use **Enter setup code** with a code from Novrin Parent.
+It prints `Success: Device owner set`. An error naming accounts or users means one is still there (`adb shell dumpsys account` lists them).
+
+5. Open Novrin Kids and use **Enter setup code** with a code from Novrin Parent (Add a device). The protections apply straight away, the same as a QR setup.
+6. Sign the accounts back in and turn USB debugging off.
 
 ### Device notes
 
-- **Xiaomi (MIUI / HyperOS):** the adb fallback may need **Install via USB** and **USB debugging (Security settings)** turned on in Developer options. These can require signing into a Mi account. Sign in to the Mi account only for setup; a Google account must still be absent.
+- **Xiaomi (MIUI / HyperOS):** the no-wipe setup needs **Install via USB** and **USB debugging (Security settings)** turned on in Developer options. These require a signed-in Mi account; turn them on, then remove the Mi account before `set-device-owner`.
 - **Infinix (XOS):** turn battery optimisation off for Novrin Kids. The app requests this itself.
 - Android 10 (Infinix) and 13/14 (Xiaomi) both support QR provisioning through the 6-tap welcome-screen gesture.
 
