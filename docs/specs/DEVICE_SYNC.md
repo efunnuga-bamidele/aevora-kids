@@ -101,6 +101,7 @@ Kinds and payloads (payload values are **strings, integers or booleans only**; n
 | `apply_rules` | — | sync rules now |
 | `status` | — | heartbeat now |
 | `setup_mode` | `minutes` (0–240) | Android: allow adding/removing accounts and USB debugging for `minutes` from when it runs; `0` ends setup mode now. Windows: no-op, acknowledged `done` |
+| `release` | — (only `expires_at`; any other key is `bad_payload`) | Android: acknowledge it, lift every Novrin restriction and stop being Device Owner, so the phone is back to normal and Novrin Kids can be uninstalled. Windows: not supported, acknowledged `failed` (agent event: "not supported on Windows; use uninstall.ps1") |
 
 Every payload has `expires_at` (ISO 8601 UTC, `YYYY-MM-DDTHH:MM:SSZ`), at most **24 h** after issue. A device
 refuses a command after `expires_at` (device clock).
@@ -110,6 +111,12 @@ for 60 minutes after enrolment, so the family can sign Google and Mi accounts ba
 restarts it for `minutes` counted from when the phone runs the command (a later command replaces the earlier
 end time), or ends it at once with `0`. When it ends the blocks return; accounts already signed in stay. The parent
 app sends it only to an active Android device, never a lost one.
+
+**Release** (Android). Hands the phone back, for a test phone or one being passed on. The phone acknowledges the
+command first (its last report to the server), then removes all of Novrin's restrictions and gives up Device
+Owner; after that it no longer syncs or obeys commands. The parent app sends it only to an active Android device,
+never a lost one, and the device row stays until the parent removes it. The command table has no reason column, so
+the Windows agent's reason for `failed` is kept in its local event log; a laptop is removed with `uninstall.ps1`.
 
 **Signature** (set by the parent app, which reads `device_secret.command_key`):
 

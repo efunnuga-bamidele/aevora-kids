@@ -43,6 +43,16 @@ Very rarely the phone's secure storage can fail. Novrin then ignores every SMS c
 
 Phones set up before the setup-code change (when the QR code itself carried the secrets) show "already set up" but never sync with Novrin Parent: they have no device account, and Novrin never enrols a phone twice. Factory reset such a phone and set it up again with a new QR code (Part 1). Back up photos first.
 
+### Removing Novrin from a phone
+
+For a test phone, or a phone you are giving or selling to someone else. The phone must be on and online.
+
+1. In Novrin Parent, open the phone (Devices), go to **Manage device** and tap **Remove Novrin from this phone**, then **Yes, remove Novrin**.
+2. When the phone next connects, it lifts every limit and stops being managed by Novrin Kids. The command shows as **Removed Novrin** in the command history.
+3. On the phone, uninstall Novrin Kids from Settings, Apps. Then tap **Remove device** in Novrin Parent.
+
+This is only offered for a phone in use, not one marked lost. If the phone can no longer go online, a factory reset is the only way to clear it.
+
 ### If the QR code does not work
 
 Use the USB method (technical section below) or ask whoever set up the app for you.
