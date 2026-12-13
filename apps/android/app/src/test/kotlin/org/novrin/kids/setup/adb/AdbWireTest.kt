@@ -102,3 +102,7 @@ class AdbWireTest {
         }
     }
 }
+
+/** One shell protocol v2 packet: [id:1][length:4 LE][data]. */
+internal fun v2(id: Int, data: ByteArray): ByteArray =
+    ByteBuffer.allocate(5 + data.size).order(ByteOrder.LITTLE_ENDIAN).put(id.toByte()).putInt(data.size).put(data).array()
