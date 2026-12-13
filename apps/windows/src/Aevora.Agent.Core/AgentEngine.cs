@@ -51,6 +51,7 @@ public sealed class AgentEngine
     private AgentRules _rules;
     private DateTimeOffset? _overrideUntil;
     private double _funSeconds;
+    private (string Name, DateTimeOffset At)? _fg;
     private bool _ledgerDirty;
     private bool _requestsDirty;
     private readonly Queue<AgentEvent> _pendingEvents = new();
@@ -126,6 +127,7 @@ public sealed class AgentEngine
         {
             RollDayCore(now);
             bool funRunning = processes.Any(p => _rules.AppliesToAccount(p.SessionUser) && _rules.CategoryOf(p.Name) == AppCategory.Fun);
+            if (_fg is { } f && now - f.At <= TimeSpan.FromSeconds(30)) funRunning = funRunning && _rules.CategoryOf(f.Name) == AppCategory.Fun;
             AccountFunCore(now, funRunning, elapsed);
             bool funAllowed = FunAllowed(now);
             var actions = new ProcessAction[processes.Count];
@@ -178,11 +180,7 @@ public sealed class AgentEngine
     /// <summary>Saves whatever changed; on a store error keeps it pending for the next call. Caller holds the lock.</summary>
     private void Flush()
     {
-        try
-        {
-            if (_ledgerDirty) { _store.SaveLedger(Ledger); _ledgerDirty = false; }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        if (_ledgerDirty) { _store.SaveLedger(Ledger); _ledgerDirty = false; }
         try
         {
             if (_requestsDirty) { _store.SaveRequests(_requests); _requestsDirty = false; }
@@ -228,6 +226,7 @@ public sealed class AgentEngine
                 return new(true, Status: Status(now));
 
             case "foreground":
+                lock (_lock) _fg = (req.Process ?? "", now);
                 // Accepted for older trays but ignored: any user can send it, so it must not affect fun-time spending.
                 return new(true);
 
