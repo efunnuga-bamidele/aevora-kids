@@ -77,6 +77,26 @@ class AndroidDevicePolicyGateway(context: Context) : DevicePolicyGateway, Packag
 
     override fun alwaysAllowedPackages(): Set<String> = ExemptPackages.build(this)
 
+    override fun setCameraDisabled(disabled: Boolean) = dpm.setCameraDisabled(admin, disabled)
+
+    override fun privateDnsHost(): String? =
+        if (dpm.getGlobalPrivateDnsMode(admin) == DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME) dpm.getGlobalPrivateDnsHost(admin) else null
+
+    // Can take seconds (the host is checked), so only called when the mode must change.
+    override fun setPrivateDnsHost(host: String?): Int {
+        val result = if (host != null) dpm.setGlobalPrivateDnsModeSpecifiedHost(admin, host) else dpm.setGlobalPrivateDnsModeOpportunistic(admin)
+        Log.i(TAG, "private DNS ${host ?: "automatic"}: result $result")
+        return result
+    }
+
+    override fun setApplicationHidden(pkg: String, hidden: Boolean): Boolean = dpm.setApplicationHidden(admin, pkg, hidden)
+
+    override fun setPackageUninstallBlocked(pkg: String, blocked: Boolean) = dpm.setUninstallBlocked(admin, pkg, blocked)
+
+    override fun setLocationEnabled(enabled: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) dpm.setLocationEnabled(admin, enabled)
+    }
+
     override fun defaultDialer(): String? = app.getSystemService(TelecomManager::class.java)?.defaultDialerPackage
 
     override fun defaultSms(): String? = Telephony.Sms.getDefaultSmsPackage(app)

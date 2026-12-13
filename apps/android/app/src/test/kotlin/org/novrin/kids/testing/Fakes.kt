@@ -69,6 +69,7 @@ class FakeGateway(override var isDeviceOwner: Boolean) : DevicePolicyGateway {
 
     override fun setPackagesSuspended(packages: Set<String>, suspended: Boolean): Set<String> {
         call("setPackagesSuspended")
+        touched += packages
         val ok = packages - unsuspendable
         if (suspended) this.suspended += ok else this.suspended -= ok
         return packages - ok
@@ -89,6 +90,35 @@ class FakeGateway(override var isDeviceOwner: Boolean) : DevicePolicyGateway {
     override fun launchablePackages() = launchable
 
     override fun alwaysAllowedPackages() = exempt
+
+    var cameraDisabled = false
+    var dnsHost: String? = null
+    val hidden = mutableSetOf<String>()
+    val blockedPackages = mutableSetOf<String>()
+    /** Every package an app-control call touched. */
+    val touched = mutableListOf<String>()
+    var notInstalled = setOf<String>()
+    var locationEnabled = false
+
+    override fun setCameraDisabled(disabled: Boolean) { call("setCameraDisabled"); cameraDisabled = disabled }
+
+    override fun privateDnsHost() = dnsHost
+
+    override fun setPrivateDnsHost(host: String?): Int { call("setPrivateDnsHost"); dnsHost = host; return 0 }
+
+    override fun setApplicationHidden(pkg: String, hidden: Boolean): Boolean {
+        call("setApplicationHidden"); touched += pkg
+        if (pkg in notInstalled) return false
+        if (hidden) this.hidden += pkg else this.hidden -= pkg
+        return true
+    }
+
+    override fun setPackageUninstallBlocked(pkg: String, blocked: Boolean) {
+        call("setPackageUninstallBlocked"); touched += pkg
+        if (blocked) blockedPackages += pkg else blockedPackages -= pkg
+    }
+
+    override fun setLocationEnabled(enabled: Boolean) { locationEnabled = enabled }
 }
 
 /** Scripted Supabase: answers by "METHOD path-prefix" (longest match wins); records every request. */

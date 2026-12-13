@@ -29,6 +29,8 @@ class InstallRestriction(
     fun lift() {
         settings.installRestrictionLiftedAt = clock.nowMillis()
         dpm.clearUserRestriction(Protection.INSTALL_APPS.restriction)
+        // The parent's `installs` control may also block installs from files; lifted too in case it stops this one.
+        dpm.clearUserRestriction(Protection.INSTALL_UNKNOWN_SOURCES.restriction)
     }
 
     /** Re-applies every protection from [Settings] and clears the record. */

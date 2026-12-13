@@ -12,6 +12,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.novrin.kids.data.DataDecisions
 import org.novrin.kids.policy.DeviceActions
+import org.novrin.kids.policy.DeviceControls
 import org.novrin.kids.rules.Commands
 import org.novrin.kids.rules.SignedCommand
 import org.novrin.kids.rules.VerifyResult
@@ -185,6 +186,8 @@ class SyncEngine(
         )) {
             settings.cacheRules(table, backend.rest("GET", path))
         }
+        // The install and USB controls are protection flags: set now, so every later re-apply keeps them.
+        DeviceControls.parse(settings.cachedRules("rule_set")).writeFlags(settings)
         val numbers = Json.parseToJsonElement(backend.rest("GET", "/rest/v1/parent_number?select=phone,can_send_sms_commands"))
             .jsonArray.map { it.jsonObject }
             .filter { (it["can_send_sms_commands"] as? JsonPrimitive)?.booleanOrNull == true }

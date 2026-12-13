@@ -19,6 +19,8 @@ enum class Protection(val restriction: String, val label: String) {
     CONFIG_TETHERING(UserManager.DISALLOW_CONFIG_TETHERING, "Hotspot blocked"),
     // TODO(slice: app approvals): app updates and approved installs must lift this briefly; Device Owner installs are blocked too.
     INSTALL_APPS(UserManager.DISALLOW_INSTALL_APPS, "App installs blocked"),
+    /** Installs from APK files (any source but the Play Store); set by the parent's `installs` control. API 29. */
+    INSTALL_UNKNOWN_SOURCES(UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY, "Installs from files blocked"),
     /** Airplane mode would cut the phone off from SMS commands. API 28+, below minSdk 29. */
     AIRPLANE_MODE(UserManager.DISALLOW_AIRPLANE_MODE, "Airplane mode blocked"),
     /** Force stop, clear data and disable in Settings. On API 30+ the flag also covers setUserControlDisabledPackages for this app. */

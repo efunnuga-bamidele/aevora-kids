@@ -39,4 +39,23 @@ interface DevicePolicyGateway {
 
     /** Packages never suspended; see [ExemptPackages]. */
     fun alwaysAllowedPackages(): Set<String>
+
+    // Device controls (DeviceControls.kt).
+
+    fun setCameraDisabled(disabled: Boolean)
+
+    /** The Private DNS host when the global mode is a specified host; null for any other mode. */
+    fun privateDnsHost(): String?
+
+    /** Sets Private DNS to [host], or to opportunistic (automatic) when null. Returns the DevicePolicyManager result code. */
+    fun setPrivateDnsHost(host: String?): Int
+
+    /** Returns false if the package is not installed or could not be changed. */
+    fun setApplicationHidden(pkg: String, hidden: Boolean): Boolean
+
+    /** Uninstall blocking for another package (this app's own is [setUninstallBlocked]). */
+    fun setPackageUninstallBlocked(pkg: String, blocked: Boolean)
+
+    /** Turns location on (API 30+; a no-op below). */
+    fun setLocationEnabled(enabled: Boolean)
 }

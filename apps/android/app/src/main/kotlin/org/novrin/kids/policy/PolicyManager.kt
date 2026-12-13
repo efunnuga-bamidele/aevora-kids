@@ -47,7 +47,17 @@ class PolicyManager(
             if (on) dpm.addUserRestriction(p.restriction) else dpm.clearUserRestriction(p.restriction)
         }
         dpm.setUserControlDisabled(settings.isEnabled(Protection.APPS_CONTROL))
+        applyDeviceControls()
         return true
+    }
+
+    /** The parent's app and device controls from the cached rules; skipped while the store cannot be read. */
+    private fun applyDeviceControls() {
+        try {
+            DeviceControlsApplier(dpm, settings).apply(DeviceControls.parse(settings.cachedRules("rule_set")))
+        } catch (e: StoreUnreadableException) {
+            // Nothing is known of the controls; the restrictions above already fail closed.
+        }
     }
 
     private fun isReleased(): Boolean = try {
@@ -73,8 +83,9 @@ class PolicyManager(
         for (r in Protection.entries.map { it.restriction } + ours) step("clear $r") { dpm.clearUserRestriction(r) }
         step("allow uninstall") { dpm.setUninstallBlocked(false) }
         step("allow force stop") { dpm.setUserControlDisabled(false) }
+        step("undo device controls") { failed += DeviceControlsApplier(dpm, settings).undo() }
         step("release apps") {
-            val recorded = try { settings.suspendedPackages } catch (e: StoreUnreadableException) { emptySet() }
+            val recorded = try { settings.suspendedPackages + settings.controlsSuspended } catch (e: StoreUnreadableException) { emptySet() }
             val held = dpm.suspendedPackages() + recorded
             val stuck = dpm.setPackagesSuspended(held, false)
             if (stuck.isNotEmpty()) failed += "release apps: still suspended $stuck"
@@ -83,9 +94,11 @@ class PolicyManager(
             settings.locked = false
             settings.bedtime = false
             settings.suspendedPackages = emptySet()
+            settings.controlsSuspended = emptySet()
         }
         step("forget phone setup") { settings.forgetPhoneSetup() }
         step("hand back SMS permission") { dpm.resetRuntimePermission(Manifest.permission.RECEIVE_SMS) }
+        for (perm in LOCATE_PERMISSIONS) step("hand back $perm") { dpm.resetRuntimePermission(perm) }
         step("clear Device Owner") { dpm.clearDeviceOwner() }
         return failed
     }
@@ -118,13 +131,14 @@ class PolicyManager(
 
     /**
      * Releases every app that is suspended on the phone, not only the ones recorded in [Settings]: if that
-     * record is lost, the phone must still unlock (factory reset is blocked, so nothing else would).
+     * record is lost, the phone must still unlock (factory reset is blocked, so nothing else would). Apps the parent
+     * turned off ([Settings.controlsSuspended]) stay suspended.
      */
     override fun unlock() {
         settings.locked = false
         settings.bedtime = false
         if (!dpm.isDeviceOwner) return
-        val held = dpm.suspendedPackages() + settings.suspendedPackages
+        val held = dpm.suspendedPackages() + settings.suspendedPackages - settings.controlsSuspended
         val failed = dpm.setPackagesSuspended(held, false)
         settings.suspendedPackages = failed
     }
@@ -135,6 +149,9 @@ class PolicyManager(
     }
 
     /** Returns false, changing nothing, when not Device Owner. */
+    /** Grants the location permissions Locate needs (the worker runs in the background), without asking the child. */
+    fun grantLocatePermissions(): Boolean = dpm.isDeviceOwner && LOCATE_PERMISSIONS.all { dpm.grantRuntimePermission(it) }
+
     private fun suspendApps(): Boolean {
         if (!dpm.isDeviceOwner) return false
         val targets = dpm.launchablePackages() - dpm.alwaysAllowedPackages()
@@ -142,5 +159,13 @@ class PolicyManager(
         settings.suspendedPackages = settings.suspendedPackages + (targets - failed)
         dpm.lockNow()
         return true
+    }
+
+    companion object {
+        val LOCATE_PERMISSIONS = listOf(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+            Manifest.permission.ACCESS_BACKGROUND_LOCATION,
+        )
     }
 }

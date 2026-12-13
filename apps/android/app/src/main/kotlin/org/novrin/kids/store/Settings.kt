@@ -236,12 +236,40 @@ class Settings(private val store: KeyValueStore) {
         get() = store.get(RELEASED)?.toBooleanStrict() ?: false
         set(value) = store.put(RELEASED, value.toString())
 
+    /** Packages suspended for the parent's `off` app control, so only those are released when it is lifted. */
+    var controlsSuspended: Set<String>
+        get() = packageSet(CONTROLS_SUSPENDED)
+        set(value) = store.put(CONTROLS_SUSPENDED, value.sorted().joinToString(","))
+
+    /** Packages hidden for the parent's `banned` app control. */
+    var controlsHidden: Set<String>
+        get() = packageSet(CONTROLS_HIDDEN)
+        set(value) = store.put(CONTROLS_HIDDEN, value.sorted().joinToString(","))
+
+    /** Packages blocked from uninstall for the parent's `protected_apps`. */
+    var controlsUninstallBlocked: Set<String>
+        get() = packageSet(CONTROLS_UNINSTALL_BLOCKED)
+        set(value) = store.put(CONTROLS_UNINSTALL_BLOCKED, value.sorted().joinToString(","))
+
+    private fun packageSet(key: String) = store.get(key)?.split(',')?.filter { it.isNotEmpty() }?.toSet() ?: emptySet()
+
+    /** Epoch millis of the last installed-app list upload (`device_app`); 0 when never. */
+    var appsUploadedAt: Long
+        get() = store.get(APPS_UPLOADED_AT)?.toLongOrNull() ?: 0L
+        set(value) = store.put(APPS_UPLOADED_AT, value.takeIf { it != 0L }?.toString())
+
+    /** Digest of the device id and package set last uploaded, so a changed set is uploaded again. */
+    var appsUploadedDigest: String?
+        get() = store.get(APPS_UPLOADED_DIGEST)
+        set(value) = store.put(APPS_UPLOADED_DIGEST, value)
+
     /** Clears every secret and the enrolment, so this phone can no longer act on a command (SMS or sync). */
     fun forgetEnrolment() {
         for (k in listOf(
             HOTP_SECRET, TOTP_SECRET, HOTP_LAST_USED, COMMAND_KEY, DEVICE_ID, CHILD_ID, DEVICE_EMAIL, DEVICE_PASSWORD,
             ACCESS_TOKEN, REFRESH_TOKEN, ACCESS_EXPIRES, PENDING_ENROL_CODE, PARENT_NUMBERS, PARENT_NUMBERS_MISSING,
             SETUP_MODE_UNTIL, LOCKED, BEDTIME, SUSPENDED, DATA_OFF, DATA_BONUS, PENDING, UPLOAD_QUEUE, RULES_FETCHED_AT, INSTALL_LIFTED_AT,
+            APPS_UPLOADED_AT, APPS_UPLOADED_DIGEST,
         ) + listOf("rule_set", "data_rule", "approved_contact").map { RULES_PREFIX + it }) {
             store.put(k, null)
         }
@@ -284,6 +312,11 @@ class Settings(private val store: KeyValueStore) {
         const val RULES_FETCHED_AT = "rules_fetched_at"
         const val UPLOAD_QUEUE = "upload_queue"
         const val INSTALL_LIFTED_AT = "install_restriction_lifted_at"
+        const val CONTROLS_SUSPENDED = "controls_suspended"
+        const val CONTROLS_HIDDEN = "controls_hidden"
+        const val CONTROLS_UNINSTALL_BLOCKED = "controls_uninstall_blocked"
+        const val APPS_UPLOADED_AT = "apps_uploaded_at"
+        const val APPS_UPLOADED_DIGEST = "apps_uploaded_digest"
     }
 }
 
