@@ -3,10 +3,11 @@ package org.aevora.kids.sms
 import org.aevora.kids.policy.DeviceActions
 import org.aevora.kids.rules.Codes
 import org.aevora.kids.rules.ParseStatus
-import org.aevora.kids.rules.Phone
 import org.aevora.kids.rules.SmsCommand
 import org.aevora.kids.rules.SmsParser
+import org.aevora.kids.store.ParentNumber
 import org.aevora.kids.store.Settings
+import org.aevora.kids.store.StoreUnreadableException
 
 /** SHARED_RULES.md 1.1 and 1.3, PLAN.md 7.8. Never replies to anyone in this slice. */
 class SmsCommandProcessor(
@@ -15,8 +16,11 @@ class SmsCommandProcessor(
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     sealed interface Outcome {
-        /** Sender is not a parent number: nothing is parsed, stored or sent. */
+        /** Sender is not a parent number (or not a phone number at all): nothing is parsed, stored or sent. */
         data object IgnoredNotParent : Outcome
+
+        /** The encrypted settings cannot be read, so no sender can be trusted: every SMS is ignored. */
+        data object IgnoredStoreUnreadable : Outcome
 
         /** A parent's SMS that is not a valid command. */
         data class IgnoredNotCommand(val status: ParseStatus) : Outcome
@@ -27,8 +31,15 @@ class SmsCommandProcessor(
         data class Executed(val command: SmsCommand, val argument: String?) : Outcome
     }
 
-    fun process(sender: String, body: String): Outcome {
-        if (Phone.normalise(sender) !in settings.parentNumbers) return Outcome.IgnoredNotParent
+    fun process(sender: String, body: String): Outcome = try {
+        processReadable(sender, body)
+    } catch (e: StoreUnreadableException) {
+        Outcome.IgnoredStoreUnreadable
+    }
+
+    private fun processReadable(sender: String, body: String): Outcome {
+        val from = ParentNumber.normaliseOrNull(sender) ?: return Outcome.IgnoredNotParent
+        if (from !in settings.parentNumbers) return Outcome.IgnoredNotParent
 
         val parsed = SmsParser.parse(body)
         if (parsed.status != ParseStatus.OK) return Outcome.IgnoredNotCommand(parsed.status)

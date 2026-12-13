@@ -49,11 +49,11 @@ Use the USB method (technical section below) or ask whoever set up the app for y
 
 ### Admin extras (first-run settings)
 
-Read by `apps/android/app/src/main/kotlin/org/aevora/kids/admin/Enrolment.kt` from the extras bundle. All values are strings. Malformed values are skipped and the rest are still imported.
+Read by `apps/android/app/src/main/kotlin/org/aevora/kids/admin/Enrolment.kt` from the extras bundle. All values are strings. Malformed values are skipped and the rest are still imported. They are imported once: if the phone already holds a HOTP secret, the whole bundle is ignored (re-enrolment needs a factory reset).
 
 | Key | Value |
 |---|---|
-| `aevora.parent_numbers` | Comma-separated parent phone numbers (whitespace trimmed, empties dropped) |
+| `aevora.parent_numbers` | Comma-separated parent phone numbers. Each must normalise to `+` and 8 to 15 digits (e.g. `0803 123 4567` or `+2348031234567`); names, letters and junk are dropped |
 | `aevora.hotp_secret_hex` | HOTP secret, hex. Must decode to exactly 20 bytes (40 hex characters). Importing it resets the last-used counter to 0 |
 | `aevora.totp_secret_hex` | TOTP secret, hex. Must decode to exactly 20 bytes (40 hex characters) |
 

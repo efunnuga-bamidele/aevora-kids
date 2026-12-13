@@ -3,6 +3,7 @@ package org.aevora.kids.testing
 import org.aevora.kids.policy.DeviceActions
 import org.aevora.kids.policy.DevicePolicyGateway
 import org.aevora.kids.store.KeyValueStore
+import org.aevora.kids.store.StoreUnreadableException
 
 class MemoryStore : KeyValueStore {
     val map = mutableMapOf<String, String>()
@@ -12,6 +13,13 @@ class MemoryStore : KeyValueStore {
     override fun put(key: String, value: String?) {
         if (value == null) map.remove(key) else map[key] = value
     }
+}
+
+/** A store whose Keystore key is gone: every read and write fails the way [org.aevora.kids.store.KeystoreStore] does. */
+class UnreadableStore : KeyValueStore {
+    override fun get(key: String): String? = throw StoreUnreadableException("key lost")
+
+    override fun put(key: String, value: String?) = throw StoreUnreadableException("key lost")
 }
 
 class RecordingActions : DeviceActions {

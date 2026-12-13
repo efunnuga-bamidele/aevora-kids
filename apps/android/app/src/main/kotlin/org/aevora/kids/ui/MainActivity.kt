@@ -22,15 +22,17 @@ import androidx.compose.ui.unit.dp
 import org.aevora.kids.policy.AndroidDevicePolicyGateway
 import org.aevora.kids.policy.PolicyManager
 import org.aevora.kids.policy.Protection
+import org.aevora.kids.store.EnrolmentState
 import org.aevora.kids.store.KeystoreStore
 import org.aevora.kids.store.Settings
+import org.aevora.kids.store.StoreUnreadableException
 
 data class Status(
     val deviceOwner: Boolean,
     val uninstallBlocked: Boolean,
     val protections: List<Pair<Protection, Boolean>>,
+    val enrolment: EnrolmentState,
     val parentNumbers: Int,
-    val smsCodesReady: Boolean,
     val locked: Boolean,
     val bedtime: Boolean,
 )
@@ -56,15 +58,25 @@ class MainActivity : ComponentActivity() {
         policy.applyProtections()
         policy.grantSmsPermission()
         val active = policy.activeProtections()
-        status = Status(
+        val base = Status(
             deviceOwner = policy.isDeviceOwner,
             uninstallBlocked = policy.isUninstallBlocked(),
             protections = Protection.entries.map { it to (it in active) },
-            parentNumbers = settings.parentNumbers.size,
-            smsCodesReady = settings.hotpSecret != null,
-            locked = settings.locked,
-            bedtime = settings.bedtime,
+            enrolment = EnrolmentState.STORE_UNREADABLE,
+            parentNumbers = 0,
+            locked = false,
+            bedtime = false,
         )
+        status = try {
+            base.copy(
+                enrolment = settings.enrolmentState,
+                parentNumbers = settings.parentNumbers.size,
+                locked = settings.locked,
+                bedtime = settings.bedtime,
+            )
+        } catch (e: StoreUnreadableException) {
+            base
+        }
     }
 }
 
@@ -77,13 +89,19 @@ fun StatusScreen(s: Status) {
         Text("Aevora Kids", style = MaterialTheme.typography.headlineMedium)
         Text("Device Owner: ${yesNo(s.deviceOwner)}")
         Text("Parent numbers: ${s.parentNumbers}")
-        Text("SMS command codes set up: ${yesNo(s.smsCodesReady)}")
+        Text("SMS command codes: ${enrolmentLabel(s.enrolment)}")
         Text("Locked: ${yesNo(s.locked)}   Bedtime: ${yesNo(s.bedtime)}")
         HorizontalDivider()
         Text("Protections", style = MaterialTheme.typography.titleMedium)
         Text("${mark(s.uninstallBlocked)} Cannot be uninstalled")
         s.protections.forEach { (p, on) -> Text("${mark(on)} ${p.label}") }
     }
+}
+
+private fun enrolmentLabel(e: EnrolmentState) = when (e) {
+    EnrolmentState.ENROLLED -> "set up"
+    EnrolmentState.NOT_ENROLLED -> "not set up (not enrolled)"
+    EnrolmentState.STORE_UNREADABLE -> "settings unreadable, SMS commands are ignored"
 }
 
 private fun yesNo(b: Boolean) = if (b) "Yes" else "No"

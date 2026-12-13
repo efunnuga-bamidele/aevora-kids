@@ -19,21 +19,28 @@ class ProvisioningModeActivity : Activity() {
     }
 }
 
-/** ADMIN_POLICY_COMPLIANCE (Android 12+): apply policies before the setup wizard finishes. */
+/**
+ * ADMIN_POLICY_COMPLIANCE (Android 12+): apply policies before the setup wizard finishes. The system
+ * delivers the admin extras here; the manifest guards this activity with BIND_DEVICE_ADMIN, so only the
+ * system can start it and its extras can be trusted.
+ */
 class PolicyComplianceActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Provisioning.onProvisioned(this, intent)
+        Provisioning.onProvisioned(this, Provisioning.adminExtras(intent))
         setResult(RESULT_OK)
         finish()
     }
 }
 
-/** PROVISIONING_SUCCESSFUL: shown after provisioning on Android 10 and 11. */
+/**
+ * PROVISIONING_SUCCESSFUL: shown after provisioning on Android 10 and 11. Any app can start this
+ * activity, so its intent extras are ignored: the admin extras arrive through [AevoraAdminReceiver].
+ */
 class ProvisioningSuccessActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Provisioning.onProvisioned(this, intent)
+        Provisioning.onProvisioned(this, adminExtras = null)
         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         finish()
     }

@@ -7,6 +7,7 @@ import org.aevora.kids.sms.SmsCommandProcessor.Outcome
 import org.aevora.kids.store.Settings
 import org.aevora.kids.testing.MemoryStore
 import org.aevora.kids.testing.RecordingActions
+import org.aevora.kids.testing.UnreadableStore
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -38,6 +39,24 @@ class SmsCommandProcessorTest {
         assertEquals(Outcome.IgnoredNotParent, processor.process("+2348099999999", "AEVORA LOCK ${code(1)}"))
         assertEquals(emptyList<String>(), actions.calls)
         assertEquals(before, store.map, "nothing is stored for a stranger's SMS")
+    }
+
+    @Test
+    fun `letter sender IDs never match, even if a bad parent number was entered`() {
+        settings.parentNumbers = setOf("Mum", "-", "+", "08031234567")
+        assertEquals(setOf(parent), settings.parentNumbers)
+        for (sender in listOf("Mum", "MTN", "-", "+", "Bank2348031234567")) {
+            assertEquals(Outcome.IgnoredNotParent, processor.process(sender, "AEVORA LOCK ${code(1)}"), sender)
+        }
+        assertEquals(emptyList<String>(), actions.calls)
+        assertEquals(0L, settings.hotpLastUsed)
+    }
+
+    @Test
+    fun `an unreadable store ignores every SMS without crashing`() {
+        val unreadable = SmsCommandProcessor(Settings(UnreadableStore()), actions)
+        assertEquals(Outcome.IgnoredStoreUnreadable, unreadable.process(parent, "AEVORA LOCK ${code(1)}"))
+        assertEquals(emptyList<String>(), actions.calls)
     }
 
     @Test

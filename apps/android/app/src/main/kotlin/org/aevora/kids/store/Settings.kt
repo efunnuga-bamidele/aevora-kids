@@ -1,15 +1,25 @@
 package org.aevora.kids.store
 
 import org.aevora.kids.policy.Protection
-import org.aevora.kids.rules.Phone
+
+/** Whether this phone holds its SMS command secret. Shown on the status screen. */
+enum class EnrolmentState { ENROLLED, NOT_ENROLLED, STORE_UNREADABLE }
 
 /** Typed view of everything the child app keeps locally. All values go through an encrypted [KeyValueStore]. */
 class Settings(private val store: KeyValueStore) {
 
-    /** Normalised (E.164) numbers allowed to send SMS commands. */
+    /** Normalised (E.164) numbers allowed to send SMS commands. Values that are not phone numbers are dropped. */
     var parentNumbers: Set<String>
-        get() = store.get(PARENT_NUMBERS)?.split(',')?.filter { it.isNotEmpty() }?.toSet() ?: emptySet()
-        set(value) = store.put(PARENT_NUMBERS, value.map(Phone::normalise).sorted().joinToString(","))
+        get() = store.get(PARENT_NUMBERS)?.split(',')?.filter { ParentNumber.normaliseOrNull(it) == it }?.toSet() ?: emptySet()
+        set(value) = store.put(PARENT_NUMBERS, value.mapNotNull(ParentNumber::normaliseOrNull).distinct().sorted().joinToString(","))
+
+    /** Enrolled once a HOTP secret is stored; [EnrolmentState.STORE_UNREADABLE] if the store cannot be decrypted. */
+    val enrolmentState: EnrolmentState
+        get() = try {
+            if (hotpSecret != null) EnrolmentState.ENROLLED else EnrolmentState.NOT_ENROLLED
+        } catch (e: StoreUnreadableException) {
+            EnrolmentState.STORE_UNREADABLE
+        }
 
     var hotpSecret: ByteArray?
         get() = store.get(HOTP_SECRET)?.let(Hex::decode)
@@ -25,7 +35,12 @@ class Settings(private val store: KeyValueStore) {
         get() = store.get(HOTP_LAST_USED)?.toLong() ?: 0L
         set(value) = store.put(HOTP_LAST_USED, value.toString())
 
-    fun isEnabled(p: Protection): Boolean = store.get(PROTECTION_PREFIX + p.name)?.toBooleanStrict() ?: true
+    /** On by default, and on if the store cannot be read (fail closed). */
+    fun isEnabled(p: Protection): Boolean = try {
+        store.get(PROTECTION_PREFIX + p.name)?.toBooleanStrict() ?: true
+    } catch (e: StoreUnreadableException) {
+        true
+    }
 
     fun setEnabled(p: Protection, enabled: Boolean) = store.put(PROTECTION_PREFIX + p.name, enabled.toString())
 

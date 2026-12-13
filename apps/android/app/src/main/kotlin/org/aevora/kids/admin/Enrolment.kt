@@ -1,6 +1,8 @@
 package org.aevora.kids.admin
 
+import org.aevora.kids.store.EnrolmentState
 import org.aevora.kids.store.Hex
+import org.aevora.kids.store.ParentNumber
 import org.aevora.kids.store.Settings
 
 /**
@@ -14,10 +16,17 @@ object Enrolment {
     const val TOTP_SECRET_HEX = "aevora.totp_secret_hex"
     const val SECRET_BYTES = 20
 
-    /** Imports whatever valid values [extra] provides; malformed values are skipped. Returns the keys imported. */
+    /**
+     * Imports whatever valid values [extra] provides; malformed values (including parent numbers that are
+     * not `+` and 8 to 15 digits) are skipped. Returns the keys imported.
+     *
+     * First enrolment wins: once a HOTP secret is stored, or if the store cannot be read, nothing is
+     * imported, so nobody can swap in their own numbers and secret. Re-enrolment needs a factory reset.
+     */
     fun import(extra: (String) -> String?, settings: Settings): Set<String> {
+        if (settings.enrolmentState != EnrolmentState.NOT_ENROLLED) return emptySet()
         val done = mutableSetOf<String>()
-        extra(PARENT_NUMBERS)?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.let { numbers ->
+        extra(PARENT_NUMBERS)?.split(',')?.mapNotNull(ParentNumber::normaliseOrNull)?.let { numbers ->
             if (numbers.isNotEmpty()) {
                 settings.parentNumbers = numbers.toSet()
                 done += PARENT_NUMBERS
