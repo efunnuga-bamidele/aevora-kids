@@ -100,9 +100,16 @@ Kinds and payloads (payload values are **strings, integers or booleans only**; n
 | `data` | `mode` = `on` / `off` / `add`, `mb` (1–2048, only with `add`) | same as SMS DATA |
 | `apply_rules` | — | sync rules now |
 | `status` | — | heartbeat now |
+| `setup_mode` | `minutes` (0–240) | Android: allow adding/removing accounts and USB debugging for `minutes` from when it runs; `0` ends setup mode now. Windows: no-op, acknowledged `done` |
 
 Every payload has `expires_at` (ISO 8601 UTC, `YYYY-MM-DDTHH:MM:SSZ`), at most **24 h** after issue. A device
 refuses a command after `expires_at` (device clock).
+
+**Setup mode** (Android). Accounts and USB debugging are normally blocked. The phone turns setup mode on by itself
+for 60 minutes after enrolment, so the family can sign Google and Mi accounts back in. A `setup_mode` command
+restarts it for `minutes` counted from when the phone runs the command (a later command replaces the earlier
+end time), or ends it at once with `0`. When it ends the blocks return; accounts already signed in stay. The parent
+app sends it only to an active Android device, never a lost one.
 
 **Signature** (set by the parent app, which reads `device_secret.command_key`):
 
