@@ -162,7 +162,7 @@ export function commandSignature(key, cmd) {
   return crypto.createHmac('sha256', key).update(commandMessage(cmd), 'utf8').digest('hex');
 }
 
-const COMMAND_KINDS = new Set(['lock', 'unlock', 'bedtime', 'bonus', 'data', 'apply_rules', 'status']);
+const COMMAND_KINDS = new Set(['lock', 'unlock', 'bedtime', 'bonus', 'data', 'apply_rules', 'status', 'setup_mode']);
 
 /** Device-side check. Returns 'ok' or the reason it is refused. nowIso: device clock, ISO 8601 UTC. */
 export function verifyCommand(key, cmd, nowIso) {
@@ -180,6 +180,7 @@ export function verifyCommand(key, cmd, nowIso) {
   switch (cmd.kind) {
     case 'bedtime': if (!only('on') || typeof p.on !== 'boolean') return 'bad_payload'; break;
     case 'bonus': if (!only('minutes') || !Number.isInteger(p.minutes) || p.minutes < 1 || p.minutes > 240) return 'bad_payload'; break;
+    case 'setup_mode': if (!only('minutes') || !Number.isInteger(p.minutes) || p.minutes < 0 || p.minutes > 240) return 'bad_payload'; break;
     case 'data':
       if (p.mode === 'on' || p.mode === 'off') { if (!only('mode')) return 'bad_payload'; }
       else if (p.mode === 'add') { if (!only('mode', 'mb') || !Number.isInteger(p.mb) || p.mb < 1 || p.mb > 2048) return 'bad_payload'; }

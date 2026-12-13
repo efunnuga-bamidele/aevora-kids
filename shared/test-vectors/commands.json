@@ -1,5 +1,5 @@
 {
-  "description": "DEVICE_SYNC.md section 4. Key is hex; signatures for cases 2 and 5 were cross-checked with openssl.",
+  "description": "DEVICE_SYNC.md section 4. Key is hex; signatures for cases 2, 5 and 6 (setup_mode 60) were cross-checked with openssl.",
   "command_key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
   "sign": [
     {
@@ -72,6 +72,34 @@
       },
       "canonical_payload": "{\"expires_at\":\"2027-03-10T18:00:00Z\",\"minutes\":5,\"note\":\"Ọmọ “é”\"}",
       "signature": "b043d9bfcb93f39377a8b548cb41025e9b6ad11e1637734db9e976be8aabbdd3"
+    },
+    {
+      "command": {
+        "id": "0b9a6f62-1111-4a2b-8c3d-000000000017",
+        "device_id": "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f",
+        "kind": "setup_mode",
+        "payload": {
+          "minutes": 60,
+          "expires_at": "2027-03-10T18:00:00Z"
+        },
+        "signature": "4305b5a1f731b81b13d57bebec237ee7438d7bc12aef00eb8821ba4f19e1528e"
+      },
+      "canonical_payload": "{\"expires_at\":\"2027-03-10T18:00:00Z\",\"minutes\":60}",
+      "signature": "4305b5a1f731b81b13d57bebec237ee7438d7bc12aef00eb8821ba4f19e1528e"
+    },
+    {
+      "command": {
+        "id": "0b9a6f62-1111-4a2b-8c3d-000000000018",
+        "device_id": "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f",
+        "kind": "setup_mode",
+        "payload": {
+          "minutes": 0,
+          "expires_at": "2027-03-10T18:00:00Z"
+        },
+        "signature": "c73509f445c0219f3d4cea377aaf1e404732e50daa108d878f6af2569f2a6302"
+      },
+      "canonical_payload": "{\"expires_at\":\"2027-03-10T18:00:00Z\",\"minutes\":0}",
+      "signature": "c73509f445c0219f3d4cea377aaf1e404732e50daa108d878f6af2569f2a6302"
     }
   ],
   "verify": [
@@ -230,6 +258,111 @@
           "expires_at": "2027-03-10T18:00:00Z"
         },
         "signature": "076fd16792842e180af97a392b36cfa29eecc22a2bb40ee404fc9336ed0957bf"
+      },
+      "now": "2027-03-10T12:00:00Z",
+      "expect": "bad_payload"
+    },
+    {
+      "why": "setup_mode 0 ends it now",
+      "command": {
+        "id": "0b9a6f62-1111-4a2b-8c3d-000000000019",
+        "device_id": "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f",
+        "kind": "setup_mode",
+        "payload": {
+          "minutes": 0,
+          "expires_at": "2027-03-10T18:00:00Z"
+        },
+        "signature": "786baff0743999cc5cc871a81fecb36ae420fb18550c8a2b25cafe55a664ce78"
+      },
+      "now": "2027-03-10T12:00:00Z",
+      "expect": "ok"
+    },
+    {
+      "why": "setup_mode 240",
+      "command": {
+        "id": "0b9a6f62-1111-4a2b-8c3d-000000000020",
+        "device_id": "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f",
+        "kind": "setup_mode",
+        "payload": {
+          "minutes": 240,
+          "expires_at": "2027-03-10T18:00:00Z"
+        },
+        "signature": "7854d938345d47a26f2d9cfee5059d8f5f933836423ad9ab3a3eebcf42baaef4"
+      },
+      "now": "2027-03-10T12:00:00Z",
+      "expect": "ok"
+    },
+    {
+      "why": "setup_mode over 240",
+      "command": {
+        "id": "0b9a6f62-1111-4a2b-8c3d-000000000021",
+        "device_id": "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f",
+        "kind": "setup_mode",
+        "payload": {
+          "minutes": 241,
+          "expires_at": "2027-03-10T18:00:00Z"
+        },
+        "signature": "50647cd50c18b9092eb78c67a0831be6ef649107c0f2e9e51642d2bcd5b4b1e0"
+      },
+      "now": "2027-03-10T12:00:00Z",
+      "expect": "bad_payload"
+    },
+    {
+      "why": "setup_mode negative",
+      "command": {
+        "id": "0b9a6f62-1111-4a2b-8c3d-000000000022",
+        "device_id": "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f",
+        "kind": "setup_mode",
+        "payload": {
+          "minutes": -1,
+          "expires_at": "2027-03-10T18:00:00Z"
+        },
+        "signature": "0ab5408144d1ce01f785ae4a281e07d24fba5a46c2afe377f8064cf525b72c9c"
+      },
+      "now": "2027-03-10T12:00:00Z",
+      "expect": "bad_payload"
+    },
+    {
+      "why": "setup_mode minutes not whole (no canonical form, refused before the signature)",
+      "command": {
+        "id": "0b9a6f62-1111-4a2b-8c3d-000000000023",
+        "device_id": "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f",
+        "kind": "setup_mode",
+        "payload": {
+          "minutes": 1.5,
+          "expires_at": "2027-03-10T18:00:00Z"
+        },
+        "signature": "b79fa2328d56d9c99b2a974fc87432cfcb417e132793ded011f99a3f486bbfae"
+      },
+      "now": "2027-03-10T12:00:00Z",
+      "expect": "bad_payload"
+    },
+    {
+      "why": "setup_mode extra field",
+      "command": {
+        "id": "0b9a6f62-1111-4a2b-8c3d-000000000024",
+        "device_id": "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f",
+        "kind": "setup_mode",
+        "payload": {
+          "minutes": 60,
+          "on": true,
+          "expires_at": "2027-03-10T18:00:00Z"
+        },
+        "signature": "ed6589e59993ef175016c3676182128ddb9465eaa10428947268d9e617ba8e03"
+      },
+      "now": "2027-03-10T12:00:00Z",
+      "expect": "bad_payload"
+    },
+    {
+      "why": "setup_mode without minutes",
+      "command": {
+        "id": "0b9a6f62-1111-4a2b-8c3d-000000000025",
+        "device_id": "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f",
+        "kind": "setup_mode",
+        "payload": {
+          "expires_at": "2027-03-10T18:00:00Z"
+        },
+        "signature": "900072964babf38e4c18ecd49252fb63185a900cc8fd82a5e6527107480c995a"
       },
       "now": "2027-03-10T12:00:00Z",
       "expect": "bad_payload"
