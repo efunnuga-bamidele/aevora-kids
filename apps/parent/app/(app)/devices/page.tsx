@@ -2,9 +2,9 @@ import { Suspense } from "react";
 import { ProtectionNote } from "@/components/ProtectionNote";
 import Link from "next/link";
 import { requestTime, requireParent } from "@/lib/dal";
-import { PLATFORM_LABELS, deviceHealth, relativeTime } from "@/lib/devices";
+import { PLATFORM_LABELS, deviceHealth, relativeTime, releasedIds } from "@/lib/devices";
 import { Notice } from "@/components/Notice";
-import { AddDevice, NewCodeButton } from "@/components/DeviceEnrol";
+import { AddDevice, DeletePendingButton, NewCodeButton } from "@/components/DeviceEnrol";
 import { ChevronIcon, DeviceIcon, PlusIcon } from "@/components/icons";
 
 export default function DevicesPage({ searchParams }: PageProps<"/devices">) {
@@ -19,12 +19,14 @@ export default function DevicesPage({ searchParams }: PageProps<"/devices">) {
 async function Devices({ searchParams }: { searchParams: PageProps<"/devices">["searchParams"] }) {
   const sp = await searchParams;
   const { supabase } = await requireParent();
-  const [children, devices] = await Promise.all([
+  const [children, devices, releases] = await Promise.all([
     supabase.from("child").select("id, name").order("created_at"),
     supabase.from("device").select("id, child_id, platform, model, owner_status, last_seen, battery, protected").order("created_at"),
+    supabase.from("command").select("device_id").eq("kind", "release").eq("status", "done"),
   ]);
   if (children.error) throw new Error(children.error.message);
   if (devices.error) throw new Error(devices.error.message);
+  const released = releasedIds(releases.data);
   const now = requestTime();
 
   if (children.data.length === 0) {
@@ -56,7 +58,7 @@ async function Devices({ searchParams }: { searchParams: PageProps<"/devices">["
               <>
                 <ul className="list">
                   {mine.map((d) => {
-                    const h = deviceHealth(d, now);
+                    const h = deviceHealth({ ...d, released: released.has(d.id) }, now);
                     return (
                       <li key={d.id} className={d.owner_status === "retired" ? "retired" : undefined}>
                         <Link href={`/devices/${d.id}`} className="list-link">
@@ -74,6 +76,7 @@ async function Devices({ searchParams }: { searchParams: PageProps<"/devices">["
                           <div className="list-sub">
                             <ProtectionNote device={d} />
                             <NewCodeButton deviceId={d.id} />
+                            <DeletePendingButton deviceId={d.id} />
                           </div>
                         )}
                       </li>

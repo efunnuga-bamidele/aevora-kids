@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { requestTime, requireParent } from "@/lib/dal";
-import { PLATFORM_LABELS, deviceHealth, relativeTime } from "@/lib/devices";
+import { PLATFORM_LABELS, deviceHealth, relativeTime, releasedIds } from "@/lib/devices";
 import { kindLabel } from "@/lib/requests";
 import { ChevronIcon, DeviceIcon, InboxIcon, PlusIcon } from "@/components/icons";
 
@@ -15,14 +15,18 @@ export default function HomePage() {
 
 async function Home() {
   const { supabase, parent } = await requireParent();
-  const [children, levels, devices, pending] = await Promise.all([
+  const [children, levels, allDevices, pending, releases] = await Promise.all([
     supabase.from("child").select("id, name, profile_type, current_class_level").order("created_at"),
     supabase.from("class_level").select("code, name"),
     supabase.from("device").select("id, child_id, platform, model, owner_status, last_seen, battery").neq("owner_status", "retired").order("created_at"),
     supabase.from("request").select("id, child_id, kind").eq("status", "pending").order("created_at"),
+    supabase.from("command").select("device_id").eq("kind", "release").eq("status", "done"),
   ]);
   if (children.error) throw new Error(children.error.message);
-  if (devices.error) throw new Error(devices.error.message);
+  if (allDevices.error) throw new Error(allDevices.error.message);
+  // Like retired ones, phones Novrin was removed from are left off the home page (they show as Removed under Devices).
+  const released = releasedIds(releases.data);
+  const devices = { data: allDevices.data.filter((d) => !released.has(d.id)) };
   if (pending.error) throw new Error(pending.error.message);
   const levelName = new Map((levels.data ?? []).map((l) => [l.code, l.name]));
   const now = requestTime();

@@ -96,7 +96,8 @@ export function describeCommand(kind: string, payload: Record<string, unknown>):
  * What to tell the parent about a device's protections, from its last heartbeat (DEVICE_SYNC.md section 3).
  * null when there is nothing to say: not reported (older app, Windows for now) or the device is not in use.
  */
-export function protectionNote(d: { owner_status: string; protected: boolean | null }): { ok: boolean; text: string } | null {
+export function protectionNote(d: { owner_status: string; protected: boolean | null; released?: boolean }): { ok: boolean; text: string } | null {
+  if (d.released) return null;
   if (d.protected === null || (d.owner_status !== "active" && d.owner_status !== "lost")) return null;
   if (d.protected) return { ok: true, text: "Protected: the app cannot be uninstalled." };
   return {
@@ -107,11 +108,20 @@ export function protectionNote(d: { owner_status: string; protected: boolean | n
 
 export type Tone = "ok" | "warn" | "danger" | "muted";
 
-/** A one-word health line for a device at a glance (home page): its status, and for an active device whether it checked in during the last day. */
-export function deviceHealth(d: { owner_status: string; last_seen: string | null }, nowMs: number): { tone: Tone; label: string } {
-  if (d.owner_status === "lost") return { tone: "danger", label: "Lost" };
+/**
+ * A one-word health line for a device at a glance (home page): its status, and for an active device whether it checked in during the last day.
+ * `released`: its "Remove Novrin" (release) command is done, so Novrin no longer looks after it.
+ */
+export function deviceHealth(d: { owner_status: string; last_seen: string | null; released?: boolean }, nowMs: number): { tone: Tone; label: string } {
   if (d.owner_status === "retired") return { tone: "muted", label: "Retired" };
+  if (d.released) return { tone: "muted", label: "Removed" };
+  if (d.owner_status === "lost") return { tone: "danger", label: "Lost" };
   if (d.owner_status !== "active") return { tone: "warn", label: STATUS_LABELS[d.owner_status] ?? d.owner_status };
   if (!d.last_seen) return { tone: "warn", label: "Not connected yet" };
   return nowMs - Date.parse(d.last_seen) < 86_400_000 ? { tone: "ok", label: "Active" } : { tone: "warn", label: "Not seen recently" };
+}
+
+/** Ids of devices whose release command is done, from rows of `command` (kind "release", status "done"). */
+export function releasedIds(rows: { device_id: string }[] | null): Set<string> {
+  return new Set((rows ?? []).map((r) => r.device_id));
 }

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requestTime, requireParent } from "@/lib/dal";
 import { PLATFORM_LABELS, UUID_RE, describeCommand, deviceHealth, relativeTime } from "@/lib/devices";
-import { NewCodeButton } from "@/components/DeviceEnrol";
+import { DeletePendingButton, NewCodeButton } from "@/components/DeviceEnrol";
 import { CommandPanel, OfflineCode, OwnerActions, SetupModePanel, SmsPanel } from "@/components/DeviceControls";
 import { DeviceIcon } from "@/components/icons";
 import { AutoRefresh } from "@/components/AutoRefresh";
@@ -30,15 +30,18 @@ async function Device({ params }: { params: PageProps<"/devices/[id]">["params"]
   const { supabase } = await requireParent();
   const { data: d } = await supabase.from("device").select("id, child_id, platform, model, owner_status, last_seen, battery, protected").eq("id", id).maybeSingle();
   if (!d) notFound();
-  const [{ data: child }, commands] = await Promise.all([
+  const [{ data: child }, commands, release] = await Promise.all([
     supabase.from("child").select("name").eq("id", d.child_id).maybeSingle(),
     supabase.from("command").select("id, kind, payload, status, created_at, done_at").eq("device_id", id).order("created_at", { ascending: false }).limit(30),
+    supabase.from("command").select("id").eq("device_id", id).eq("kind", "release").eq("status", "done").limit(1),
   ]);
   if (commands.error) throw new Error(commands.error.message);
   const now = requestTime();
   const name = `${child?.name ?? "the child"}'s ${(PLATFORM_LABELS[d.platform] ?? d.platform).toLowerCase()}`;
-  const controllable = d.owner_status === "active" || d.owner_status === "lost";
-  const health = deviceHealth(d, now);
+  // A done release command means Novrin let go of the phone: it no longer acts on commands.
+  const released = (release.data?.length ?? 0) > 0;
+  const controllable = !released && (d.owner_status === "active" || d.owner_status === "lost");
+  const health = deviceHealth({ ...d, released }, now);
 
   return (
     <>
@@ -56,22 +59,27 @@ async function Device({ params }: { params: PageProps<"/devices/[id]">["params"]
           <dt>Last seen</dt><dd>{relativeTime(d.last_seen, now)}</dd>
           {d.battery !== null && <><dt>Battery</dt><dd>{d.battery}%</dd></>}
         </dl>
-        <ProtectionNote device={d} />
+        <ProtectionNote device={{ ...d, released }} />
+        {released && (
+          <p className="notice" role="status">Novrin was removed from this phone. You can uninstall Novrin Kids from the phone&apos;s Settings, then remove the device below.</p>
+        )}
         {d.owner_status === "pending" && (
           <div className="card-foot">
             <p>This device has not been set up yet.</p>
             <NewCodeButton deviceId={d.id} />
+            <DeletePendingButton deviceId={d.id} />
           </div>
         )}
       </section>
 
       {controllable && <CommandPanel deviceId={d.id} deviceName={name} />}
 
+      {d.owner_status !== "pending" && <>
       <div className="section-head">
         <h2>Manage device</h2>
         <p className="muted">For setting it up, or when it is offline, lost or replaced.</p>
       </div>
-      {d.platform === "android" && d.owner_status === "active" && (
+      {controllable && d.platform === "android" && d.owner_status === "active" && (
         <section className="card" aria-label="Setup mode">
           <SetupModePanel deviceId={d.id} />
         </section>
@@ -82,7 +90,8 @@ async function Device({ params }: { params: PageProps<"/devices/[id]">["params"]
           <SmsPanel deviceId={d.id} />
         </section>
       )}
-      <OwnerActions deviceId={d.id} status={d.owner_status} canRelease={d.platform === "android" && d.owner_status === "active"} />
+      <OwnerActions deviceId={d.id} status={d.owner_status} canRelease={controllable && d.platform === "android" && d.owner_status === "active"} />
+      </>}
 
       <div className="section-head"><h2>Command history</h2></div>
       {commands.data.length === 0 ? <div className="card"><p className="muted">No commands sent yet.</p></div> : (

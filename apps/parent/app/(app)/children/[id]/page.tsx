@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { requestTime, requireParent } from "@/lib/dal";
 import { loadClassesAndSubjects } from "@/lib/queries";
 import { CURRENT_SESSION, UUID_RE } from "@/lib/child-form";
-import { PLATFORM_LABELS, deviceHealth } from "@/lib/devices";
+import { PLATFORM_LABELS, deviceHealth, releasedIds } from "@/lib/devices";
 import { ChevronIcon, DeviceIcon } from "@/components/icons";
 import { AddDevice } from "@/components/DeviceEnrol";
 import { ChildForm } from "@/components/ChildForm";
@@ -28,8 +28,12 @@ async function EditChild({ params, searchParams }: { params: PageProps<"/childre
   const { data: enr } = await supabase.from("enrolment").select("id").eq("child_id", id).eq("session", CURRENT_SESSION).maybeSingle();
   const chosen = enr ? (await supabase.from("child_subject").select("subject_id").eq("enrolment_id", enr.id)).data ?? [] : [];
   const { classLevels, subjects } = await loadClassesAndSubjects(supabase);
-  const devices = await supabase.from("device").select("id, platform, model, owner_status, last_seen").eq("child_id", id).order("created_at");
+  const [devices, releases] = await Promise.all([
+    supabase.from("device").select("id, platform, model, owner_status, last_seen").eq("child_id", id).order("created_at"),
+    supabase.from("command").select("device_id").eq("kind", "release").eq("status", "done"),
+  ]);
   if (devices.error) throw new Error(devices.error.message);
+  const released = releasedIds(releases.data);
   const now = requestTime();
   return (
     <>
@@ -40,7 +44,7 @@ async function EditChild({ params, searchParams }: { params: PageProps<"/childre
         {devices.data.length === 0 ? <p className="muted">No devices yet.</p> : (
           <ul className="list flush-in">
             {devices.data.map((d) => {
-              const h = deviceHealth({ owner_status: d.owner_status, last_seen: d.last_seen }, now);
+              const h = deviceHealth({ owner_status: d.owner_status, last_seen: d.last_seen, released: released.has(d.id) }, now);
               return (
                 <li key={d.id}>
                   <Link href={`/devices/${d.id}`} className="list-link">

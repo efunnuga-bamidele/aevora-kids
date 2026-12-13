@@ -21,3 +21,14 @@ describe("deviceHealth", () => {
     expect(deviceHealth({ owner_status: "retired", last_seen: ago(1) }, NOW)).toEqual({ tone: "muted", label: "Retired" });
   });
 });
+
+describe("deviceHealth for a phone Novrin was removed from", () => {
+  it("shows Removed instead of Active once the release command is done", () => {
+    expect(deviceHealth({ owner_status: "active", last_seen: ago(0.1), released: true }, NOW)).toEqual({ tone: "muted", label: "Removed" });
+    expect(deviceHealth({ owner_status: "lost", last_seen: ago(0.1), released: true }, NOW).label).toBe("Removed");
+  });
+
+  it("still shows Retired for a retired device", () => {
+    expect(deviceHealth({ owner_status: "retired", last_seen: null, released: true }, NOW).label).toBe("Retired");
+  });
+});

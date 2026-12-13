@@ -22,3 +22,9 @@ describe("protectionNote", () => {
     expect(protectionNote({ owner_status: "lost", protected: false })?.ok).toBe(false);
   });
 });
+
+describe("protectionNote after Novrin was removed", () => {
+  it("no longer says Protected", () => {
+    expect(protectionNote({ owner_status: "active", protected: true, released: true })).toBeNull();
+  });
+});

@@ -1,0 +1,50 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { releasedIds } from "@/lib/devices";
+
+// deletePendingDevice is a server action: stand in for redirect, refresh and the session.
+const redirect = vi.fn((url: string) => { throw new Error(`REDIRECT ${url}`); });
+vi.mock("next/navigation", () => ({ redirect: (u: string) => redirect(u) }));
+vi.mock("next/cache", () => ({ refresh: () => {} }));
+const eqs: [string, unknown][] = [];
+let deleted = false;
+let result: { data: { id: string }[] | null; error: { message: string } | null };
+const supabase = {
+  from: (t: string) => ({
+    delete: () => {
+      deleted = true;
+      const q = { eq: (c: string, v: unknown) => { eqs.push([`${t}.${c}`, v]); return q; }, select: async () => result };
+      return q;
+    },
+  }),
+};
+vi.mock("@/lib/dal", () => ({ requireParent: async () => ({ supabase, parent: { id: "p1" } }) }));
+
+const { deletePendingDevice } = await import("@/app/(app)/devices/actions");
+const ID = "123e4567-e89b-12d3-a456-426614174000";
+
+describe("deletePendingDevice", () => {
+  beforeEach(() => { eqs.length = 0; deleted = false; redirect.mockClear(); result = { data: [{ id: ID }], error: null }; });
+
+  it("deletes only that device, and only while it is still waiting to be set up", async () => {
+    await expect(deletePendingDevice(ID)).rejects.toThrow("REDIRECT /devices?notice=device_removed");
+    expect(eqs).toEqual([["device.id", ID], ["device.owner_status", "pending"]]);
+  });
+
+  it("returns an error and stays on the page when the device was already set up (nothing deleted)", async () => {
+    result = { data: [], error: null };
+    expect((await deletePendingDevice(ID)).error).toMatch(/already be set up/);
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it("rejects a malformed id without touching the database", async () => {
+    expect((await deletePendingDevice("nope")).error).toBeTruthy();
+    expect(deleted).toBe(false);
+  });
+});
+
+describe("releasedIds", () => {
+  it("collects the devices with a done release command", () => {
+    expect([...releasedIds([{ device_id: "a" }, { device_id: "b" }, { device_id: "a" }])].sort()).toEqual(["a", "b"]);
+    expect(releasedIds(null).size).toBe(0);
+  });
+});

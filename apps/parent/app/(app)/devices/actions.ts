@@ -125,3 +125,12 @@ export async function removeDevice(deviceId: string): Promise<{ error?: string }
   if (error || !data?.length) return { error: "Could not remove the device. It may already be gone." };
   redirect("/devices?notice=device_removed");
 }
+
+/** Deletes a device that was added but never set up (still pending). Its setup code goes with it. */
+export async function deletePendingDevice(deviceId: string): Promise<{ error?: string }> {
+  if (!UUID_RE.test(deviceId)) return { error: "Could not delete the device." };
+  const { supabase } = await requireParent();
+  const { data, error } = await supabase.from("device").delete().eq("id", deviceId).eq("owner_status", "pending").select("id");
+  if (error || !data?.length) return { error: "Could not delete the device. It may already be set up, or gone." };
+  redirect("/devices?notice=device_removed");
+}

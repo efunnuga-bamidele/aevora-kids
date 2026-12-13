@@ -1,7 +1,7 @@
 "use client";
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { toCanvas } from "qrcode";
-import { addDevice, renewCode, type CodeState } from "@/app/(app)/devices/actions";
+import { addDevice, deletePendingDevice, renewCode, type CodeState } from "@/app/(app)/devices/actions";
 import { countdown, formatEnrolCode, windowsUserName } from "@/lib/devices";
 
 /** Re-renders every `ms` with the current time. */
@@ -59,6 +59,33 @@ export function NewCodeButton({ deviceId }: { deviceId: string }) {
         {pending ? "Creating code…" : "New code"}
       </button>
       {state.error && <p className="error">{state.error}</p>}
+    </>
+  );
+}
+
+/** Deletes a device that was never set up. Asks in the page first (Novrin Parent's WebView shows no dialogs). */
+export function DeletePendingButton({ deviceId }: { deviceId: string }) {
+  const [asking, setAsking] = useState(false);
+  const [error, setError] = useState<string>();
+  const [pending, start] = useTransition();
+  const remove = () => start(async () => {
+    const r = await deletePendingDevice(deviceId);  // on success the server redirects to the Devices list
+    if (r?.error) { setError(r.error); setAsking(false); }
+  });
+  return (
+    <>
+      {asking ? (
+        <div className="confirm">
+          <p>Delete this device? It was never set up, so nothing changes on any phone or laptop. Its setup code stops working.</p>
+          <div className="btns">
+            <button className="btn danger" disabled={pending} onClick={remove}>{pending ? "Deleting…" : "Yes, delete"}</button>
+            <button className="btn secondary" disabled={pending} onClick={() => setAsking(false)}>Keep it</button>
+          </div>
+        </div>
+      ) : (
+        <button className="btn danger-outline" onClick={() => setAsking(true)}>Delete</button>
+      )}
+      {error && <p className="error">{error}</p>}
     </>
   );
 }
