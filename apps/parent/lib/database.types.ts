@@ -22,7 +22,7 @@ export type Database = {
       curriculum_week: Table<{ subject_id: string; term: number; week: number; kind: string }>;
       topic: Table<{ id: string; subject_id: string; term: number; week: number; ord: number; title: string; subtopics: string[]; status: string }>;
       device: Table<
-        { id: string; child_id: string; auth_user_id: string | null; platform: string; model: string | null; push_token: string | null; owner_status: string; last_seen: string | null; battery: number | null; created_at: string },
+        { id: string; child_id: string; auth_user_id: string | null; platform: string; model: string | null; push_token: string | null; owner_status: string; last_seen: string | null; battery: number | null; protected: boolean | null; created_at: string },
         { child_id: string; platform: string }
       >;
       // bytea columns arrive from PostgREST as "\x<hex>" strings.

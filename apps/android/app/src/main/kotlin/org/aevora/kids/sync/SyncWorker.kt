@@ -51,7 +51,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 }
             }
             val policy = PolicyManager(AndroidDevicePolicyGateway(applicationContext), settings)
-            val outcome = SyncEngine(backend, settings, policy, Clock(System::currentTimeMillis), ::battery, ::isMetered).cycle()
+            val outcome = SyncEngine(backend, settings, policy, Clock(System::currentTimeMillis), ::battery, { policy.isUninstallBlocked() }, ::isMetered).cycle()
             Log.i(TAG, "sync: $outcome")
         } catch (e: RuntimeException) {
             Log.w(TAG, "sync failed", e)

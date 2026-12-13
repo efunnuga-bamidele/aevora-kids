@@ -89,3 +89,16 @@ export function describeCommand(kind: string, payload: Record<string, unknown>):
     default: return kind;
   }
 }
+
+/**
+ * What to tell the parent about a device's protections, from its last heartbeat (DEVICE_SYNC.md section 3).
+ * null when there is nothing to say: not reported (older app, Windows for now) or the device is not in use.
+ */
+export function protectionNote(d: { owner_status: string; protected: boolean | null }): { ok: boolean; text: string } | null {
+  if (d.protected === null || (d.owner_status !== "active" && d.owner_status !== "lost")) return null;
+  if (d.protected) return { ok: true, text: "Protected: the app cannot be uninstalled." };
+  return {
+    ok: false,
+    text: "Not protected: this phone was not set up with a factory reset and the QR code, so the app can be uninstalled and the controls do not work. Set it up again from Add a device.",
+  };
+}

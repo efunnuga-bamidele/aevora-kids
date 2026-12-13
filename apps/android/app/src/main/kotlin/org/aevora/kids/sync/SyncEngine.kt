@@ -39,6 +39,8 @@ class SyncEngine(
     private val actions: DeviceActions,
     private val clock: Clock,
     private val battery: () -> Int? = { null },
+    /** True when Device Owner protections are on (uninstall blocked); null when unknown. */
+    private val isProtected: () -> Boolean? = { null },
     /** True on mobile data: the rules are then fetched only when [rulesDue]. */
     private val metered: () -> Boolean = { false },
 ) {
@@ -67,7 +69,7 @@ class SyncEngine(
     }
 
     private fun heartbeat() {
-        val body = buildJsonObject { put("p_battery", battery()); put("p_push_token", JsonNull) }
+        val body = buildJsonObject { put("p_battery", battery()); put("p_push_token", JsonNull); put("p_protected", isProtected()) }
         backend.rest("POST", "/rest/v1/rpc/device_heartbeat", body.toString())
     }
 

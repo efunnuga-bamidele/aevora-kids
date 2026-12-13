@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { ProtectionNote } from "@/components/ProtectionNote";
 import Link from "next/link";
 import { requestTime, requireParent } from "@/lib/dal";
 import { PLATFORM_LABELS, STATUS_LABELS, relativeTime } from "@/lib/devices";
@@ -17,7 +18,7 @@ async function Devices() {
   const { supabase } = await requireParent();
   const [children, devices] = await Promise.all([
     supabase.from("child").select("id, name").order("created_at"),
-    supabase.from("device").select("id, child_id, platform, model, owner_status, last_seen, battery").order("created_at"),
+    supabase.from("device").select("id, child_id, platform, model, owner_status, last_seen, battery, protected").order("created_at"),
   ]);
   if (children.error) throw new Error(children.error.message);
   if (devices.error) throw new Error(devices.error.message);
@@ -45,6 +46,7 @@ async function Devices() {
                   </div>
                   <Link href={`/devices/${d.id}`}>Open</Link>
                 </div>
+                <ProtectionNote device={d} />
                 {d.owner_status === "pending" && <NewCodeButton deviceId={d.id} />}
               </div>
             ))}

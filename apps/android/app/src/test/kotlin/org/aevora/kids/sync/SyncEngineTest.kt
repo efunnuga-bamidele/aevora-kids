@@ -89,6 +89,17 @@ class SyncEngineTest {
     }
 
     @Test
+    fun `the heartbeat reports whether the phone is protected`() {
+        for (state in listOf(true, false, null)) {
+            http.requests.clear()
+            SyncEngine(Backend(FakeHttp.BASE, "pk", http, { now }, settings), settings, actions, { now }, isProtected = { state }).cycle()
+            val beat = http.requests.first { it.url.endsWith("/rpc/device_heartbeat") }
+            val sent = Json.parseToJsonElement(beat.body!!).jsonObject.getValue("p_protected")
+            assertEquals(state?.toString() ?: "null", sent.toString(), "protected=$state")
+        }
+    }
+
+    @Test
     fun `a tampered command is acked failed and never runs`() {
         val c = signed(id(2), "bonus", extra = mapOf("minutes" to 5))
         queue(json(c.copy(payload = c.payload + ("minutes" to 240))))

@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { ProtectionNote } from "@/components/ProtectionNote";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requestTime, requireParent } from "@/lib/dal";
@@ -21,7 +22,7 @@ async function Device({ params }: { params: PageProps<"/devices/[id]">["params"]
   const { id } = await params;
   if (!UUID_RE.test(id)) notFound();
   const { supabase } = await requireParent();
-  const { data: d } = await supabase.from("device").select("id, child_id, platform, model, owner_status, last_seen, battery").eq("id", id).maybeSingle();
+  const { data: d } = await supabase.from("device").select("id, child_id, platform, model, owner_status, last_seen, battery, protected").eq("id", id).maybeSingle();
   if (!d) notFound();
   const [{ data: child }, commands] = await Promise.all([
     supabase.from("child").select("name").eq("id", d.child_id).maybeSingle(),
@@ -38,6 +39,7 @@ async function Device({ params }: { params: PageProps<"/devices/[id]">["params"]
       <div className="card">
         <p><span className="badge">{STATUS_LABELS[d.owner_status] ?? d.owner_status}</span>{d.model ? ` ${d.model}` : ""}</p>
         <p className="muted">Last seen {relativeTime(d.last_seen, now)}{d.battery !== null ? ` · battery ${d.battery}%` : ""}</p>
+        <ProtectionNote device={d} />
         {d.owner_status === "pending" && <><p>This device has not been set up yet.</p><NewCodeButton deviceId={d.id} /></>}
       </div>
       {controllable && (
