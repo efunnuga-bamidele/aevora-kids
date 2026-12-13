@@ -4,7 +4,7 @@ Aevora Kids runs as the phone's **Device Owner**. This is what lets it hold the 
 
 Tested targets: Infinix Note 8 (Android 10) and Xiaomi Redmi 13C (Android 13/14).
 
-> **Not ready yet.** Aevora Parent cannot show the setup QR code yet. Signed releases now come from CI (Part 2, "Release signing"), and each release carries the QR text as `provisioning-<tag>.json`, but turning it into a QR code on the parent's screen is still to come. Until then, whoever set up the app prepares the QR text with `scripts/make-qr-payload.mjs` (Part 2), or use the USB fallback below. CI debug builds use a fresh key on every run and **cannot** be used for QR setup.
+> Aevora Parent shows the setup QR code when you add an Android device (Devices, Add a device). It builds it from the latest release's `provisioning-<tag>.json` (Part 2, "Release signing"); until a signed release is published it says "The phone app has not been published yet" and shows only the 8-digit code. CI debug builds use a fresh key on every run and **cannot** be used for QR setup.
 
 ---
 
@@ -160,7 +160,7 @@ node scripts/make-qr-payload.mjs provisioning-<tag>.json <8-digit-code>
 
 The checksum in the JSON must match the one `make-android-keystore.sh` printed for the release key. `make-qr-payload.mjs` (Node 22, no dependencies, works offline) checks the code is exactly 8 digits with no spaces, fills it in, and prints the QR text as one line of JSON. `node scripts/make-qr-payload.mjs --self-test` runs its built-in checks.
 
-For now the script writes the JSON only. Rendering it as a QR code will be added to Aevora Parent. **Never paste the output into a QR website**: it holds the live setup code. If a QR is needed before Aevora Parent can show one, render it with an offline tool on your own computer (for example `qrencode -t ansiutf8`), at setup time, and do not save the output.
+Aevora Parent does the same in `apps/parent/lib/qr-payload.ts` (stricter: exact keys, component name and this repository's release download URL), fetching the latest release's JSON server-side (cached for an hour) and drawing the QR code in the browser. The script is for setup without Aevora Parent. **Never paste the output into a QR website**: it holds the live setup code. Render it with an offline tool on your own computer (for example `qrencode -t ansiutf8`), at setup time, and do not save the output.
 
 ### Fallback: USB and adb
 

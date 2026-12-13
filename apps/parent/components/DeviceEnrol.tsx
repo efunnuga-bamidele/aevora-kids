@@ -1,5 +1,6 @@
 "use client";
-import { useActionState, useEffect, useState, useTransition } from "react";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { toCanvas } from "qrcode";
 import { addDevice, renewCode, type CodeState } from "@/app/(app)/devices/actions";
 import { countdown, formatEnrolCode, windowsUserName } from "@/lib/devices";
 
@@ -58,6 +59,17 @@ export function NewCodeButton({ deviceId }: { deviceId: string }) {
   );
 }
 
+/** The Android setup QR code, drawn in the browser (no network). The text holds the live code: never log it. */
+function SetupQr({ text }: { text: string }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (ref.current) toCanvas(ref.current, text, { errorCorrectionLevel: "M", width: 288 }).catch(() => setFailed(true));
+  }, [text]);
+  if (failed) return <p className="error">Could not draw the QR code. Type the code on the phone instead.</p>;
+  return <canvas ref={ref} className="qr" role="img" aria-label="Setup QR code. Scan it with the child's phone." />;
+}
+
 /** The one-time code with a live countdown and set-up steps for the platform. */
 function EnrolCode({ initial, onDone }: { initial: CodeState; onDone: () => void }) {
   const [state, setState] = useState(initial);
@@ -79,12 +91,21 @@ function EnrolCode({ initial, onDone }: { initial: CodeState; onDone: () => void
             Change <code>{windowsUserName(state.childName ?? "")}</code> if the child&apos;s Windows account has another name.
           </li>
         </ol>
+      ) : state.qrPayload ? (
+        <div className="qr-setup">
+          {left && <SetupQr text={state.qrPayload} />}
+          <ol>
+            <li>Factory-reset the phone.</li>
+            <li>At the Welcome screen, tap the same spot 6 times.</li>
+            <li>Connect to Wi-Fi when asked.</li>
+            <li>Scan this code with the phone.</li>
+          </ol>
+        </div>
       ) : (
-        <ol>
-          <li>Factory-reset the phone.</li>
-          <li>On the welcome screen, tap 6 times.</li>
-          <li>Enter this code on the phone&apos;s Aevora screen.</li>
-        </ol>
+        <>
+          <p className="error">The phone app has not been published yet.</p>
+          <p>If Aevora Kids is already on the phone, open it and type this code under <strong>Enter setup code</strong>.</p>
+        </>
       )}
       {state.error && <p className="error">{state.error}</p>}
       <div className="btns">

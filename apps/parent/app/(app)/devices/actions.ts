@@ -1,15 +1,21 @@
 "use server";
 // Device secrets (command_key, hotp_secret, totp_secret) are read and used only here. What goes back to the
-// browser is an enrolment code, a 6-digit SMS/unlock code or a message, never a secret.
+// browser is an enrolment code (with the Android setup QR text that carries it), a 6-digit SMS/unlock code or a
+// message, never a secret.
 import crypto from "node:crypto";
 import { refresh } from "next/cache";
 import { requireParent } from "@/lib/dal";
 import { buildPayload, byteaToBytes, signCommand } from "@/lib/commands";
 import { hotp, totp } from "@/lib/rules";
+import { setupQrPayload } from "@/lib/provisioning";
 import { UUID_RE, isOwnerAction, parseNewDevice, smsBody } from "@/lib/devices";
 import type { Json } from "@/lib/database.types";
 
-export type CodeState = { deviceId?: string; platform?: string; childName?: string; code?: string; expiresAt?: string; error?: string };
+/** `qrPayload` is the Android setup QR text (holds the code); absent for Windows or when no valid release exists. */
+export type CodeState = { deviceId?: string; platform?: string; childName?: string; code?: string; qrPayload?: string; expiresAt?: string; error?: string };
+
+/** The setup QR text for an Android code, filled in on the server for the parent who created the code. */
+const qrFor = (platform: string, code: string) => (platform === "android" ? setupQrPayload(code) : undefined);
 
 /** Creates a pending device for a child and its one-time 8-digit enrolment code (valid 30 minutes). */
 export async function addDevice(_prev: CodeState, form: FormData): Promise<CodeState> {
@@ -23,7 +29,7 @@ export async function addDevice(_prev: CodeState, form: FormData): Promise<CodeS
   const row = data?.[0];
   if (error || !row) return { error: "Could not create a code. Please try again." };
   refresh();
-  return { deviceId: row.device_id, platform, childName: child.name, code: row.code, expiresAt: row.expires_at };
+  return { deviceId: row.device_id, platform, childName: child.name, code: row.code, qrPayload: await qrFor(platform, row.code), expiresAt: row.expires_at };
 }
 
 /** A fresh code for a device that is still waiting to be set up (replaces the old code). */
@@ -38,7 +44,7 @@ export async function renewCode(deviceId: string): Promise<CodeState> {
   ]);
   const row = data?.[0];
   if (error || !row) return { error: "Could not create a code. The device may already be set up." };
-  return { deviceId, platform: device.platform, childName: child?.name, code: row.code, expiresAt: row.expires_at };
+  return { deviceId, platform: device.platform, childName: child?.name, code: row.code, qrPayload: await qrFor(device.platform, row.code), expiresAt: row.expires_at };
 }
 
 export type CommandState = { message?: string; error?: string; seq: number };
