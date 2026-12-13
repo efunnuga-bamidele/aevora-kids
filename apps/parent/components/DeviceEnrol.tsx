@@ -14,22 +14,26 @@ function useNow(ms: number) {
   return now;
 }
 
-/** The "Add a device" form; after a successful submit it shows the code. */
-export function AddDevice({ kids }: { kids: { id: string; name: string }[] }) {
+/** The "Add a device" form; after a successful submit it shows the code. Give `child` to preset the child (no picker), else `kids` for a picker. */
+export function AddDevice({ kids = [], child }: { kids?: { id: string; name: string }[]; child?: { id: string; name: string } }) {
   const [state, formAction, pending] = useActionState(addDevice, {});
   const [open, setOpen] = useState(false);
   const [dismissed, setDismissed] = useState<string>();
   if (state.code && state.deviceId !== dismissed)
     return <EnrolCode key={state.deviceId} initial={state} onDone={() => { setDismissed(state.deviceId); setOpen(false); }} />;
-  if (!open) return <button className="btn" onClick={() => setOpen(true)}>Add a device</button>;
+  if (!open) return <button className="btn" onClick={() => setOpen(true)}>{child ? `Add ${child.name}'s phone or laptop` : "Add a device"}</button>;
   return (
     <form action={formAction} className="card">
-      <h2>Add a device</h2>
-      <label htmlFor="child_id">Whose device is it?</label>
-      <select id="child_id" name="child_id" required defaultValue="">
-        <option value="" disabled>Choose a child</option>
-        {kids.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}
-      </select>
+      <h2>{child ? `Add ${child.name}'s device` : "Add a device"}</h2>
+      {child ? <input type="hidden" name="child_id" value={child.id} /> : (
+        <>
+          <label htmlFor="child_id">Whose device is it?</label>
+          <select id="child_id" name="child_id" required defaultValue="">
+            <option value="" disabled>Choose a child</option>
+            {kids.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}
+          </select>
+        </>
+      )}
       <fieldset>
         <legend>Type of device</legend>
         <label className="choice"><input type="radio" name="platform" value="android" required defaultChecked /> Android phone or tablet</label>

@@ -65,7 +65,7 @@ phone's Google account password.
 2. Reset it: **Settings → System (or "About phone") → Reset → Erase all data (factory reset)**.
 3. When it restarts at the **Welcome / Hello** screen, **tap the same spot on the screen 6 times** quickly.
    A QR-code scanner opens. If it asks, connect to Wi-Fi.
-4. On **your** phone, in Aevora Parent: **Devices → Add a device →** choose the child **→ Android phone or tablet**. A QR code and an
+4. On **your** phone, in Aevora Parent: **Devices →** find the child's name **→ Add a device →** (or, right after adding a child, the **Add … phone or laptop** button on their page) **→ Android phone or tablet**. A QR code and an
    8-digit code appear. They work **once** and for **30 minutes**.
 5. Scan the QR code with the child's phone. The phone downloads Aevora Kids and sets itself up. Follow its screens.
 6. When it is done, Aevora Kids opens. In Aevora Parent, the phone appears under **Devices** within a few minutes.
@@ -93,7 +93,7 @@ Do **not** take or send a photo of the QR code.
    cd "$env:USERPROFILE\Downloads\AevoraKids-Windows-v0.1.0"
    ```
 
-7. On **your** phone, in Aevora Parent: **Devices → Add a device →** choose the child **→ Windows laptop or PC**. Note the 8-digit code.
+7. On **your** phone, in Aevora Parent: **Devices →** find the child's name **→ Add a device →** (or, right after adding a child, the **Add … phone or laptop** button on their page) **→ Windows laptop or PC**. Note the 8-digit code.
 8. Type this line, with the child's account name and the code, and press Enter:
 
    ```powershell

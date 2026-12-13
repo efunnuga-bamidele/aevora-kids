@@ -25,12 +25,13 @@ export async function saveChild(childId: string | null, _prev: ChildFormState, f
 
   if (childId === null) {
     // One transaction: child, active enrolment and subjects are all saved or none are.
-    const { error } = await supabase.rpc("add_child", {
+    const { data: newId, error } = await supabase.rpc("add_child", {
       p_name: v.name, p_birth_year: v.birthYear, p_profile: v.profileType,
       p_class_level: v.classLevel, p_session: CURRENT_SESSION, p_subject_ids: v.subjectIds,
     });
     if (error) return fail("Could not add the child. Nothing was saved; please try again.");
-    redirect("/");
+    // Straight on to adding their device.
+    redirect(typeof newId === "string" && UUID_RE.test(newId) ? `/children/${newId}?added=1` : "/");
   }
 
   if (!UUID_RE.test(childId)) return fail("Could not save the changes. Please try again.");

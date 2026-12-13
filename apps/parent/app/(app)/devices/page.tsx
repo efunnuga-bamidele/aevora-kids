@@ -37,6 +37,7 @@ async function Devices({ searchParams }: { searchParams: PageProps<"/devices">["
           <section key={c.id}>
             <h2>{c.name}</h2>
             {mine.length === 0 && <p className="muted">No devices yet.</p>}
+            <AddDevice child={c} />
             {mine.map((d) => (
               <div key={d.id} className={d.owner_status === "retired" ? "card retired" : "card"}>
                 <div className="row">
