@@ -9,6 +9,8 @@ namespace Novrin.Agent;
 public sealed class AgentHost
 {
     public const string ServiceName = "NovrinAgent";
+    /// <summary>Application event log source for the service and the updater.</summary>
+    public const string EventLogSource = "Novrin.Agent";
 
     public static readonly string DataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Novrin");
     public static string RulesPath => Path.Combine(DataDir, "rules.json");
