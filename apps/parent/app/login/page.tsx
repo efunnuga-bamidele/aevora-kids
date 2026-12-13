@@ -16,7 +16,7 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
         {/* GOOGLE SIGN-IN: add a "Continue with Google" button here (supabase.auth.signInWithOAuth,
             provider "google", redirectTo `${origin}/auth/callback`). Planned for a later slice. */}
       </div>
-      <p className="auth-foot muted">No password needed. We email you a link and a 6-digit code.</p>
+      <p className="auth-foot muted">No password needed. We email you a link and a 6&#8209;digit code.</p>
     </main>
   );
 }
