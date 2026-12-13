@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Shown for the moment before the WebView draws the website. -->
-    <style name="Theme.AevoraParent" parent="@android:style/Theme.Material.Light.NoActionBar">
+    <style name="Theme.NovrinParent" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/splash_background</item>
         <item name="android:statusBarColor">@color/system_bar</item>
         <item name="android:navigationBarColor">@color/system_bar</item>

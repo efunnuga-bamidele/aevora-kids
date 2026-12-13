@@ -32,7 +32,7 @@ const COMMANDS = new Set(['LOCK', 'UNLOCK', 'BEDTIME', 'BONUS', 'DATA', 'STATUS'
 
 export function parseSms(text) {
   const tok = text.trim().split(/\s+/);
-  if (!tok.length || tok[0].toUpperCase() !== 'AEVORA') return { result: 'not_aevora' };
+  if (!tok.length || tok[0].toUpperCase() !== 'NOVRIN') return { result: 'not_novrin' };
   if (tok.length < 2) return { result: 'unknown_command' };
   const cmd = tok[1].toUpperCase();
   if (!COMMANDS.has(cmd)) return { result: 'unknown_command' };
@@ -88,7 +88,7 @@ export function rolloverExpired(balance, rolloverCap = 60) {
 
 // ---------- 3. data limits ----------
 
-export const ALWAYS_ALLOWED = new Set(['aevora', 'whatsapp_approved', 'calls_sms']);
+export const ALWAYS_ALLOWED = new Set(['novrin', 'whatsapp_approved', 'calls_sms']);
 
 /** Monday = 1 ... Sunday = 7 for a YYYY-MM-DD date. */
 export function isoWeekday(date) {
@@ -155,7 +155,7 @@ export function canonicalPayload(payload) {
 }
 
 export function commandMessage(cmd) {
-  return ['aevora-command-v1', cmd.id, cmd.device_id, cmd.kind, canonicalPayload(cmd.payload)].join('\n');
+  return ['novrin-command-v1', cmd.id, cmd.device_id, cmd.kind, canonicalPayload(cmd.payload)].join('\n');
 }
 
 export function commandSignature(key, cmd) {

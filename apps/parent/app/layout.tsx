@@ -2,11 +2,11 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Aevora Parent",
-  description: "Manage your children's learning on Aevora Kids.",
-  applicationName: "Aevora Parent",
+  title: "Novrin Parent",
+  description: "Manage your children's learning on Novrin Kids.",
+  applicationName: "Novrin Parent",
   icons: { apple: "/icons/apple-touch-icon.png" },
-  appleWebApp: { capable: true, title: "Aevora Parent", statusBarStyle: "default" },
+  appleWebApp: { capable: true, title: "Novrin Parent", statusBarStyle: "default" },
 };
 
 // viewportFit "cover" lets the CSS read env(safe-area-inset-*) in the Android app WebView and installed PWA.

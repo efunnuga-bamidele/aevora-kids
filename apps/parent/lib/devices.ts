@@ -3,7 +3,7 @@
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Platforms a parent can enrol from Aevora Parent (iPad comes later). */
+/** Platforms a parent can enrol from Novrin Parent (iPad comes later). */
 export const ENROL_PLATFORMS = ["android", "windows"] as const;
 export type EnrolPlatform = (typeof ENROL_PLATFORMS)[number];
 export const PLATFORM_LABELS: Record<string, string> = { android: "Android phone", windows: "Windows laptop", ipad: "iPad" };
@@ -56,7 +56,7 @@ export const SMS_LABELS: Record<SmsChoice, string> = {
   DATA_ADD: "Add data (MB)", DATA_ON: "Data on", DATA_OFF: "Data off", STATUS: "Status",
 };
 
-/** The SMS words between "AEVORA" and the code, e.g. "BONUS 30" or "DATA +50". */
+/** The SMS words between "NOVRIN" and the code, e.g. "BONUS 30" or "DATA +50". */
 export function smsBody(choice: string, amount: string): { ok: true; body: string } | { ok: false; error: string } {
   const n = /^\d{1,6}$/.test(amount.trim()) ? Number(amount.trim()) : NaN;
   switch (choice) {

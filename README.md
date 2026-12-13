@@ -1,4 +1,4 @@
-# Aevora Kids
+# Novrin Kids
 
 A family learning and parental-control system for Nigerian school children: the full school curriculum class by class, study techniques, and fun time earned by real learning, all managed by parents from anywhere.
 
@@ -17,10 +17,10 @@ A family learning and parental-control system for Nigerian school children: the 
 
 | App | Runs on | For |
 |---|---|---|
-| **Aevora Kids for Android** | Children's Android phones | Children |
-| **Aevora Kids for Windows** | Children's Windows laptops | Children |
-| **Aevora Kids web app** | iPad and any browser | Children |
-| **Aevora Parent** | Any phone or browser | Parents |
+| **Novrin Kids for Android** | Children's Android phones | Children |
+| **Novrin Kids for Windows** | Children's Windows laptops | Children |
+| **Novrin Kids web app** | iPad and any browser | Children |
+| **Novrin Parent** | Any phone or browser | Parents |
 
 ## Documents
 

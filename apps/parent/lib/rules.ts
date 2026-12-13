@@ -35,14 +35,14 @@ export function acceptTotp(secret: Uint8Array, unixSeconds: number, code: string
 export type SmsCommand = "LOCK" | "UNLOCK" | "BEDTIME" | "BONUS" | "DATA" | "STATUS";
 export type ParsedSms =
   | { result: "ok"; command: SmsCommand; argument: string | null; code: string }
-  | { result: "not_aevora" | "unknown_command" | "bad_argument" | "bad_code_format" };
+  | { result: "not_novrin" | "unknown_command" | "bad_argument" | "bad_code_format" };
 
 const COMMANDS = new Set<string>(["LOCK", "UNLOCK", "BEDTIME", "BONUS", "DATA", "STATUS"]);
 const NO_ARG = new Set<string>(["LOCK", "UNLOCK", "BEDTIME", "STATUS"]);
 
 export function parseSms(text: string): ParsedSms {
   const tok = text.trim().split(/\s+/);
-  if (!tok.length || tok[0].toUpperCase() !== "AEVORA") return { result: "not_aevora" };
+  if (!tok.length || tok[0].toUpperCase() !== "NOVRIN") return { result: "not_novrin" };
   if (tok.length < 2) return { result: "unknown_command" };
   const cmd = tok[1].toUpperCase();
   if (!COMMANDS.has(cmd)) return { result: "unknown_command" };
@@ -99,7 +99,7 @@ export function rolloverExpired(balance: number, rolloverCap = 60): number {
 
 // ---------- 3. data limits ----------
 
-export const ALWAYS_ALLOWED = new Set(["aevora", "whatsapp_approved", "calls_sms"]);
+export const ALWAYS_ALLOWED = new Set(["novrin", "whatsapp_approved", "calls_sms"]);
 
 export type DataRule =
   | { kind: "strict_allow"; app: string }

@@ -7,7 +7,7 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
     <main className="auth">
       <div className="auth-head">
         <BrandMark size={64} />
-        <h1>Aevora Parent</h1>
+        <h1>Novrin Parent</h1>
         <p className="muted">Look after your children&apos;s learning and devices.</p>
       </div>
       <div className="card auth-card">

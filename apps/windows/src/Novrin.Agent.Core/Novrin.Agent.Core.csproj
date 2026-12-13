@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Platform-neutral agent logic, so it can be unit-tested on Linux CI. Windows-only code lives in Novrin.Agent. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Novrin.Agent.Core</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Novrin.Rules\Novrin.Rules.csproj" />
+  </ItemGroup>
+
+</Project>

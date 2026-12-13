@@ -40,7 +40,7 @@ async function Children() {
     return (
       <div className="card empty">
         <p><strong>No children yet</strong></p>
-        <p className="muted">Add each child with their class, so Aevora can set up their subjects.</p>
+        <p className="muted">Add each child with their class, so Novrin can set up their subjects.</p>
         <Link className="btn" href="/children/new">Add child</Link>
       </div>
     );

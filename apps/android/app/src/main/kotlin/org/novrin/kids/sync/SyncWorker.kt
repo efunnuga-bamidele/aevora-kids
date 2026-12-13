@@ -1,0 +1,126 @@
+package org.novrin.kids.sync
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.os.BatteryManager
+import android.os.Build
+import android.util.Log
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.novrin.kids.BuildConfig
+import org.novrin.kids.policy.AndroidDevicePolicyGateway
+import org.novrin.kids.policy.PolicyManager
+import org.novrin.kids.store.KeystoreStore
+import org.novrin.kids.store.Settings
+import org.novrin.kids.update.UpdateWorker
+import org.novrin.kids.update.Updater
+import org.novrin.kids.update.deviceInstallRestriction
+import java.util.concurrent.TimeUnit
+
+/**
+ * Redeems a pending setup code, then runs one [SyncEngine] cycle.
+ *
+ * Network policy (DEVICE_SYNC.md section 3), all through WorkManager, no foreground service:
+ * - a unique periodic job every 15 minutes (WorkManager's minimum) on any network: the mobile-data rate;
+ * - on Wi-Fi a self-renewing one-off job 60 s after each run, constrained to an unmetered network. Off Wi-Fi it
+ *   simply waits; it resumes when Wi-Fi returns. Doze can stretch the 60 s while the screen is off.
+ * - on mobile data the rules are fetched only when due (SyncEngine.rulesDue), to save data;
+ * - every run takes [SyncLock] (inside SyncEngine and Enroller), so overlapping jobs run one after another;
+ * - "now" runs after enrolment, boot and setup are plain one-off jobs, not expedited: expedited work on
+ *   Android 10 and 11 needs a foreground-service notification.
+ */
+class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        val settings = Settings(KeystoreStore(applicationContext))
+        val backend = backend(settings)
+        try {
+            // A self-update killed between lifting the install restriction and committing never puts it back itself.
+            if (Updater.recoverAbandonedInstall(deviceInstallRestriction(applicationContext, settings))) {
+                Log.i(TAG, "put back the install restriction of an abandoned update")
+            }
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "install restriction check failed", e)
+        }
+        try {
+            settings.pendingEnrolCode?.let { code ->
+                val outcome = Enroller(backend, settings).enrol(code, Build.MODEL)
+                Log.i(TAG, "enrolment from setup code: $outcome")
+                when (outcome) {
+                    Enroller.Outcome.OFFLINE, Enroller.Outcome.TRY_LATER, Enroller.Outcome.SERVER_ERROR -> return@withContext Result.retry()
+                    // The status screen offers "Enter setup code" from here on.
+                    else -> settings.pendingEnrolCode = null
+                }
+            }
+            val policy = PolicyManager(AndroidDevicePolicyGateway(applicationContext), settings)
+            val outcome = SyncEngine(backend, settings, policy, Clock(System::currentTimeMillis), ::battery, { policy.isUninstallBlocked() }, ::isMetered).cycle()
+            Log.i(TAG, "sync: $outcome")
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "sync failed", e)
+        } finally {
+            if (inputData.getBoolean(KEY_FAST, false) || isUnmetered()) scheduleFast(applicationContext, renew = inputData.getBoolean(KEY_FAST, false))
+        }
+        Result.success()
+    }
+
+    private fun battery(): Int? =
+        (applicationContext.getSystemService(Context.BATTERY_SERVICE) as BatteryManager)
+            .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it in 0..100 }
+
+    private fun isMetered(): Boolean =
+        (applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered
+
+    private fun isUnmetered(): Boolean {
+        val cm = applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        return cm.activeNetwork != null && !cm.isActiveNetworkMetered
+    }
+
+    companion object {
+        private const val TAG = "NovrinSync"
+        private const val PERIODIC = "novrin-sync-periodic"
+        private const val FAST = "novrin-sync-wifi"
+        private const val NOW = "novrin-sync-now"
+        private const val KEY_FAST = "fast"
+
+        fun backend(settings: Settings) =
+            Backend(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY, UrlConnectionHttp(), Clock(System::currentTimeMillis), settings)
+
+        private fun connected(type: NetworkType) = Constraints.Builder().setRequiredNetworkType(type).build()
+
+        /** Starts the 15-minute job (kept if already scheduled) and a sync as soon as there is a network. */
+        fun syncNow(context: Context) {
+            val wm = WorkManager.getInstance(context)
+            wm.enqueueUniquePeriodicWork(
+                PERIODIC, ExistingPeriodicWorkPolicy.KEEP,
+                PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES).setConstraints(connected(NetworkType.CONNECTED)).build(),
+            )
+            wm.enqueueUniqueWork(
+                NOW, ExistingWorkPolicy.REPLACE,
+                OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(connected(NetworkType.CONNECTED)).build(),
+            )
+            // Boot, provisioning and enrolment all come through here: also check for an app update (Wi-Fi only).
+            UpdateWorker.schedule(context)
+        }
+
+        /** The Wi-Fi loop. From inside the loop the next run is appended (REPLACE would cancel the running one). */
+        private fun scheduleFast(context: Context, renew: Boolean) {
+            val request = OneTimeWorkRequestBuilder<SyncWorker>()
+                .setInitialDelay(60, TimeUnit.SECONDS)
+                .setConstraints(connected(NetworkType.UNMETERED))
+                .setInputData(workDataOf(KEY_FAST to true))
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                FAST, if (renew) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP, request,
+            )
+        }
+    }
+}

@@ -14,10 +14,10 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
-      - name: Shared rules vectors (Aevora.Rules.Tests)
-        run: dotnet test apps/windows/tests/Aevora.Rules.Tests/Aevora.Rules.Tests.csproj --logger "console;verbosity=normal"
-      - name: Agent logic (Aevora.Agent.Tests)
-        run: dotnet test apps/windows/tests/Aevora.Agent.Tests/Aevora.Agent.Tests.csproj --logger "console;verbosity=normal"
+      - name: Shared rules vectors (Novrin.Rules.Tests)
+        run: dotnet test apps/windows/tests/Novrin.Rules.Tests/Novrin.Rules.Tests.csproj --logger "console;verbosity=normal"
+      - name: Agent logic (Novrin.Agent.Tests)
+        run: dotnet test apps/windows/tests/Novrin.Agent.Tests/Novrin.Agent.Tests.csproj --logger "console;verbosity=normal"
 
   windows-build:
     runs-on: windows-latest
@@ -57,13 +57,13 @@ jobs:
           }
           if ($failed) { throw 'Install script lint failed' }
       - name: Build solution
-        run: dotnet build apps/windows/Aevora.Windows.sln -c Release
+        run: dotnet build apps/windows/Novrin.Windows.sln -c Release
       - name: Test solution
-        run: dotnet test apps/windows/Aevora.Windows.sln -c Release --no-build
+        run: dotnet test apps/windows/Novrin.Windows.sln -c Release --no-build
       - name: Publish agent and tray (win-x64, self-contained)
         run: |
-          dotnet publish apps/windows/src/Aevora.Agent/Aevora.Agent.csproj -c Release -r win-x64 --self-contained true -o publish/agent
-          dotnet publish apps/windows/src/Aevora.Tray/Aevora.Tray.csproj -c Release -r win-x64 --self-contained true -o publish/tray
+          dotnet publish apps/windows/src/Novrin.Agent/Novrin.Agent.csproj -c Release -r win-x64 --self-contained true -o publish/agent
+          dotnet publish apps/windows/src/Novrin.Tray/Novrin.Tray.csproj -c Release -r win-x64 --self-contained true -o publish/tray
           Copy-Item apps/windows/install/*.ps1 publish/
       - name: Install and uninstall on the runner (smoke test, Windows PowerShell 5.1)
         shell: powershell
@@ -73,41 +73,41 @@ jobs:
           function Check([bool] $ok, [string] $what) { if (-not $ok) { throw "FAILED: $what" }; Write-Host "ok: $what" }
           # Start-Service waits forever while a service stays in StartPending; this waits at most 60 s and shows why.
           function Start-AgentBounded {
-            $svc = Get-Service AevoraAgent
+            $svc = Get-Service NovrinAgent
             $svc.Start()
             try { $svc.WaitForStatus('Running', [TimeSpan]::FromSeconds(60)) }
             catch {
-              Write-Host "AevoraAgent did not reach Running: $((Get-Service AevoraAgent).Status)"
+              Write-Host "NovrinAgent did not reach Running: $((Get-Service NovrinAgent).Status)"
               Get-WinEvent -LogName Application -MaxEvents 40 -ErrorAction SilentlyContinue |
-                Where-Object { $_.ProviderName -match 'Aevora|\.NET Runtime|Application Error' } |
+                Where-Object { $_.ProviderName -match 'Novrin|\.NET Runtime|Application Error' } |
                 ForEach-Object { Write-Host "[$($_.TimeCreated)] $($_.ProviderName): $($_.Message)" }
               throw 'FAILED: service start timed out'
             }
           }
-          $user = 'aevorasmoke'
+          $user = 'novrinsmoke'
           # A prepared secrets file (test-only -SecretsFile), so the smoke test never uses a real setup code.
           function New-Hex([int] $n) { -join (1..$n | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) }) }
           $deviceId = [guid]::NewGuid().ToString()
           $commandKey = New-Hex 64
           $totp = New-Hex 40
-          $secretsFile = Join-Path $env:RUNNER_TEMP 'aevora-secrets.json'
-          @{ device_id = $deviceId; child_id = [guid]::NewGuid().ToString(); email = "device-$deviceId@devices.aevora.invalid"
+          $secretsFile = Join-Path $env:RUNNER_TEMP 'novrin-secrets.json'
+          @{ device_id = $deviceId; child_id = [guid]::NewGuid().ToString(); email = "device-$deviceId@devices.novrin.invalid"
              password = New-Hex 43; hotp_secret_hex = New-Hex 40; totp_secret_hex = $totp; command_key_hex = $commandKey
              parent_numbers = @('+2348031234567'); time_zone = 'Africa/Lagos' } | ConvertTo-Json | Set-Content -Path $secretsFile -Encoding ASCII
           $password = ConvertTo-SecureString ('Aa1!' + [guid]::NewGuid().ToString('N')) -AsPlainText -Force
-          $installDir = 'C:\Program Files\Aevora'
-          $dataDir = Join-Path $env:ProgramData 'Aevora'
+          $installDir = 'C:\Program Files\Novrin'
+          $dataDir = Join-Path $env:ProgramData 'Novrin'
           $safeBoot = 'HKLM:\SYSTEM\CurrentControlSet\Control\SafeBoot'
           $hosts = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
 
           # An existing administrator account is refused, and nothing is installed.
-          New-LocalUser -Name 'aevoraadmin' -Password $password | Out-Null
-          Add-LocalGroupMember -SID 'S-1-5-32-544' -Member 'aevoraadmin'
+          New-LocalUser -Name 'novrinadmin' -Password $password | Out-Null
+          Add-LocalGroupMember -SID 'S-1-5-32-544' -Member 'novrinadmin'
           $refused = $false
-          try { & ./publish/install.ps1 -ChildUser 'aevoraadmin' -SecretsFile $secretsFile } catch { $refused = $_.Exception.Message -like '*is an administrator*' }
+          try { & ./publish/install.ps1 -ChildUser 'novrinadmin' -SecretsFile $secretsFile } catch { $refused = $_.Exception.Message -like '*is an administrator*' }
           Check $refused 'admin child account refused'
-          Check (-not (Get-Service AevoraAgent -ErrorAction SilentlyContinue)) 'nothing installed after refusal'
-          Remove-LocalUser -Name 'aevoraadmin'
+          Check (-not (Get-Service NovrinAgent -ErrorAction SilentlyContinue)) 'nothing installed after refusal'
+          Remove-LocalUser -Name 'novrinadmin'
 
           # Not enrolled and no setup code, or a code that is not 8 digits: refused before anything is installed (and
           # before any network call).
@@ -117,11 +117,11 @@ jobs:
             $installArgs = $case.args
             try { & ./publish/install.ps1 -ChildUser $user -ChildPassword $password @installArgs } catch { $refused = $_.Exception.Message -like $case.expect; Write-Host "refused: $($_.Exception.Message)" }
             Check $refused "$($case.what) refused"
-            Check (-not (Get-Service AevoraAgent -ErrorAction SilentlyContinue) -and -not (Get-LocalUser -Name $user -ErrorAction SilentlyContinue) -and -not (Test-Path $dataDir)) "nothing installed after $($case.what)"
+            Check (-not (Get-Service NovrinAgent -ErrorAction SilentlyContinue) -and -not (Get-LocalUser -Name $user -ErrorAction SilentlyContinue) -and -not (Test-Path $dataDir)) "nothing installed after $($case.what)"
           }
 
           # A junction planted at the data folder before installation is removed (not followed) and replaced.
-          $planted = Join-Path $env:TEMP 'aevora-planted'
+          $planted = Join-Path $env:TEMP 'novrin-planted'
           New-Item -ItemType Directory -Path $planted -Force | Out-Null
           Set-Content -Path (Join-Path $planted 'keep.txt') -Value 'not ours'
           New-Item -ItemType Junction -Path $dataDir -Target $planted | Out-Null
@@ -135,20 +135,20 @@ jobs:
           $sid = (Get-LocalUser -Name $user).SID.Value
           Check (-not (Get-LocalGroupMember -SID 'S-1-5-32-544' | Where-Object { $_.SID.Value -eq $sid })) 'child is not an administrator'
           Check ([bool](Get-LocalGroupMember -SID 'S-1-5-32-545' | Where-Object { $_.SID.Value -eq $sid })) 'child is in Users'
-          $svc = Get-CimInstance Win32_Service -Filter "Name='AevoraAgent'"
+          $svc = Get-CimInstance Win32_Service -Filter "Name='NovrinAgent'"
           Check ($svc.State -eq 'Running') 'service running'
           Check ($svc.StartMode -eq 'Auto' -and -not $svc.DelayedAutoStart) 'automatic start, not delayed'
           Check ($svc.StartName -eq 'LocalSystem') 'runs as LocalSystem'
-          Check ($svc.PathName -eq ('"' + $installDir + '\Agent\Aevora.Agent.exe"')) 'service path quoted'
-          Check ((sc.exe qfailure AevoraAgent | Out-String) -match 'RESTART -- Delay = 5000') 'restart on failure'
-          $sd = (sc.exe sdshow AevoraAgent | Out-String).Trim()
+          Check ($svc.PathName -eq ('"' + $installDir + '\Agent\Novrin.Agent.exe"')) 'service path quoted'
+          Check ((sc.exe qfailure NovrinAgent | Out-String) -match 'RESTART -- Delay = 5000') 'restart on failure'
+          $sd = (sc.exe sdshow NovrinAgent | Out-String).Trim()
           Write-Host "service SDDL: $sd"
           $userAces = [regex]::Matches($sd, '\(A;[^;]*;([A-Z]*);[^;]*;[^;]*;(IU|SU|BU|AU|WD)\)')
           Check ($userAces.Count -ge 1) 'service grants interactive users read access'
           $granted = @($userAces | ForEach-Object { $r = $_.Groups[1].Value; for ($j = 0; $j -lt $r.Length; $j += 2) { $r.Substring($j, 2) } })
           Check (-not ($granted | Where-Object { $_ -in 'WP', 'RP', 'DT', 'DC', 'SD', 'WD', 'WO' })) "standard users cannot stop, start, pause, reconfigure or delete the service (granted: $($granted -join ' '))"
-          foreach ($mode in 'Minimal', 'Network') { Check ((Get-Item "$safeBoot\$mode\AevoraAgent").GetValue('') -eq 'Service') "Safe Mode ($mode) registration" }
-          Check ((Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run').AevoraTray -eq ('"' + $installDir + '\Tray\Aevora.Tray.exe"')) 'tray Run entry'
+          foreach ($mode in 'Minimal', 'Network') { Check ((Get-Item "$safeBoot\$mode\NovrinAgent").GetValue('') -eq 'Service') "Safe Mode ($mode) registration" }
+          Check ((Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run').NovrinTray -eq ('"' + $installDir + '\Tray\Novrin.Tray.exe"')) 'tray Run entry'
           $secretsAcl = Get-Acl (Join-Path $dataDir 'secrets.json')
           $who = @($secretsAcl.Access | ForEach-Object { $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value } | Sort-Object -Unique)
           Check ($secretsAcl.AreAccessRulesProtected -and (($who -join ',') -eq 'S-1-5-18,S-1-5-32-544')) "secrets.json readable by SYSTEM and Administrators only ($($who -join ','))"
@@ -174,46 +174,46 @@ jobs:
           Check (@((Get-Content (Join-Path $dataDir 'rules.json') -Raw | ConvertFrom-Json).child_accounts) -contains $user) 'child listed in rules.json'
           $usersWrite = (Get-Acl $installDir).Access | Where-Object { $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value -eq 'S-1-5-32-545' -and ($_.FileSystemRights -band [System.Security.AccessControl.FileSystemRights]'Write, Delete, ChangePermissions, TakeOwnership') }
           Check (-not $usersWrite) 'Users cannot write to the install folder'
-          for ($i = 0; $i -lt 30 -and -not (Select-String -Path $hosts -SimpleMatch '# BEGIN Aevora' -Quiet); $i++) { Start-Sleep 1 }
-          Check (Select-String -Path $hosts -SimpleMatch '# BEGIN Aevora' -Quiet) 'service wrote its hosts block'
+          for ($i = 0; $i -lt 30 -and -not (Select-String -Path $hosts -SimpleMatch '# BEGIN Novrin' -Quiet); $i++) { Start-Sleep 1 }
+          Check (Select-String -Path $hosts -SimpleMatch '# BEGIN Novrin' -Quiet) 'service wrote its hosts block'
 
           & ./publish/uninstall.ps1
           & ./publish/uninstall.ps1
-          Check (-not (Get-Service AevoraAgent -ErrorAction SilentlyContinue)) 'service removed'
-          foreach ($mode in 'Minimal', 'Network') { Check (-not (Test-Path "$safeBoot\$mode\AevoraAgent")) "Safe Mode ($mode) registration removed" }
-          Check (-not (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run' -Name AevoraTray -ErrorAction SilentlyContinue)) 'tray Run entry removed'
+          Check (-not (Get-Service NovrinAgent -ErrorAction SilentlyContinue)) 'service removed'
+          foreach ($mode in 'Minimal', 'Network') { Check (-not (Test-Path "$safeBoot\$mode\NovrinAgent")) "Safe Mode ($mode) registration removed" }
+          Check (-not (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run' -Name NovrinTray -ErrorAction SilentlyContinue)) 'tray Run entry removed'
           Check (-not (Test-Path $installDir)) 'install folder removed'
           Check (-not (Test-Path $dataDir)) 'data folder removed'
-          Check (-not (Select-String -Path $hosts -SimpleMatch '# BEGIN Aevora' -Quiet)) 'hosts block removed'
+          Check (-not (Select-String -Path $hosts -SimpleMatch '# BEGIN Novrin' -Quiet)) 'hosts block removed'
           Check ([bool](Get-LocalUser -Name $user -ErrorAction SilentlyContinue)) 'child account kept'
 
           # An install that fails after enrolment (a program file held open, so copying the programs throws) has already
           # stored its keys: secrets.json is there with the protected ACL, and running the installer again without a code
           # succeeds and keeps the same device_id. A different secrets file stands in for a second enrolment.
           $deviceId2 = [guid]::NewGuid().ToString()
-          $secretsFile2 = Join-Path $env:RUNNER_TEMP 'aevora-secrets2.json'
-          @{ device_id = $deviceId2; child_id = [guid]::NewGuid().ToString(); email = "device-$deviceId2@devices.aevora.invalid"
+          $secretsFile2 = Join-Path $env:RUNNER_TEMP 'novrin-secrets2.json'
+          @{ device_id = $deviceId2; child_id = [guid]::NewGuid().ToString(); email = "device-$deviceId2@devices.novrin.invalid"
              password = New-Hex 43; hotp_secret_hex = New-Hex 40; totp_secret_hex = (New-Hex 40); command_key_hex = (New-Hex 64)
              parent_numbers = @('+2348031234567'); time_zone = 'Africa/Lagos' } | ConvertTo-Json | Set-Content -Path $secretsFile2 -Encoding ASCII
           New-Item -ItemType Directory -Path (Join-Path $installDir 'Agent') -Force | Out-Null
-          $held = [System.IO.File]::Open((Join-Path $installDir 'Agent\Aevora.Agent.exe'), 'Create', 'ReadWrite', 'None')
+          $held = [System.IO.File]::Open((Join-Path $installDir 'Agent\Novrin.Agent.exe'), 'Create', 'ReadWrite', 'None')
           $failedLate = $false
           try { & ./publish/install.ps1 -ChildUser $user -SecretsFile $secretsFile2 } catch { $failedLate = $true; Write-Host "failed as planned: $($_.Exception.Message)" }
           finally { $held.Dispose() }
           Check $failedLate 'install with a program file held open fails after enrolment'
-          Check (-not (Get-Service AevoraAgent -ErrorAction SilentlyContinue)) 'failed install: no service created'
+          Check (-not (Get-Service NovrinAgent -ErrorAction SilentlyContinue)) 'failed install: no service created'
           $keptAcl = Get-Acl (Join-Path $dataDir 'secrets.json')
           Check ((Get-Content (Join-Path $dataDir 'secrets.json') -Raw | ConvertFrom-Json).device_id -eq $deviceId2) 'failed install: secrets.json already written'
           Check ($keptAcl.AreAccessRulesProtected -and ((Sids $keptAcl) -join ',') -eq 'S-1-5-18,S-1-5-32-544') 'failed install: secrets.json has the protected ACL'
           & ./publish/install.ps1 -ChildUser $user
           Check ((Get-Content (Join-Path $dataDir 'secrets.json') -Raw | ConvertFrom-Json).device_id -eq $deviceId2) 'rerun without a code keeps the same device_id'
-          Check ((Get-Service AevoraAgent).Status -eq 'Running') 'rerun without a code: service running'
+          Check ((Get-Service NovrinAgent).Status -eq 'Running') 'rerun without a code: service running'
           & ./publish/uninstall.ps1
           Check (-not (Test-Path $dataDir) -and -not (Test-Path $installDir)) 'rerun case cleaned up'
           Remove-Item -LiteralPath $secretsFile2 -Force
 
           # A folder outside the data folder that a planted junction points to: it must never be changed or emptied.
-          $marker = Join-Path $env:TEMP 'aevora-marker'
+          $marker = Join-Path $env:TEMP 'novrin-marker'
           New-Item -ItemType Directory -Path $marker -Force | Out-Null
           Set-Content -Path (Join-Path $marker 'marker.txt') -Value 'must survive'
           function Get-MarkerSddl { (Get-Acl $marker).Sddl + '|' + (Get-Acl (Join-Path $marker 'marker.txt')).Sddl }
@@ -222,7 +222,7 @@ jobs:
             $after = Get-MarkerSddl
             Check ($after -eq $before) "$when`: junction target's ACLs unchanged (before $before; after $after)"
           }
-          function Get-Aside { @(Get-ChildItem -LiteralPath $env:ProgramData -Directory -Force -Filter 'Aevora.untrusted-*') }
+          function Get-Aside { @(Get-ChildItem -LiteralPath $env:ProgramData -Directory -Force -Filter 'Novrin.untrusted-*') }
           function Check-Aside([string] $when, [int] $countBefore) {
             $aside = Get-Aside
             Check ($aside.Count -eq $countBefore + 1) "$when`: planted folder renamed aside ($($aside.Name -join ', '))"
@@ -266,12 +266,12 @@ jobs:
           Check-SecureDataFolder 'installer'
           Check-Aside 'installer' $asideBefore
           Check-Marker 'installer' $markerBefore
-          Check ((Get-Service AevoraAgent).Status -eq 'Running') 'installer: service running after replacing a deny-ACL folder'
+          Check ((Get-Service NovrinAgent).Status -eq 'Running') 'installer: service running after replacing a deny-ACL folder'
 
           # The service does the same at start (through a handle, with backup/restore/take-ownership privileges), with the
           # installer not involved.
-          Stop-Service AevoraAgent -Force
-          Get-Process -Name 'Aevora.Agent' -ErrorAction SilentlyContinue | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue
+          Stop-Service NovrinAgent -Force
+          Get-Process -Name 'Novrin.Agent' -ErrorAction SilentlyContinue | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue
           Remove-Item -LiteralPath $dataDir -Recurse -Force
           Write-Host 'step: plant deny folder before a bare service start'
           New-DenyFolder
@@ -280,14 +280,14 @@ jobs:
           Start-AgentBounded
           for ($i = 0; $i -lt 30 -and (Test-Path (Join-Path $dataDir 'sub')); $i++) { Start-Sleep 1 }
           Start-Sleep 3
-          Check ((Get-Service AevoraAgent).Status -eq 'Running') 'service: still running after replacing a deny-ACL folder'
+          Check ((Get-Service NovrinAgent).Status -eq 'Running') 'service: still running after replacing a deny-ACL folder'
           Check-SecureDataFolder 'service'
           Check-Aside 'service' $asideBefore
           Check-Marker 'service' $markerBefore
 
           # A junction planted at the data folder before a bare service start is deleted as a link, never followed.
-          Stop-Service AevoraAgent -Force
-          Get-Process -Name 'Aevora.Agent' -ErrorAction SilentlyContinue | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue
+          Stop-Service NovrinAgent -Force
+          Get-Process -Name 'Novrin.Agent' -ErrorAction SilentlyContinue | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue
           Remove-Item -LiteralPath $dataDir -Recurse -Force
           Write-Host 'step: plant a junction to the marker folder before a bare service start'
           New-Item -ItemType Junction -Path $dataDir -Target $marker | Out-Null
@@ -295,40 +295,40 @@ jobs:
           Start-AgentBounded
           for ($i = 0; $i -lt 30 -and ((Get-Item $dataDir -Force).Attributes -band [System.IO.FileAttributes]::ReparsePoint); $i++) { Start-Sleep 1 }
           Start-Sleep 3
-          Check ((Get-Service AevoraAgent).Status -eq 'Running') 'service: still running after replacing a junction'
+          Check ((Get-Service NovrinAgent).Status -eq 'Running') 'service: still running after replacing a junction'
           Check (-not ((Get-Item $dataDir -Force).Attributes -band [System.IO.FileAttributes]::ReparsePoint)) 'service: planted junction replaced by a real data folder'
           Check (-not (Test-Path (Join-Path $dataDir 'marker.txt'))) 'service (junction): marker not in the new folder'
           Check-SecureDataFolder 'service (junction)'
           Check-Marker 'service (junction)' $markerBefore
 
           & ./publish/uninstall.ps1
-          Check (-not (Get-Service AevoraAgent -ErrorAction SilentlyContinue)) 'service removed again'
+          Check (-not (Get-Service NovrinAgent -ErrorAction SilentlyContinue)) 'service removed again'
           Check (-not (Test-Path $dataDir)) 'data folder removed again'
           Remove-Item -LiteralPath $planted -Recurse -Force
           Remove-Item -LiteralPath $marker -Recurse -Force
           Remove-Item -LiteralPath $secretsFile -Force
-      - name: Release bootstrap (Install-AevoraKids.ps1 parses; verify passes untouched, refuses tampered)
+      - name: Release bootstrap (Install-NovrinKids.ps1 parses; verify passes untouched, refuses tampered)
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
           $tokens = $null; $parseErrors = $null
-          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path publish/Install-AevoraKids.ps1).ProviderPath, [ref]$tokens, [ref]$parseErrors) | Out-Null
-          if ($parseErrors.Count -gt 0) { $parseErrors | ForEach-Object { Write-Host "::error::$($_.Message)" }; throw 'Install-AevoraKids.ps1 does not parse' }
-          Write-Host 'ok: Install-AevoraKids.ps1 parses with no errors'
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path publish/Install-NovrinKids.ps1).ProviderPath, [ref]$tokens, [ref]$parseErrors) | Out-Null
+          if ($parseErrors.Count -gt 0) { $parseErrors | ForEach-Object { Write-Host "::error::$($_.Message)" }; throw 'Install-NovrinKids.ps1 does not parse' }
+          Write-Host 'ok: Install-NovrinKids.ps1 parses with no errors'
           ./scripts/New-Sha256Sums.ps1 -Root publish
           $good = Join-Path $env:RUNNER_TEMP 'verify-good'
           $bad = Join-Path $env:RUNNER_TEMP 'verify-bad'
           Copy-Item -Recurse publish $good
           Copy-Item -Recurse publish $bad
           # Untouched copy: verification must succeed.
-          & powershell -ExecutionPolicy Bypass -File (Join-Path $good 'Install-AevoraKids.ps1') -ChildUser verifyonly -WhatIfVerifyOnly
+          & powershell -ExecutionPolicy Bypass -File (Join-Path $good 'Install-NovrinKids.ps1') -ChildUser verifyonly -WhatIfVerifyOnly
           if ($LASTEXITCODE -ne 0) { throw 'FAILED: untouched copy did not verify' }
           Write-Host 'ok: untouched copy verifies'
           # Tampered copy (one byte appended to one file after SHA256SUMS.txt was made): verification must refuse.
           $victim = Get-ChildItem (Join-Path $bad 'agent') -File | Select-Object -First 1
           $ErrorActionPreference = 'Continue'   # the child's red error text on stderr must not end this step
           [System.IO.File]::AppendAllText($victim.FullName, 'x')
-          $out = & powershell -ExecutionPolicy Bypass -File (Join-Path $bad 'Install-AevoraKids.ps1') -ChildUser verifyonly -WhatIfVerifyOnly 2>&1 | Out-String
+          $out = & powershell -ExecutionPolicy Bypass -File (Join-Path $bad 'Install-NovrinKids.ps1') -ChildUser verifyonly -WhatIfVerifyOnly 2>&1 | Out-String
           $code = $LASTEXITCODE
           Write-Host $out
           if ($code -eq 0) { throw 'FAILED: tampered copy was accepted' }
@@ -338,12 +338,12 @@ jobs:
           Remove-Item -LiteralPath $victim.FullName
           Copy-Item (Join-Path $good ('agent/' + $victim.Name)) $victim.FullName
           Set-Content -Path (Join-Path $bad 'extra.txt') -Value 'x'
-          & powershell -ExecutionPolicy Bypass -File (Join-Path $bad 'Install-AevoraKids.ps1') -ChildUser verifyonly -WhatIfVerifyOnly *> $null
+          & powershell -ExecutionPolicy Bypass -File (Join-Path $bad 'Install-NovrinKids.ps1') -ChildUser verifyonly -WhatIfVerifyOnly *> $null
           if ($LASTEXITCODE -eq 0) { throw 'FAILED: copy with an unlisted file was accepted' }
           Write-Host 'ok: unlisted extra file refused'
           Remove-Item -Recurse -Force $good, $bad
           exit 0   # the last native call failed on purpose; do not let its exit code become the step's
       - uses: actions/upload-artifact@v7
         with:
-          name: aevora-windows-win-x64
+          name: novrin-windows-win-x64
           path: publish/

@@ -1,13 +1,13 @@
 import type { MetadataRoute } from "next";
 
-// Lets parents add Aevora Parent to the home screen and open it full screen, like an app.
+// Lets parents add Novrin Parent to the home screen and open it full screen, like an app.
 // Served at /manifest.webmanifest; proxy.ts leaves it public because browsers fetch it without cookies.
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "Aevora Parent",
-    short_name: "Aevora",
-    description: "Manage your children's learning on Aevora Kids.",
+    name: "Novrin Parent",
+    short_name: "Novrin",
+    description: "Manage your children's learning on Novrin Kids.",
     start_url: "/",
     scope: "/",
     display: "standalone",

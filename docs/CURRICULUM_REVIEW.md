@@ -69,4 +69,4 @@ English has two topics a week (language + reading/writing/literature) because on
 
 ## How to approve
 
-When a subject has been checked, its file's `"status"` changes from `"draft"` to `"approved"`. Only approved topics will get lessons written and appear for the children. A review screen in Aevora Parent will do this later; for now, tell me which subjects are approved or what to change.
+When a subject has been checked, its file's `"status"` changes from `"draft"` to `"approved"`. Only approved topics will get lessons written and appear for the children. A review screen in Novrin Parent will do this later; for now, tell me which subjects are approved or what to change.

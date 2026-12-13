@@ -3,7 +3,7 @@
 // template is fetched from GitHub at run time. Pure, unit-tested in tests/qr-payload.test.ts.
 // The filled payload holds a live setup code: show it only as a QR code on the parent's screen, never log or store it.
 
-export const RELEASE_REPO = "efunnuga-bamidele/aevora-kids";
+export const RELEASE_REPO = "efunnuga-bamidele/novrin-kids";
 export const DOWNLOAD_PREFIX = `https://github.com/${RELEASE_REPO}/releases/download/`;
 
 const P = "android.app.extra.";
@@ -13,8 +13,8 @@ const CHECKSUM = `${P}PROVISIONING_DEVICE_ADMIN_SIGNATURE_CHECKSUM`;
 const SKIP_ENCRYPTION = `${P}PROVISIONING_SKIP_ENCRYPTION`;
 const EXTRAS = `${P}PROVISIONING_ADMIN_EXTRAS_BUNDLE`;
 const KEYS = [COMPONENT, LOCATION, CHECKSUM, SKIP_ENCRYPTION, EXTRAS];
-const COMPONENT_NAME = "org.aevora.kids/.admin.AevoraAdminReceiver";
-const CODE_KEY = "aevora.enrol_code";
+const COMPONENT_NAME = "org.novrin.kids/.admin.NovrinAdminReceiver";
+const CODE_KEY = "novrin.enrol_code";
 const PLACEHOLDER = "ENROL_CODE";
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string };

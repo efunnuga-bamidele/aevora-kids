@@ -10,10 +10,10 @@
         "payload": {
           "expires_at": "2027-03-10T18:00:00Z"
         },
-        "signature": "72511f2d6f53f059ea7c58cdad252928c8f26c74f550a39f1929b5b4bbc356d8"
+        "signature": "13743b71fb26dd58f61e023e0a8ecf09e3ac8c3743798b9132751b4ed8392521"
       },
       "canonical_payload": "{\"expires_at\":\"2027-03-10T18:00:00Z\"}",
-      "signature": "72511f2d6f53f059ea7c58cdad252928c8f26c74f550a39f1929b5b4bbc356d8"
+      "signature": "13743b71fb26dd58f61e023e0a8ecf09e3ac8c3743798b9132751b4ed8392521"
     },
     {
       "command": {
@@ -24,10 +24,10 @@
           "minutes": 30,
           "expires_at": "2027-03-10T18:00:00Z"
         },
-        "signature": "210040cdd2f354f71fc065447e9e5a37cc84fc706ad268361e22528c2f42796c"
+        "signature": "44fa14328812601deeb3e5191fb4f44b466c6f475b81232023da09e75942cc8e"
       },
       "canonical_payload": "{\"expires_at\":\"2027-03-10T18:00:00Z\",\"minutes\":30}",
-      "signature": "210040cdd2f354f71fc065447e9e5a37cc84fc706ad268361e22528c2f42796c"
+      "signature": "44fa14328812601deeb3e5191fb4f44b466c6f475b81232023da09e75942cc8e"
     },
     {
       "command": {
@@ -39,10 +39,10 @@
           "mb": 50,
           "expires_at": "2027-03-10T18:00:00Z"
         },
-        "signature": "736e303115ff9e343dfd6d6e9716efa280ecb7a7edfee230a6ed9cb18b5b842d"
+        "signature": "907a83b877b74f114633230220b97d1d754d106f5742de68382c86206fb11aa9"
       },
       "canonical_payload": "{\"expires_at\":\"2027-03-10T18:00:00Z\",\"mb\":50,\"mode\":\"add\"}",
-      "signature": "736e303115ff9e343dfd6d6e9716efa280ecb7a7edfee230a6ed9cb18b5b842d"
+      "signature": "907a83b877b74f114633230220b97d1d754d106f5742de68382c86206fb11aa9"
     },
     {
       "command": {
@@ -53,10 +53,10 @@
           "on": true,
           "expires_at": "2027-03-10T18:00:00Z"
         },
-        "signature": "ef89cfecd97b6c29c777d86c7ff707819fb3fb007d6497692bf8884cd0d6589b"
+        "signature": "69d608a1bb040a43db75f236d5d58241f30d43efa1108576eda7cbf918b6b7b4"
       },
       "canonical_payload": "{\"expires_at\":\"2027-03-10T18:00:00Z\",\"on\":true}",
-      "signature": "ef89cfecd97b6c29c777d86c7ff707819fb3fb007d6497692bf8884cd0d6589b"
+      "signature": "69d608a1bb040a43db75f236d5d58241f30d43efa1108576eda7cbf918b6b7b4"
     },
     {
       "command": {
@@ -68,10 +68,10 @@
           "minutes": 5,
           "expires_at": "2027-03-10T18:00:00Z"
         },
-        "signature": "a3db13e05ce2ceebbd744841acc82deb83727a331dfce52f60e88722d6e100ce"
+        "signature": "b043d9bfcb93f39377a8b548cb41025e9b6ad11e1637734db9e976be8aabbdd3"
       },
       "canonical_payload": "{\"expires_at\":\"2027-03-10T18:00:00Z\",\"minutes\":5,\"note\":\"Ọmọ “é”\"}",
-      "signature": "a3db13e05ce2ceebbd744841acc82deb83727a331dfce52f60e88722d6e100ce"
+      "signature": "b043d9bfcb93f39377a8b548cb41025e9b6ad11e1637734db9e976be8aabbdd3"
     }
   ],
   "verify": [
@@ -84,7 +84,7 @@
         "payload": {
           "expires_at": "2027-03-10T18:00:00Z"
         },
-        "signature": "3d8ec31cc51b24a61f1321d5e70efc335f71279b49a3b54431119fc78145173a"
+        "signature": "ff9e1f294ce820bd6a44adbb2a3678083aa76422ec76dc78e34bfa36a67b13c2"
       },
       "now": "2027-03-10T12:00:00Z",
       "expect": "ok"
@@ -99,7 +99,7 @@
           "mode": "off",
           "expires_at": "2027-03-10T18:00:00Z"
         },
-        "signature": "13f753d811a2454660baf8f2a6be663c4801e22d4cb28f36d16e0c3b368b65fa"
+        "signature": "b827f808cc03417b7a89bb65eab81b43e01f53f569a0deefb16459b48bda868b"
       },
       "now": "2027-03-10T12:00:00Z",
       "expect": "ok"
@@ -142,7 +142,7 @@
         "payload": {
           "expires_at": "2027-03-10T18:00:00Z"
         },
-        "signature": "9f88e7c757ad6233379e16c5edb61a0fa8ae794f30da43152e1a4c7be6d69c0a"
+        "signature": "13656f9c717143a283f75cfae38121c9576351b7f960018f77bd52a95e8434e0"
       },
       "now": "2027-03-10T18:00:00Z",
       "expect": "expired"
@@ -157,7 +157,7 @@
           "minutes": 241,
           "expires_at": "2027-03-10T18:00:00Z"
         },
-        "signature": "0e2b9a4ef920d8d5469d836d7c997ed65c9063ed4cff755c7a5d7730846a72d2"
+        "signature": "4ffede0c4430a071b9bbfea136f197dd8acf633a07c61c020116c6e266371d13"
       },
       "now": "2027-03-10T12:00:00Z",
       "expect": "bad_payload"
@@ -172,7 +172,7 @@
           "mode": "add",
           "expires_at": "2027-03-10T18:00:00Z"
         },
-        "signature": "3d140626430048afa98b2907ce0086b0761130677fd4ddfa74272c7f7fd00007"
+        "signature": "3796d60ca978e0257d5a36861cd7f6a1f94f1a82c7bd549c481e97b790500f57"
       },
       "now": "2027-03-10T12:00:00Z",
       "expect": "bad_payload"
@@ -188,7 +188,7 @@
           "note": "x",
           "expires_at": "2027-03-10T18:00:00Z"
         },
-        "signature": "913ad9ff8ba394a1b890b64105f24e1aff3bf558d8b32f8b46489ea12995ada7"
+        "signature": "ae3e6afaf4689a5b930ad8357fa5e0106db1d5aef56112ab21295074d70d09b9"
       },
       "now": "2027-03-10T12:00:00Z",
       "expect": "bad_payload"
@@ -202,7 +202,7 @@
         "payload": {
           "expires_at": "2027-03-10T18:00:00Z"
         },
-        "signature": "d7849fb428b192bfe2b4e5b72a95beff20d55d1b9f198a431c31529b14de61af"
+        "signature": "f1c3557516cf1127dde25e207a0535d535457bed2dacd48d74c7c391a5584884"
       },
       "now": "2027-03-10T12:00:00Z",
       "expect": "unknown_kind"
@@ -214,7 +214,7 @@
         "device_id": "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f",
         "kind": "lock",
         "payload": {},
-        "signature": "2525c0cd2e0f1e984729bb3da99eb50659d67e14d6c2966be74af18bdd82fad4"
+        "signature": "c6a0c0b399e6629428487de7e290087b603ec7584c20064c39e9320fa3105ec5"
       },
       "now": "2027-03-10T12:00:00Z",
       "expect": "bad_payload"
@@ -229,7 +229,7 @@
           "on": "yes",
           "expires_at": "2027-03-10T18:00:00Z"
         },
-        "signature": "96626233f52ad5e275eb11744680144b5d7081949e6c43d29c747c22dd9f5d4c"
+        "signature": "076fd16792842e180af97a392b36cfa29eecc22a2bb40ee404fc9336ed0957bf"
       },
       "now": "2027-03-10T12:00:00Z",
       "expect": "bad_payload"

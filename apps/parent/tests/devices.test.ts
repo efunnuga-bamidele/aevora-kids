@@ -48,7 +48,7 @@ describe("smsBody", () => {
     for (const c of SMS_CHOICES) {
       const r = smsBody(c, "30");
       if (!r.ok) throw new Error(r.error);
-      expect(parseSms(`AEVORA ${r.body} 123456`).result).toBe("ok");
+      expect(parseSms(`NOVRIN ${r.body} 123456`).result).toBe("ok");
     }
   });
   it("builds the expected words", () => {

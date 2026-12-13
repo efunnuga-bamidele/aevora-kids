@@ -54,31 +54,31 @@ jobs:
       - name: Rules vectors, unit tests, debug APKs
         run: ./gradlew --console=plain :rules:test :app:testDebugUnitTest :app:assembleDebug :parent:testDebugUnitTest :parent:assembleDebug
 
-      # The Aevora Kids debug APK must carry the launcher icon (res/mipmap-*/ic_launcher).
-      - name: Aevora Kids icon check
+      # The Novrin Kids debug APK must carry the launcher icon (res/mipmap-*/ic_launcher).
+      - name: Novrin Kids icon check
         run: |
           aapt2=$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort -V | tail -n 1)
           icons=$("$aapt2" dump badging app/build/outputs/apk/debug/app-debug.apk | grep '^application-icon' || true)
           printf '%s\n' "$icons"
           if ! printf '%s\n' "$icons" | grep -q "mipmap[^']*/ic_launcher"; then
-            echo "::error title=Aevora Kids icon::no application-icon pointing at mipmap ic_launcher"
+            echo "::error title=Novrin Kids icon::no application-icon pointing at mipmap ic_launcher"
             exit 1
           fi
 
-      # The built Aevora Parent APK must carry the package, the verified app link for the site and the WebView
+      # The built Novrin Parent APK must carry the package, the verified app link for the site and the WebView
       # activity, and must no longer contain the Trusted Web Activity libraries it replaced.
-      - name: Aevora Parent manifest check
+      - name: Novrin Parent manifest check
         run: |
           apk=parent/build/outputs/apk/debug/parent-debug.apk
           aapt2=$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort -V | tail -n 1)
           manifest=$("$aapt2" dump xmltree --file AndroidManifest.xml "$apk")
           status=0
-          for want in 'package="org.aevora.parent"' 'autoVerify\(0x[0-9a-f]+\)=true' \
-            'host\(0x[0-9a-f]+\)="aevora-parent.vercel.app"' 'name\(0x[0-9a-f]+\)="org.aevora.parent.MainActivity"'; do
+          for want in 'package="org.novrin.parent"' 'autoVerify\(0x[0-9a-f]+\)=true' \
+            'host\(0x[0-9a-f]+\)="novrin-parent.vercel.app"' 'name\(0x[0-9a-f]+\)="org.novrin.parent.MainActivity"'; do
             if line=$(printf '%s\n' "$manifest" | grep -E -m1 "$want"); then
               echo "found: $(echo $line)"
             else
-              echo "::error title=Aevora Parent manifest::missing $want"
+              echo "::error title=Novrin Parent manifest::missing $want"
               status=1
             fi
           done
@@ -88,13 +88,13 @@ jobs:
           dexes=$(unzip -Z1 "$apk" | grep -E '^classes[0-9]*\.dex$' || true)
           echo "dex files: $(echo $dexes)"
           if [ -n "$dexes" ]; then unzip -p "$apk" $dexes > "$dex"; else : > "$dex"; fi
-          if ! grep -a -q 'Lorg/aevora/parent/MainActivity;' "$dex"; then
-            echo "::error title=Aevora Parent dex::MainActivity not found in the APK's dex files"
+          if ! grep -a -q 'Lorg/novrin/parent/MainActivity;' "$dex"; then
+            echo "::error title=Novrin Parent dex::MainActivity not found in the APK's dex files"
             status=1
           fi
           for gone in 'Lcom/google/androidbrowserhelper/' 'Landroidx/browser/'; do
             if grep -a -q "$gone" "$dex"; then
-              echo "::error title=Aevora Parent dex::$gone classes are still in the APK"
+              echo "::error title=Novrin Parent dex::$gone classes are still in the APK"
               status=1
             else
               echo "absent from dex: $gone"
@@ -112,11 +112,13 @@ jobs:
           printf '%s\n%s\n' "$SMOKE_PASS" "$SMOKE_PASS" \
             | script -qec "../../scripts/make-android-keystore.sh '$ks'" /dev/null
           test -s "$ks"
+          alias=$(keytool -list -keystore "$ks" -storepass:env SMOKE_PASS | sed -n 's/^\([^,]*\), .*PrivateKeyEntry.*/\1/p' | head -1)
+          test -n "$alias"
           export ANDROID_KEYSTORE_PATH="$ks" ANDROID_KEYSTORE_PASSWORD="$SMOKE_PASS" \
-            ANDROID_KEY_ALIAS=aevora ANDROID_KEY_PASSWORD="$SMOKE_PASS"
+            ANDROID_KEY_ALIAS="$alias" ANDROID_KEY_PASSWORD="$SMOKE_PASS"
           ./gradlew --console=plain :app:assembleRelease :parent:assembleRelease
           ../../scripts/android-release-assets.sh app/build/outputs/apk/release/app-release.apk v0.0.0-smoke "$RUNNER_TEMP/assets"
-          expected=$(keytool -exportcert -alias aevora -keystore "$ks" -storepass:env SMOKE_PASS \
+          expected=$(keytool -exportcert -alias "$alias" -keystore "$ks" -storepass:env SMOKE_PASS \
             | openssl dgst -sha256 -binary | basenc --base64url | tr -d '=')
           actual=$(node -p 'require(process.argv[1])["android.app.extra.PROVISIONING_DEVICE_ADMIN_SIGNATURE_CHECKSUM"]' \
             "$RUNNER_TEMP/assets/provisioning-v0.0.0-smoke.json")
@@ -127,9 +129,9 @@ jobs:
           node ../../scripts/make-qr-payload.mjs "$RUNNER_TEMP/assets/provisioning-v0.0.0-smoke.json" 12345678 > /dev/null
           rm -f "$ks"
 
-      # The release workflow's Aevora Parent step, with the throwaway-signed APKs from the step above: same key
+      # The release workflow's Novrin Parent step, with the throwaway-signed APKs from the step above: same key
       # passes; an APK re-signed with a second throwaway key must be rejected.
-      - name: Aevora Parent release check (throwaway keys)
+      - name: Novrin Parent release check (throwaway keys)
         env:
           OTHER_PASS: throwaway-other-password
         run: |
@@ -137,7 +139,7 @@ jobs:
           kids=app/build/outputs/apk/release/app-release.apk
           ../../scripts/android-parent-release-asset.sh "$parent" "$kids" v0.0.0-smoke "$RUNNER_TEMP/assets"
           (cd "$RUNNER_TEMP/assets" && sha256sum -c SHA256SUMS-android.txt)
-          grep -q ' AevoraParent-Android-v0.0.0-smoke.apk$' "$RUNNER_TEMP/assets/SHA256SUMS-android.txt"
+          grep -q ' NovrinParent-Android-v0.0.0-smoke.apk$' "$RUNNER_TEMP/assets/SHA256SUMS-android.txt"
 
           other="$RUNNER_TEMP/other.jks"
           keytool -genkeypair -keystore "$other" -storepass:env OTHER_PASS -alias other -keyalg RSA -keysize 2048 \
@@ -147,7 +149,7 @@ jobs:
           rm -f "$other"
           if ../../scripts/android-parent-release-asset.sh "$RUNNER_TEMP/other-signed.apk" "$kids" v0.0.0-other \
             "$RUNNER_TEMP/assets" 2> "$RUNNER_TEMP/other.err"; then
-            echo "::error::an Aevora Parent APK signed with a different key was accepted"
+            echo "::error::an Novrin Parent APK signed with a different key was accepted"
             exit 1
           fi
           cat "$RUNNER_TEMP/other.err"
@@ -156,7 +158,7 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v7
         with:
-          name: aevora-kids-debug-apk
+          name: novrin-kids-debug-apk
           path: apps/android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 

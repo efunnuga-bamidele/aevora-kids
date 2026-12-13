@@ -9,7 +9,7 @@ export default function OnboardingPage() {
     <main className="auth">
       <div className="auth-head">
         <BrandMark size={64} />
-        <h1>Welcome to Aevora Parent</h1>
+        <h1>Welcome to Novrin Parent</h1>
         <p className="muted">Let&apos;s get your family set up.</p>
       </div>
       <div className="card auth-card">

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Builds the GitHub Release assets for a signed Aevora Kids APK.
+# Builds the GitHub Release assets for a signed Novrin Kids APK.
 # Usage: scripts/android-release-assets.sh <signed-apk> <tag> <out-dir>
 # Writes to <out-dir>:
-#   AevoraKids-Android-<tag>.apk   the APK, renamed
+#   NovrinKids-Android-<tag>.apk   the APK, renamed
 #   provisioning-<tag>.json        the QR provisioning payload, with "ENROL_CODE" as the code placeholder
 #   SHA256SUMS-android.txt         sha256 of the two files above
 # Verifies the APK signature with apksigner (APKSIGNER overrides the path; default: newest
@@ -16,7 +16,7 @@ fi
 apk=$1
 tag=$2
 out=$3
-repo=efunnuga-bamidele/aevora-kids
+repo=efunnuga-bamidele/novrin-kids
 
 if ! [[ $tag =~ ^v[0-9A-Za-z._+-]+$ ]]; then
   echo "error: tag '$tag' must start with v and use only letters, digits and . _ + -" >&2
@@ -47,18 +47,18 @@ checksum=$(printf '%s' "$hex" | tr 'a-f' 'A-F' | basenc --base16 -d | basenc --b
 echo "PROVISIONING_DEVICE_ADMIN_SIGNATURE_CHECKSUM: $checksum"
 
 mkdir -p "$out"
-apk_name="AevoraKids-Android-$tag.apk"
+apk_name="NovrinKids-Android-$tag.apk"
 json_name="provisioning-$tag.json"
 cp "$apk" "$out/$apk_name"
 
 URL="https://github.com/$repo/releases/download/$tag/$apk_name" CHECKSUM="$checksum" node -e '
   const p = "android.app.extra.";
   console.log(JSON.stringify({
-    [p + "PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME"]: "org.aevora.kids/.admin.AevoraAdminReceiver",
+    [p + "PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME"]: "org.novrin.kids/.admin.NovrinAdminReceiver",
     [p + "PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION"]: process.env.URL,
     [p + "PROVISIONING_DEVICE_ADMIN_SIGNATURE_CHECKSUM"]: process.env.CHECKSUM,
     [p + "PROVISIONING_SKIP_ENCRYPTION"]: false,
-    [p + "PROVISIONING_ADMIN_EXTRAS_BUNDLE"]: { "aevora.enrol_code": "ENROL_CODE" },
+    [p + "PROVISIONING_ADMIN_EXTRAS_BUNDLE"]: { "novrin.enrol_code": "ENROL_CODE" },
   }, null, 2));
 ' > "$out/$json_name"
 

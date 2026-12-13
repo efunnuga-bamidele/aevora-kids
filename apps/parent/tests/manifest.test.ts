@@ -16,7 +16,7 @@ describe("web app manifest", () => {
   it("opens full screen from the home screen at the dashboard", () => {
     expect(m.display).toBe("standalone");
     expect(m.start_url).toBe("/");
-    expect(m.name).toBe("Aevora Parent");
+    expect(m.name).toBe("Novrin Parent");
   });
 
   it("lists icons that exist in public/ at the sizes it claims", () => {

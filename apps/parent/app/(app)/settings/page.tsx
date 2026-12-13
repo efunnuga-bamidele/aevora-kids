@@ -24,7 +24,7 @@ async function Settings({ searchParams }: { searchParams: PageProps<"/settings">
       <Notice code={sp.notice} />
       <h2>Parent numbers</h2>
       <div className="card">
-        <p className="muted">Your children&apos;s phones accept SMS commands (like AEVORA LOCK) only from numbers here that are allowed to send them.</p>
+        <p className="muted">Your children&apos;s phones accept SMS commands (like NOVRIN LOCK) only from numbers here that are allowed to send them.</p>
         {numbers.data.length === 0 && <p className="muted">No numbers yet.</p>}
         {numbers.data.length > 0 && (
           <ul className="list flush-in">

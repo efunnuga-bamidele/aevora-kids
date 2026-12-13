@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Adds the signed Aevora Parent APK to the Android release assets.
+# Adds the signed Novrin Parent APK to the Android release assets.
 # Usage: scripts/android-parent-release-asset.sh <signed-parent-apk> <signed-kids-apk> <tag> <out-dir>
 # Run after scripts/android-release-assets.sh, which writes <out-dir>/SHA256SUMS-android.txt.
 # Verifies both APKs with apksigner and fails unless each has exactly one signing certificate and it is the same
 # one: the website's /.well-known/assetlinks.json names that certificate, so a Parent APK signed with any other key
 # would show a browser address bar instead of running full screen.
-# Writes <out-dir>/AevoraParent-Android-<tag>.apk and appends its line to <out-dir>/SHA256SUMS-android.txt.
+# Writes <out-dir>/NovrinParent-Android-<tag>.apk and appends its line to <out-dir>/SHA256SUMS-android.txt.
 # APKSIGNER overrides the apksigner path; default: newest $ANDROID_HOME/build-tools/*/apksigner.
 set -euo pipefail
 
@@ -61,15 +61,15 @@ signer_sha256() {
 
 parent_sha=$(signer_sha256 "$parent_apk")
 kids_sha=$(signer_sha256 "$kids_apk")
-echo "Aevora Parent certificate SHA-256: $parent_sha"
-echo "Aevora Kids certificate SHA-256:   $kids_sha"
+echo "Novrin Parent certificate SHA-256: $parent_sha"
+echo "Novrin Kids certificate SHA-256:   $kids_sha"
 if [ "$parent_sha" != "$kids_sha" ]; then
-  echo "error: Aevora Parent and Aevora Kids are signed with different certificates ($parent_sha vs $kids_sha)." \
+  echo "error: Novrin Parent and Novrin Kids are signed with different certificates ($parent_sha vs $kids_sha)." \
     "Both must use the release key whose SHA-256 is in apps/parent/public/.well-known/assetlinks.json." >&2
   exit 1
 fi
 
-apk_name="AevoraParent-Android-$tag.apk"
+apk_name="NovrinParent-Android-$tag.apk"
 cp "$parent_apk" "$out/$apk_name"
 (cd "$out" && sha256sum "$apk_name" >> SHA256SUMS-android.txt)
 cat "$out/SHA256SUMS-android.txt"

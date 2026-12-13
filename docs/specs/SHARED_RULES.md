@@ -1,6 +1,6 @@
 # Shared rules (all apps must match)
 
-The Android child app (Kotlin), the Windows child program (C#) and Aevora Parent (TypeScript) each implement these rules. Each implementation must pass every case in `shared/test-vectors/*.json`. When a rule changes, change this file and the vectors first.
+The Android child app (Kotlin), the Windows child program (C#) and Novrin Parent (TypeScript) each implement these rules. Each implementation must pass every case in `shared/test-vectors/*.json`. When a rule changes, change this file and the vectors first.
 
 ---
 
@@ -22,7 +22,7 @@ Two kinds of code, both standard algorithms so every platform has a tested libra
 
 ### 1.3 SMS command format
 ```
-AEVORA <COMMAND> [ARGUMENT] <CODE>
+NOVRIN <COMMAND> [ARGUMENT] <CODE>
 ```
 - Case-insensitive; extra spaces ignored; `<CODE>` is the last token and has exactly 6 digits.
 - Commands:
@@ -37,7 +37,7 @@ AEVORA <COMMAND> [ARGUMENT] <CODE>
 | `STATUS` | — | Reply with a status SMS |
 
 - The SMS is ignored entirely (no reply) unless the sender's number is in `parent_number` with `can_send_sms_commands = true`. Numbers are compared after normalising to E.164 Nigerian form: `0803…` → `+234803…`, `234803…` → `+234803…`. After normalising, a parent number must match `^\+\d{8,15}$`; anything containing a letter is rejected (the parent app must refuse such numbers, and the phone ignores senders that don't match).
-- Parse results: `ok`, `not_aevora` (first token isn't AEVORA), `unknown_command`, `bad_argument`, `bad_code_format`.
+- Parse results: `ok`, `not_novrin` (first token isn't NOVRIN), `unknown_command`, `bad_argument`, `bad_code_format`.
 
 ---
 
@@ -63,7 +63,7 @@ Inputs per study session: `active_minutes` (screen on, lesson or quiz in front),
 - The current local date and time (Africa/Lagos).
 
 ### 3.2 Always allowed
-`aevora` (the child app itself), `whatsapp_approved` (approved-contact WhatsApp), `calls_sms`. They never count against limits and are never blocked.
+`novrin` (the child app itself), `whatsapp_approved` (approved-contact WhatsApp), `calls_sms`. They never count against limits and are never blocked.
 
 ### 3.3 Decision for an app at a moment
 Evaluate in this order; the first rule that blocks wins:

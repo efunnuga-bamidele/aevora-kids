@@ -10,7 +10,7 @@ import fs from 'node:fs';
 const EXTRAS = 'android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE';
 const CHECKSUM = 'android.app.extra.PROVISIONING_DEVICE_ADMIN_SIGNATURE_CHECKSUM';
 const LOCATION = 'android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION';
-const CODE_KEY = 'aevora.enrol_code';
+const CODE_KEY = 'novrin.enrol_code';
 const PLACEHOLDER = 'ENROL_CODE';
 
 function makePayload(provisioning, code) {
@@ -35,8 +35,8 @@ function makePayload(provisioning, code) {
 
 function selfTest() {
   const base = {
-    'android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME': 'org.aevora.kids/.admin.AevoraAdminReceiver',
-    [LOCATION]: 'https://github.com/efunnuga-bamidele/aevora-kids/releases/download/v1.0.0/AevoraKids-Android-v1.0.0.apk',
+    'android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME': 'org.novrin.kids/.admin.NovrinAdminReceiver',
+    [LOCATION]: 'https://github.com/efunnuga-bamidele/novrin-kids/releases/download/v1.0.0/NovrinKids-Android-v1.0.0.apk',
     [CHECKSUM]: 'A'.repeat(42) + '_',
     'android.app.extra.PROVISIONING_SKIP_ENCRYPTION': false,
     [EXTRAS]: { [CODE_KEY]: PLACEHOLDER },

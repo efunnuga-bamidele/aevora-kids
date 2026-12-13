@@ -79,10 +79,10 @@ Deno.serve(async (req) => {
     return json(400, { error: "bad_code" });   // already enrolled or retired: the code stays used
   }
 
-  const email = `device-${deviceId}@devices.aevora.invalid`;
+  const email = `device-${deviceId}@devices.novrin.invalid`;
   const password = randomPassword();
   const { data: created, error: aErr } = await admin.auth.admin.createUser({
-    email, password, email_confirm: true, app_metadata: { aevora_device: deviceId },
+    email, password, email_confirm: true, app_metadata: { novrin_device: deviceId },
   });
   if (aErr || !created.user) { await release(); return json(500, { error: "server" }); }
 

@@ -1,7 +1,7 @@
-# Installing Aevora Kids on a Windows laptop
+# Installing Novrin Kids on a Windows laptop
 
 This guide is for the parent. It takes about 10 minutes. You install once per laptop, and each laptop
-belongs to one child (the setup code you get in Aevora Parent is for that child).
+belongs to one child (the setup code you get in Novrin Parent is for that child).
 
 ## Before you start
 
@@ -12,7 +12,7 @@ You need:
 - **The child's Windows account name** (for example `tobi`). The account must already exist as a **Standard User**.
   If it does not, create it first: Settings > Accounts > Other users > Add account > "I don't have this person's
   sign-in information" > "Add a user without a Microsoft account", then choose the name and a password.
-- **A setup code from Aevora Parent:** in the Aevora Parent app open **Devices**, tap **Add device**, pick the
+- **A setup code from Novrin Parent:** in the Novrin Parent app open **Devices**, tap **Add device**, pick the
   child and **Windows**. The app shows an 8-digit code such as `1234 5678`. It is valid for **30 minutes** and works
   **once**, so get it just before you run the installer. The installer uses it to link the laptop to your family
   and receive the laptop's keys (stored in a file only administrators can read).
@@ -22,14 +22,14 @@ You need:
 
 1. **Sign in to the laptop with your administrator (parent) account.**
 
-2. **Download the release zip** `AevoraKids-Windows-<version>.zip` (for example `AevoraKids-Windows-v0.1.0.zip`) from the
-   [Aevora Kids releases page](https://github.com/efunnuga-bamidele/aevora-kids/releases/latest). If the browser warns
+2. **Download the release zip** `NovrinKids-Windows-<version>.zip` (for example `NovrinKids-Windows-v0.1.0.zip`) from the
+   [Novrin Kids releases page](https://github.com/efunnuga-bamidele/novrin-kids/releases/latest). If the browser warns
    that the file "isn't commonly downloaded", see
    [If Windows or the browser warns you](#if-windows-or-the-browser-warns-you). Optional check: the release also has
-   `SHA256SUMS.txt`; `Get-FileHash .\AevoraKids-Windows-<version>.zip` should print the same SHA-256 as the zip's line.
+   `SHA256SUMS.txt`; `Get-FileHash .\NovrinKids-Windows-<version>.zip` should print the same SHA-256 as the zip's line.
 
 3. **Unzip it.** In File Explorer, right-click the zip, choose **Extract All...**, and extract it to your
-   Downloads folder. You get a folder named like the zip that contains `Install-AevoraKids.ps1`, `install.ps1`,
+   Downloads folder. You get a folder named like the zip that contains `Install-NovrinKids.ps1`, `install.ps1`,
    `uninstall.ps1`, `SHA256SUMS.txt`, an `agent` folder and a `tray` folder.
 
 4. **Open PowerShell as administrator.** Click Start, type `PowerShell`, right-click **Windows PowerShell** and
@@ -38,16 +38,16 @@ You need:
 5. **Go to the unzipped folder** (change the name or path if you extracted it somewhere else):
 
    ```powershell
-   cd "$env:USERPROFILE\Downloads\AevoraKids-Windows-<version>"
+   cd "$env:USERPROFILE\Downloads\NovrinKids-Windows-<version>"
    ```
 
 6. **Run the installer** as one line. Put in your child's account name and the setup code (keep the quotes):
 
    ```powershell
-   powershell -ExecutionPolicy Bypass -File .\Install-AevoraKids.ps1 -ChildUser tobi -EnrolCode "1234 5678"
+   powershell -ExecutionPolicy Bypass -File .\Install-NovrinKids.ps1 -ChildUser tobi -EnrolCode "1234 5678"
    ```
 
-   `Install-AevoraKids.ps1` removes the "downloaded from the internet" mark from the extracted files, checks that you
+   `Install-NovrinKids.ps1` removes the "downloaded from the internet" mark from the extracted files, checks that you
    are running as administrator, checks every file against `SHA256SUMS.txt` (it stops without installing anything if a
    file is missing, changed or unexpected), and then runs `install.ps1` with the same details.
 
@@ -58,23 +58,23 @@ You need:
    - `-ExecutionPolicy Bypass` only applies to this one PowerShell run; it changes nothing else.
    - To only check the files without installing, add `-WhatIfVerifyOnly`.
 
-7. The installer prints a summary ending with `Aevora Kids is installed.` If it stops with a red message instead,
+7. The installer prints a summary ending with `Novrin Kids is installed.` If it stops with a red message instead,
    read the message: it says what to fix (for example, a child account that is an administrator must first be
    changed to **Standard User** in Settings > Accounts > Other users). Nothing is installed when it stops before
    the setup code is accepted. The messages about the setup code are:
 
    | Message | What to do |
    |---|---|
-   | `That setup code is wrong or has expired. Get a new one in Aevora Parent → Devices.` | Check the digits, or get a new code (codes last 30 minutes and work once) and run the line again. |
+   | `That setup code is wrong or has expired. Get a new one in Novrin Parent → Devices.` | Check the digits, or get a new code (codes last 30 minutes and work once) and run the line again. |
    | `Too many tries; wait 10 minutes.` | Too many wrong codes were tried. Wait 10 minutes, then run the line again. |
    | `This laptop needs internet for setup.` | Connect the laptop to Wi-Fi and run the line again. The code is not used up. |
    | `The setup code must be 8 digits ...` | Copy the code again; keep the quotes around it. |
-   | `This laptop is not enrolled yet ...` | Add `-EnrolCode "<code>"` with a code from Aevora Parent. |
+   | `This laptop is not enrolled yet ...` | Add `-EnrolCode "<code>"` with a code from Novrin Parent. |
 
 ## Running the installer again
 
 Running the installer again (to repair or upgrade, or for another child) keeps the laptop's link to your family:
-if `C:\ProgramData\Aevora\secrets.json` from an earlier run is there, it is kept and no setup code is needed or
+if `C:\ProgramData\Novrin\secrets.json` from an earlier run is there, it is kept and no setup code is needed or
 used (`-EnrolCode` can be left out; a code you add anyway is ignored, with a warning). After an **uninstall** that
 file is gone, so installing again needs a new setup code. If the data folder was not made by the installer (for
 example a child created it before installation), it is moved aside, its contents are not trusted, and a new code
@@ -85,11 +85,11 @@ is needed.
 - In the same PowerShell window run:
 
   ```powershell
-  Get-Service AevoraAgent
+  Get-Service NovrinAgent
   ```
 
   The **Status** column must say **Running**.
-- Sign out, and sign in as the child. After a few seconds the Aevora icon appears in the notification area at the
+- Sign out, and sign in as the child. After a few seconds the Novrin icon appears in the notification area at the
   bottom right of the screen (click the **^** arrow if it is hidden). Clicking it shows the earned time and the
   "Ask for more time" and unlock boxes.
 - If the child was already signed in during the installation, the child must sign out and in again once for the
@@ -99,7 +99,7 @@ is needed.
 
 The installer starts with the built-in rules: WhatsApp Desktop, Phone Link and web.whatsapp.com are blocked, and
 nothing else is limited yet. To choose fun apps, blocked apps and sites, study time and bedtime, edit
-`C:\ProgramData\Aevora\rules.json`: start Notepad with **Run as administrator**, open that file, and follow
+`C:\ProgramData\Novrin\rules.json`: start Notepad with **Run as administrator**, open that file, and follow
 [WINDOWS_RULES_FORMAT.md](WINDOWS_RULES_FORMAT.md). Changes apply within a few seconds; no restart is needed.
 
 ## Make the laptop harder to get around (optional, recommended)
@@ -114,9 +114,9 @@ nothing else is limited yet. To choose fun apps, blocked apps and sites, study t
 
 ## If Windows or the browser warns you
 
-The Aevora Kids program is **not yet code-signed**, so Windows and browsers do not recognise its publisher yet.
+The Novrin Kids program is **not yet code-signed**, so Windows and browsers do not recognise its publisher yet.
 Signing through the SignPath Foundation is planned; until then you may see one of these warnings. Only continue if
-you downloaded the zip from the Aevora Kids releases page or the link you were given.
+you downloaded the zip from the Novrin Kids releases page or the link you were given.
 
 - **Browser: "...isn't commonly downloaded"** or similar: choose **Keep** (in Edge: **...** > **Keep** >
   **Show more** > **Keep anyway**).
@@ -151,12 +151,12 @@ The script uses only Windows PowerShell 5.1 built-ins (`Microsoft.PowerShell.Loc
 **Checks before anything changes** (the script stops with a message if one fails):
 
 - The process is elevated (member of Administrators with an elevated token), and 64-bit.
-- `agent\Aevora.Agent.exe` and `tray\Aevora.Tray.exe` exist next to the script.
+- `agent\Novrin.Agent.exe` and `tray\Novrin.Tray.exe` exist next to the script.
 - `-EnrolCode`, if given, is 8 digits once spaces are removed.
 - `-ChildUser` is not the account running the script.
 - If `-ChildUser` exists, it is **not** a direct member of the local Administrators group (checked by SID). The
   script refuses rather than demoting the account. If it does not exist, `-ChildPassword` was given.
-- **Enrolment**, last, so a refused install does not use up the code. If `%ProgramData%\Aevora` passes the
+- **Enrolment**, last, so a refused install does not use up the code. If `%ProgramData%\Novrin` passes the
   data-folder trust checks (row 4) and its `secrets.json` is JSON with a non-empty `device_id`, that file is kept
   and nothing is sent. Otherwise `-EnrolCode` is required and the script calls
   `POST https://thvgyskqesvrnzcjzviw.supabase.co/functions/v1/enrol-device` (header `apikey` = the public
@@ -173,25 +173,25 @@ The script uses only Windows PowerShell 5.1 built-ins (`Microsoft.PowerShell.Loc
 
 | # | What | Detail |
 |---|---|---|
-| 1 | Child account | If missing: `New-LocalUser` (password never expires, account never expires, description "Aevora Kids child account (standard user)"), then added to the local **Users** group (`S-1-5-32-545`) if not already a member. Never added to Administrators. An existing account is not otherwise changed. |
-| 2 | Stop the old version | If the `AevoraAgent` service exists it is stopped; running `Aevora.Tray` processes (all sessions) are closed, so their files can be replaced. |
-| 3 | Program folder | `-InstallDir` (default `C:\Program Files\Aevora`) created. ACL: owner Administrators, inheritance off, SYSTEM and Administrators Full control, Users Read & execute, inherited by everything inside. `agent\*` copied to `<InstallDir>\Agent`, `tray\*` to `<InstallDir>\Tray`; every file and folder inside reset to inherit only (owner Administrators); the Mark-of-the-Web (`Zone.Identifier` stream) removed with `Unblock-File`. Refused if the folder is a junction or symbolic link. |
-| 4 | Data folder | `%ProgramData%\Aevora` created. ACL: owner Administrators, inheritance off, SYSTEM and Administrators Full control only, inherited by the files (the same ACL the service re-applies at every start). Every file in it except `secrets.json` and `rules.json` reset to inherit only, owner Administrators. An existing folder that is not ours (not owned by SYSTEM or Administrators, a link inside it, or itself a junction, symbolic link or file: a child may have created it before installation) is never walked or changed inside, because a child could swap it or something in it for a junction to a system folder. The installer and the service open the item at that name once, without following links, and work only through that handle: a link or file is deleted by name (a link's target is untouched); a real folder gets owner Administrators and a SYSTEM + Administrators ACL on itself only, and is renamed aside, unopened, to `%ProgramData%\Aevora.untrusted-<UTC time>`; then a new folder is created. The service records a `tamper` event naming the renamed folder. Check what is in it, then delete it. |
-| 5 | `secrets.json` | `%ProgramData%\Aevora\secrets.json` = every field of the enrolment answer (or the `-SecretsFile` contents), UTF-8 without BOM. ACL set on the empty file before the secrets are written: owner Administrators, inheritance off, **SYSTEM and Administrators Full control only**; the file is written in place (never replaced by a moved file), so it keeps that ACL, which is re-applied afterwards. An existing enrolled file (see the checks above) is kept as it is and only its ACL re-applied. |
+| 1 | Child account | If missing: `New-LocalUser` (password never expires, account never expires, description "Novrin Kids child account (standard user)"), then added to the local **Users** group (`S-1-5-32-545`) if not already a member. Never added to Administrators. An existing account is not otherwise changed. |
+| 2 | Stop the old version | If the `NovrinAgent` service exists it is stopped; running `Novrin.Tray` processes (all sessions) are closed, so their files can be replaced. |
+| 3 | Program folder | `-InstallDir` (default `C:\Program Files\Novrin`) created. ACL: owner Administrators, inheritance off, SYSTEM and Administrators Full control, Users Read & execute, inherited by everything inside. `agent\*` copied to `<InstallDir>\Agent`, `tray\*` to `<InstallDir>\Tray`; every file and folder inside reset to inherit only (owner Administrators); the Mark-of-the-Web (`Zone.Identifier` stream) removed with `Unblock-File`. Refused if the folder is a junction or symbolic link. |
+| 4 | Data folder | `%ProgramData%\Novrin` created. ACL: owner Administrators, inheritance off, SYSTEM and Administrators Full control only, inherited by the files (the same ACL the service re-applies at every start). Every file in it except `secrets.json` and `rules.json` reset to inherit only, owner Administrators. An existing folder that is not ours (not owned by SYSTEM or Administrators, a link inside it, or itself a junction, symbolic link or file: a child may have created it before installation) is never walked or changed inside, because a child could swap it or something in it for a junction to a system folder. The installer and the service open the item at that name once, without following links, and work only through that handle: a link or file is deleted by name (a link's target is untouched); a real folder gets owner Administrators and a SYSTEM + Administrators ACL on itself only, and is renamed aside, unopened, to `%ProgramData%\Novrin.untrusted-<UTC time>`; then a new folder is created. The service records a `tamper` event naming the renamed folder. Check what is in it, then delete it. |
+| 5 | `secrets.json` | `%ProgramData%\Novrin\secrets.json` = every field of the enrolment answer (or the `-SecretsFile` contents), UTF-8 without BOM. ACL set on the empty file before the secrets are written: owner Administrators, inheritance off, **SYSTEM and Administrators Full control only**; the file is written in place (never replaced by a moved file), so it keeps that ACL, which is re-applied afterwards. An existing enrolled file (see the checks above) is kept as it is and only its ACL re-applied. |
 | 6 | `rules.json` | If missing: the default file shown in [WINDOWS_RULES_FORMAT.md](WINDOWS_RULES_FORMAT.md#the-default-file-written-by-the-installer) with `child_accounts: ["<ChildUser>"]`. If present and the child is not in `child_accounts`: the child is appended and the file rewritten (formatting is not preserved). If present but not readable by Windows PowerShell's `ConvertFrom-Json` (for example it has comments): left unchanged, with a warning. |
-| 7 | Service | `AevoraAgent`, display name "Aevora Kids Agent", program `"<InstallDir>\Agent\Aevora.Agent.exe"` (quoted). Created with `New-Service`, or for an existing service the program path updated with `Win32_Service.Change`. Then `sc.exe config AevoraAgent start= auto obj= LocalSystem` (automatic start, delayed start off, runs as LocalSystem). |
-| 8 | Recovery | `sc.exe failure AevoraAgent reset= 86400 actions= restart/5000/restart/5000/restart/5000` (restart 5 s after each failure; count resets after a day) and `sc.exe failureflag AevoraAgent 1` (the same actions when the service stops itself with an error code). |
-| 9 | Service permissions | `sc.exe sdset AevoraAgent D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWLORC;;;IU)(A;;CCLCSWLORC;;;SU)S:(AU;FA;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;WD)`. SYSTEM and Administrators keep the Windows default rights (Administrators can stop, reconfigure and delete it). Interactive and service-logon users can only query it: no start, stop, pause, configure, delete, or user-defined control. No Deny entries (an elevated administrator also carries the Interactive SID). The full explanation is in the comment above `$ServiceSddl` in `install.ps1`. |
-| 10 | Safe Mode | Registry keys `HKLM\SYSTEM\CurrentControlSet\Control\SafeBoot\Minimal\AevoraAgent` and `HKLM\SYSTEM\CurrentControlSet\Control\SafeBoot\Network\AevoraAgent`, default value `Service` (REG_SZ), so the service also starts in Safe Mode and Safe Mode with Networking. |
-| 11 | Tray at sign-in | `HKLM\Software\Microsoft\Windows\CurrentVersion\Run`, value `AevoraTray` (REG_SZ) = `"<InstallDir>\Tray\Aevora.Tray.exe"`. It starts for every account that signs in; the rules apply only to the accounts in `child_accounts`. |
-| 12 | Start | `Start-Service AevoraAgent`, then a summary. |
+| 7 | Service | `NovrinAgent`, display name "Novrin Kids Agent", program `"<InstallDir>\Agent\Novrin.Agent.exe"` (quoted). Created with `New-Service`, or for an existing service the program path updated with `Win32_Service.Change`. Then `sc.exe config NovrinAgent start= auto obj= LocalSystem` (automatic start, delayed start off, runs as LocalSystem). |
+| 8 | Recovery | `sc.exe failure NovrinAgent reset= 86400 actions= restart/5000/restart/5000/restart/5000` (restart 5 s after each failure; count resets after a day) and `sc.exe failureflag NovrinAgent 1` (the same actions when the service stops itself with an error code). |
+| 9 | Service permissions | `sc.exe sdset NovrinAgent D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWLORC;;;IU)(A;;CCLCSWLORC;;;SU)S:(AU;FA;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;WD)`. SYSTEM and Administrators keep the Windows default rights (Administrators can stop, reconfigure and delete it). Interactive and service-logon users can only query it: no start, stop, pause, configure, delete, or user-defined control. No Deny entries (an elevated administrator also carries the Interactive SID). The full explanation is in the comment above `$ServiceSddl` in `install.ps1`. |
+| 10 | Safe Mode | Registry keys `HKLM\SYSTEM\CurrentControlSet\Control\SafeBoot\Minimal\NovrinAgent` and `HKLM\SYSTEM\CurrentControlSet\Control\SafeBoot\Network\NovrinAgent`, default value `Service` (REG_SZ), so the service also starts in Safe Mode and Safe Mode with Networking. |
+| 11 | Tray at sign-in | `HKLM\Software\Microsoft\Windows\CurrentVersion\Run`, value `NovrinTray` (REG_SZ) = `"<InstallDir>\Tray\Novrin.Tray.exe"`. It starts for every account that signs in; the rules apply only to the accounts in `child_accounts`. |
+| 12 | Start | `Start-Service NovrinAgent`, then a summary. |
 
 **Changes the service itself makes while it runs** (not the script): it re-applies the data-folder and
 `secrets.json` ACLs at every start; writes `ledger.json`, `requests.json` and `events.json` in
-`%ProgramData%\Aevora`; and keeps a marked block (`# BEGIN Aevora ...` to `# END Aevora`) of blocked sites in
+`%ProgramData%\Novrin`; and keeps a marked block (`# BEGIN Novrin ...` to `# END Novrin`) of blocked sites in
 `C:\Windows\System32\drivers\etc\hosts`.
 
 **`uninstall.ps1`** (refuses to run unless elevated) reverses all of it: closes the tray, stops and deletes the
-service (`sc.exe delete`), deletes both SafeBoot keys and the `AevoraTray` Run value, removes the service's block
-from the hosts file, and deletes `-InstallDir` and `%ProgramData%\Aevora`. It keeps the child accounts. Running it
+service (`sc.exe delete`), deletes both SafeBoot keys and the `NovrinTray` Run value, removes the service's block
+from the hosts file, and deletes `-InstallDir` and `%ProgramData%\Novrin`. It keeps the child accounts. Running it
 again when nothing is installed does nothing.

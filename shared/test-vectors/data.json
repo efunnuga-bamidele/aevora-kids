@@ -11,7 +11,7 @@
     { "kind": "window", "time_window": { "from": "16:00", "to": "19:00" } }
   ],
   "cases": [
-    { "name": "always allowed app", "app": "aevora", "date": "2027-03-10", "time": "10:00",
+    { "name": "always allowed app", "app": "novrin", "date": "2027-03-10", "time": "10:00",
       "usage": { "today_by_app_mb": {}, "month_total_mb": 0 },
       "expect": { "decision": "allow", "reason": "always_allowed", "remaining_mb": null } },
     { "name": "strict mode blocks unlisted app", "app": "game", "date": "2027-03-10", "time": "17:00",

@@ -86,7 +86,7 @@ async function Data({ searchParams }: { searchParams: PageProps<"/data">["search
         <>
           <h2>Strict mode</h2>
           <div className="card">
-            <p className="muted">Only these apps may use mobile data. Aevora, approved WhatsApp and calls/SMS always work.</p>
+            <p className="muted">Only these apps may use mobile data. Novrin, approved WhatsApp and calls/SMS always work.</p>
             {of("strict_allow").length === 0 && <p className="muted">No apps allowed yet, so other apps cannot use mobile data.</p>}
             {rows(of("strict_allow").map((r) => remove(r, r.app)))}
           </div>

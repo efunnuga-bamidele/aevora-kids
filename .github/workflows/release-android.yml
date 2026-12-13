@@ -1,6 +1,6 @@
 name: android-release
 
-# Signed release of Aevora Kids plus its QR provisioning JSON (docs/ANDROID_PROVISIONING.md), and of Aevora Parent.
+# Signed release of Novrin Kids plus its QR provisioning JSON (docs/ANDROID_PROVISIONING.md), and of Novrin Parent.
 # A pushed v* tag publishes a release; a manual run creates a draft prerelease for the given tag.
 
 on:
@@ -87,7 +87,7 @@ jobs:
           VERSION_NAME: ${{ steps.version.outputs.versionName }}
           VERSION_CODE: ${{ steps.version.outputs.versionCode }}
         run: |
-          ./gradlew --console=plain -Paevora.versionName="$VERSION_NAME" -Paevora.versionCode="$VERSION_CODE" \
+          ./gradlew --console=plain -Pnovrin.versionName="$VERSION_NAME" -Pnovrin.versionCode="$VERSION_CODE" \
             :rules:test :app:testDebugUnitTest :app:assembleRelease :parent:assembleRelease
 
       # Both APKs must carry the tag's version, or phones would not take the release as an update.
@@ -116,9 +116,9 @@ jobs:
       - name: Verify signature and build release assets
         run: ../../scripts/android-release-assets.sh app/build/outputs/apk/release/app-release.apk "$TAG" "$RUNNER_TEMP/assets"
 
-      # Fails if the Aevora Parent APK is unsigned or signed with another certificate than Aevora Kids; renames it
+      # Fails if the Novrin Parent APK is unsigned or signed with another certificate than Novrin Kids; renames it
       # and adds it to SHA256SUMS-android.txt.
-      - name: Verify Aevora Parent signature and add it to the release assets
+      - name: Verify Novrin Parent signature and add it to the release assets
         run: |
           ../../scripts/android-parent-release-asset.sh parent/build/outputs/apk/release/parent-release.apk \
             app/build/outputs/apk/release/app-release.apk "$TAG" "$RUNNER_TEMP/assets"
@@ -134,18 +134,18 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           cd "$RUNNER_TEMP/assets"
-          notes="Aevora Kids Android $TAG. For QR setup use provisioning-$TAG.json with scripts/make-qr-payload.mjs (docs/ANDROID_PROVISIONING.md). AevoraParent-Android-$TAG.apk is Aevora Parent for a parent's own Android tablet or phone (docs/SETUP_GUIDE.md)."
-          files=("AevoraKids-Android-$TAG.apk" "provisioning-$TAG.json" "AevoraParent-Android-$TAG.apk" SHA256SUMS-android.txt)
+          notes="Novrin Kids Android $TAG. For QR setup use provisioning-$TAG.json with scripts/make-qr-payload.mjs (docs/ANDROID_PROVISIONING.md). NovrinParent-Android-$TAG.apk is Novrin Parent for a parent's own Android tablet or phone (docs/SETUP_GUIDE.md)."
+          files=("NovrinKids-Android-$TAG.apk" "provisioning-$TAG.json" "NovrinParent-Android-$TAG.apk" SHA256SUMS-android.txt)
           # The Windows release workflow runs on the same tag and may create the release first: then add to it.
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             gh release upload "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
             body=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body)
-            case "$body" in *"Aevora Kids Android $TAG."*) ;; *)
+            case "$body" in *"Novrin Kids Android $TAG."*) ;; *)
               gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes "$body"$'\n\n'"$notes" ;;
             esac
           elif [ "$EVENT" = workflow_dispatch ]; then
             gh release create "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" \
-              --draft --prerelease --target "$GITHUB_SHA" --title "Aevora Kids Android $TAG" --notes "$notes"
+              --draft --prerelease --target "$GITHUB_SHA" --title "Novrin Kids Android $TAG" --notes "$notes"
           else
             # A suffixed tag (v0.2.0-rc1) is a prerelease, as in the Windows workflow: never "latest", so phones
             # do not install it (its versionName 0.2.0 would block the final v0.2.0).
@@ -153,6 +153,6 @@ jobs:
             case "$TAG" in *-*) pre=(--prerelease) ;; esac
             # If Windows created it in the meantime, add to it instead.
             gh release create "$TAG" "${files[@]}" "${pre[@]}" --repo "$GITHUB_REPOSITORY" \
-              --verify-tag --title "Aevora Kids Android $TAG" --notes "$notes" ||
+              --verify-tag --title "Novrin Kids Android $TAG" --notes "$notes" ||
               gh release upload "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
           fi

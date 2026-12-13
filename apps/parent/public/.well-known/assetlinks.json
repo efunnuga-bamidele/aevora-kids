@@ -3,7 +3,7 @@
     "relation": ["delegate_permission/common.handle_all_urls"],
     "target": {
       "namespace": "android_app",
-      "package_name": "org.aevora.parent",
+      "package_name": "org.novrin.parent",
       "sha256_cert_fingerprints": [
         "CF:5F:FD:6E:81:8C:CD:CC:85:4B:C2:52:A9:BF:99:12:48:F6:FC:5F:C3:59:F0:B5:D2:A7:ED:5F:FB:CA:A8:1D"
       ]

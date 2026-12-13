@@ -19,7 +19,7 @@ val testVectorsDir = rootProject.layout.projectDirectory.dir("../../shared/test-
 
 tasks.test {
     useJUnitPlatform()
-    systemProperty("aevora.testVectorsDir", testVectorsDir.asFile.absolutePath)
+    systemProperty("novrin.testVectorsDir", testVectorsDir.asFile.absolutePath)
     inputs.dir(testVectorsDir).withPropertyName("testVectors").withPathSensitivity(PathSensitivity.RELATIVE)
     // The vectors are the contract: run them on every build, never restore a cached result.
     outputs.cacheIf { false }

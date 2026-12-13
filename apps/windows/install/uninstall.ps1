@@ -1,38 +1,38 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Removes Aevora Kids for Windows: reverses every change install.ps1 makes.
+    Removes Novrin Kids for Windows: reverses every change install.ps1 makes.
 
 .DESCRIPTION
-    Run as Administrator. Stops and deletes the AevoraAgent service, removes its Safe Mode registration, the tray's
+    Run as Administrator. Stops and deletes the NovrinAgent service, removes its Safe Mode registration, the tray's
     sign-in entry, the blocked-sites block the service wrote into the hosts file, the program folder and
-    %ProgramData%\Aevora (rules, fun-time balance, secret). Every step can be run again safely.
+    %ProgramData%\Novrin (rules, fun-time balance, secret). Every step can be run again safely.
 
     The child's Windows account is kept, because deleting it would also delete the child's files. To delete it
     yourself: Remove-LocalUser -Name <name>.
 
 .PARAMETER InstallDir
-    The folder the programs were installed to. Default: C:\Program Files\Aevora.
+    The folder the programs were installed to. Default: C:\Program Files\Novrin.
 #>
 [CmdletBinding()]
 param(
     [ValidateNotNullOrEmpty()]
-    [string] $InstallDir = 'C:\Program Files\Aevora'
+    [string] $InstallDir = 'C:\Program Files\Novrin'
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$ServiceName = 'AevoraAgent'
-$DataDir = Join-Path $env:ProgramData 'Aevora'
+$ServiceName = 'NovrinAgent'
+$DataDir = Join-Path $env:ProgramData 'Novrin'
 $RunKey = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run'
 $SafeBootKeys = @(
     "HKLM:\SYSTEM\CurrentControlSet\Control\SafeBoot\Minimal\$ServiceName",
     "HKLM:\SYSTEM\CurrentControlSet\Control\SafeBoot\Network\$ServiceName"
 )
-# Must match HostsFile.Begin / HostsFile.End in apps/windows/src/Aevora.Agent.Core/HostsFile.cs.
-$HostsBegin = '# BEGIN Aevora (managed by the Aevora service; edits are overwritten)'
-$HostsEnd = '# END Aevora'
+# Must match HostsFile.Begin / HostsFile.End in apps/windows/src/Novrin.Agent.Core/HostsFile.cs.
+$HostsBegin = '# BEGIN Novrin (managed by the Novrin service; edits are overwritten)'
+$HostsEnd = '# END Novrin'
 
 function Write-Step {
     param([string] $Message)
@@ -62,12 +62,12 @@ if (-not [Environment]::Is64BitProcess) {
 }
 
 Write-Step 'Closing the tray'
-Get-Process -Name 'Aevora.Tray' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Get-Process -Name 'Novrin.Tray' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 
 if (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) {
     Write-Step "Stopping and deleting the $ServiceName service"
     Stop-Service -Name $ServiceName -Force
-    Get-Process -Name 'Aevora.Agent' -ErrorAction SilentlyContinue | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue
+    Get-Process -Name 'Novrin.Agent' -ErrorAction SilentlyContinue | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue
     & sc.exe delete $ServiceName | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "sc.exe delete $ServiceName failed with exit code $LASTEXITCODE." }
 }
@@ -78,8 +78,8 @@ foreach ($key in $SafeBootKeys) {
 }
 
 Write-Step 'Removing the tray from sign-in'
-if (Get-ItemProperty -LiteralPath $RunKey -Name 'AevoraTray' -ErrorAction SilentlyContinue) {
-    Remove-ItemProperty -LiteralPath $RunKey -Name 'AevoraTray'
+if (Get-ItemProperty -LiteralPath $RunKey -Name 'NovrinTray' -ErrorAction SilentlyContinue) {
+    Remove-ItemProperty -LiteralPath $RunKey -Name 'NovrinTray'
 }
 
 Write-Step 'Removing blocked sites from the hosts file'
@@ -106,4 +106,4 @@ Write-Step "Deleting $DataDir (rules, fun-time balance, secret)"
 Remove-FolderWithRetry $DataDir
 
 Write-Host ''
-Write-Host 'Aevora Kids has been removed. The child accounts were kept; delete one with Remove-LocalUser -Name <name> if you no longer need it.'
+Write-Host 'Novrin Kids has been removed. The child accounts were kept; delete one with Remove-LocalUser -Name <name> if you no longer need it.'

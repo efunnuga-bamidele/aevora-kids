@@ -90,7 +90,7 @@ function EnrolCode({ initial, onDone }: { initial: CodeState; onDone: () => void
       {state.platform === "windows" ? (
         <ol>
           <li>On the laptop, sign in to your own administrator account.</li>
-          <li>Open PowerShell as Administrator in the Aevora folder and run:
+          <li>Open PowerShell as Administrator in the Novrin folder and run:
             <pre className="cmd">{`.\\install.ps1 -ChildUser ${windowsUserName(state.childName ?? "")} -EnrolCode ${code}`}</pre>
             Change <code>{windowsUserName(state.childName ?? "")}</code> if the child&apos;s Windows account has another name.
           </li>
@@ -108,7 +108,7 @@ function EnrolCode({ initial, onDone }: { initial: CodeState; onDone: () => void
       ) : (
         <>
           <p className="error">The phone app has not been published yet.</p>
-          <p>If Aevora Kids is already on the phone, open it and type this code under <strong>Enter setup code</strong>.</p>
+          <p>If Novrin Kids is already on the phone, open it and type this code under <strong>Enter setup code</strong>.</p>
         </>
       )}
       {state.error && <p className="error">{state.error}</p>}

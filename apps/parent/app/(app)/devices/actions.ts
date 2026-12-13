@@ -87,7 +87,7 @@ export async function smsCode(_prev: SmsState, form: FormData): Promise<SmsState
   if (error || typeof counter !== "number") return { error: "Could not make a code. Please try again." };
   const { data: secret } = await supabase.from("device_secret").select("hotp_secret").eq("device_id", deviceId).maybeSingle();
   if (!secret) return { error: "Could not make a code. Please try again." };
-  return { text: `AEVORA ${body.body} ${hotp(byteaToBytes(secret.hotp_secret), counter)}` };
+  return { text: `NOVRIN ${body.body} ${hotp(byteaToBytes(secret.hotp_secret), counter)}` };
 }
 
 /** The current offline unlock code and when it stops being current (Unix ms). */

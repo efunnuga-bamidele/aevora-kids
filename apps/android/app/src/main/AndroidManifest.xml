@@ -34,7 +34,7 @@
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
-        android:theme="@style/Theme.AevoraKids">
+        android:theme="@style/Theme.NovrinKids">
 
         <activity
             android:name=".ui.MainActivity"
@@ -48,7 +48,7 @@
 
         <!-- QR provisioning (Device Owner). -->
         <receiver
-            android:name=".admin.AevoraAdminReceiver"
+            android:name=".admin.NovrinAdminReceiver"
             android:description="@string/device_admin_description"
             android:exported="true"
             android:label="@string/app_name"

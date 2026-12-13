@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "org.aevora.kids"
+    namespace = "org.novrin.kids"
     // Compose 1.13 needs the 37.1+ platform; 37.2 is the current stable minor release.
     compileSdk {
         version = release(37) {
@@ -13,16 +13,16 @@ android {
     }
 
     defaultConfig {
-        applicationId = "org.aevora.kids"
+        applicationId = "org.novrin.kids"
         minSdk = 29
         targetSdk = 37
         // The release workflow passes both from the tag (scripts/android-version.sh): every release is an upgrade.
-        versionCode = providers.gradleProperty("aevora.versionCode").getOrElse("2").toInt()
-        versionName = providers.gradleProperty("aevora.versionName").getOrElse("0.1.1")
+        versionCode = providers.gradleProperty("novrin.versionCode").getOrElse("2").toInt()
+        versionName = providers.gradleProperty("novrin.versionName").getOrElse("0.1.1")
 
-        // Public values (DEVICE_SYNC.md): override with -Paevora.supabaseUrl / -Paevora.supabaseKey.
-        val supabaseUrl = providers.gradleProperty("aevora.supabaseUrl").getOrElse("https://thvgyskqesvrnzcjzviw.supabase.co")
-        val supabaseKey = providers.gradleProperty("aevora.supabaseKey").getOrElse("")
+        // Public values (DEVICE_SYNC.md): override with -Pnovrin.supabaseUrl / -Pnovrin.supabaseKey.
+        val supabaseUrl = providers.gradleProperty("novrin.supabaseUrl").getOrElse("https://thvgyskqesvrnzcjzviw.supabase.co")
+        val supabaseKey = providers.gradleProperty("novrin.supabaseKey").getOrElse("")
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_KEY", "\"$supabaseKey\"")
     }

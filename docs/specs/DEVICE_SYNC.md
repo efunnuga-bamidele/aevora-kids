@@ -1,7 +1,7 @@
 # Device enrolment and sync (contract for all apps)
 
 How a child's phone or laptop joins a family, receives commands and rules, and sends records back.
-Aevora Parent, the Android app and the Windows program must all follow this document. Codes, earned time and
+Novrin Parent, the Android app and the Windows program must all follow this document. Codes, earned time and
 data decisions stay in `SHARED_RULES.md`; command signatures are tested by `shared/test-vectors/commands.json`.
 
 Supabase project URL and publishable key are public values (they are in the parent app's bundle); every device
@@ -10,7 +10,7 @@ can read and write.
 
 ## 1. Enrolment (one-time code)
 
-1. **Parent** (Aevora Parent, Devices, Add device): picks the child and the platform. The app calls RPC
+1. **Parent** (Novrin Parent, Devices, Add device): picks the child and the platform. The app calls RPC
    `create_enrolment_code(p_child_id uuid, p_platform text)` which returns `(device_id uuid, code text,
    expires_at timestamptz)`. It creates the `device` row (`owner_status = 'pending'`) and a one-time code:
    - 8 digits, shown as `1234 5678`; valid **30 minutes**; usable **once**; stored only as a SHA-256 hash.
@@ -23,7 +23,7 @@ can read and write.
      HTTP 429 `{"error":"try_later"}`;
    - finds an unused, unexpired code whose hash matches and whose platform matches; otherwise records a failed
      attempt and returns HTTP 400 `{"error":"bad_code"}`;
-   - creates an auth user `device-<device_id>@devices.aevora.invalid` with a random 32-byte password
+   - creates an auth user `device-<device_id>@devices.novrin.invalid` with a random 32-byte password
      (base64url), email confirmed;
    - sets `device.auth_user_id`, `device.model`, `owner_status = 'active'`; marks the code used;
    - returns HTTP 200:
@@ -31,7 +31,7 @@ can read and write.
 ```json
 {
   "device_id": "uuid", "child_id": "uuid",
-  "email": "device-<uuid>@devices.aevora.invalid", "password": "<base64url>",
+  "email": "device-<uuid>@devices.novrin.invalid", "password": "<base64url>",
   "hotp_secret_hex": "40 hex", "totp_secret_hex": "40 hex", "command_key_hex": "64 hex",
   "parent_numbers": ["+2348031234567"],
   "time_zone": "Africa/Lagos"
@@ -39,12 +39,12 @@ can read and write.
 ```
 
 4. The device stores everything in its protected store (Android Keystore-encrypted settings; Windows
-   `%ProgramData%\Aevora\secrets.json`, SYSTEM + Administrators only) and signs in.
+   `%ProgramData%\Novrin\secrets.json`, SYSTEM + Administrators only) and signs in.
 5. **Re-enrolment** is refused by the device once it holds secrets (first enrolment wins, as for the QR extras).
    A parent who replaces a phone retires the old device (`owner_status = 'retired'`) and adds a new one.
 
 Where the code comes from:
-- **Android:** the provisioning QR's admin extras carry `aevora.enrol_code` (and no secrets any more). If
+- **Android:** the provisioning QR's admin extras carry `novrin.enrol_code` (and no secrets any more). If
   enrolment fails during setup (no internet), the status screen offers "Enter setup code" (works once, until
   enrolled). The adb fallback uses the same screen.
 - **Windows:** `install.ps1 -EnrolCode 12345678` (replaces the old raw-secret parameter); the installer calls the function and
@@ -107,7 +107,7 @@ refuses a command after `expires_at` (device clock).
 **Signature** (set by the parent app, which reads `device_secret.command_key`):
 
 ```
-message   = "aevora-command-v1" + "\n" + id + "\n" + device_id + "\n" + kind + "\n" + canonical(payload)
+message   = "novrin-command-v1" + "\n" + id + "\n" + device_id + "\n" + kind + "\n" + canonical(payload)
 signature = lowercase hex of HMAC-SHA256(key = command_key bytes, message as UTF-8)
 canonical(payload) = JSON object, keys sorted by Unicode code point, no whitespace, standard JSON string escaping
                      (as JavaScript JSON.stringify), integers without decimals, true/false
@@ -118,7 +118,7 @@ The device compares signatures in constant time. `id` and `device_id` are lowerc
 ## 5. Codes the parent app shows
 
 - **SMS command code:** the parent app increments `device_secret.hotp_counter` and computes HOTP(hotp_secret,
-  new counter) (SHARED_RULES 1.1), shown with the SMS to send, e.g. `AEVORA LOCK 123456`.
+  new counter) (SHARED_RULES 1.1), shown with the SMS to send, e.g. `NOVRIN LOCK 123456`.
 - **Offline unlock code:** TOTP(totp_secret, now), refreshed every 30 s.
 
 ## 6. Parent app writes (all through row-level security)

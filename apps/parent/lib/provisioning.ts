@@ -1,5 +1,5 @@
 import "server-only";
-// Fetches the latest Aevora Kids release's provisioning JSON (the QR template) from GitHub. The template holds no
+// Fetches the latest Novrin Kids release's provisioning JSON (the QR template) from GitHub. The template holds no
 // secret, so it is cached for an hour in Next's fetch cache. The filled payload holds a live setup code and is
 // returned to the parent who created the code only, never logged or stored.
 import { RELEASE_REPO, makeQrPayload, provisioningAssetUrl } from "@/lib/qr-payload";

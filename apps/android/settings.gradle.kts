@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "aevora-kids-android"
+rootProject.name = "novrin-kids-android"
 include(":rules", ":app", ":parent")

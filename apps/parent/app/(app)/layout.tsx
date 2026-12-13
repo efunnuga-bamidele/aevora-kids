@@ -34,7 +34,7 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
     <div className="shell">
       <header className="header">
         <div className="bar row">
-          <Link href="/" className="brand"><BrandMark /> <span>Aevora <span className="brand-sub">Parent</span></span></Link>
+          <Link href="/" className="brand"><BrandMark /> <span>Novrin <span className="brand-sub">Parent</span></span></Link>
           <form action={signOut} className="wide-only">
             <button className="btn secondary small"><SignOutIcon size={18} /> Sign out</button>
           </form>

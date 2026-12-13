@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Android 12+ draws its own launch splash: the warm background with the yellow icon tile in the middle. -->
-    <style name="Theme.AevoraKids" parent="@android:style/Theme.Material.Light.NoActionBar">
+    <style name="Theme.NovrinKids" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/window_background</item>
         <item name="android:windowSplashScreenBackground">@color/window_background</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>

@@ -5,11 +5,11 @@ const P = "android.app.extra.";
 const LOCATION = `${P}PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION`;
 const EXTRAS = `${P}PROVISIONING_ADMIN_EXTRAS_BUNDLE`;
 const TEMPLATE = {
-  [`${P}PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME`]: "org.aevora.kids/.admin.AevoraAdminReceiver",
-  [LOCATION]: "https://github.com/efunnuga-bamidele/aevora-kids/releases/download/v1.0.0/AevoraKids-Android-v1.0.0.apk",
+  [`${P}PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME`]: "org.novrin.kids/.admin.NovrinAdminReceiver",
+  [LOCATION]: "https://github.com/efunnuga-bamidele/novrin-kids/releases/download/v1.0.0/NovrinKids-Android-v1.0.0.apk",
   [`${P}PROVISIONING_DEVICE_ADMIN_SIGNATURE_CHECKSUM`]: "A".repeat(42) + "_",
   [`${P}PROVISIONING_SKIP_ENCRYPTION`]: false,
-  [EXTRAS]: { "aevora.enrol_code": "ENROL_CODE" },
+  [EXTRAS]: { "novrin.enrol_code": "ENROL_CODE" },
 };
 const without = (k: string) => Object.fromEntries(Object.entries(TEMPLATE).filter(([key]) => key !== k));
 
@@ -19,8 +19,8 @@ describe("makeQrPayload", () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.value).not.toContain("\n");
-    expect(JSON.parse(r.value)).toStrictEqual({ ...TEMPLATE, [EXTRAS]: { "aevora.enrol_code": "01234567" } });
-    expect(TEMPLATE[EXTRAS]).toStrictEqual({ "aevora.enrol_code": "ENROL_CODE" });
+    expect(JSON.parse(r.value)).toStrictEqual({ ...TEMPLATE, [EXTRAS]: { "novrin.enrol_code": "01234567" } });
+    expect(TEMPLATE[EXTRAS]).toStrictEqual({ "novrin.enrol_code": "ENROL_CODE" });
   });
   it.each(["1234567", "123456789", "1234567a", "1234 5678", "12345678\n", ""])("rejects code %j", (code) => {
     expect(makeQrPayload(TEMPLATE, code).ok).toBe(false);
@@ -36,11 +36,11 @@ describe("checkProvisioning", () => {
     expect(checkProvisioning({ ...TEMPLATE, [`${P}PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME`]: "com.evil/.Admin" }).ok).toBe(false);
   });
   it.each([
-    "https://evil.example/efunnuga-bamidele/aevora-kids/releases/download/v1/a.apk",
-    "https://github.com/someone-else/aevora-kids/releases/download/v1/a.apk",
-    "https://github.com.evil.example/efunnuga-bamidele/aevora-kids/releases/download/v1/a.apk",
-    "http://github.com/efunnuga-bamidele/aevora-kids/releases/download/v1/a.apk",
-    "https://github.com/efunnuga-bamidele/aevora-kids/archive/a.apk",
+    "https://evil.example/efunnuga-bamidele/novrin-kids/releases/download/v1/a.apk",
+    "https://github.com/someone-else/novrin-kids/releases/download/v1/a.apk",
+    "https://github.com.evil.example/efunnuga-bamidele/novrin-kids/releases/download/v1/a.apk",
+    "http://github.com/efunnuga-bamidele/novrin-kids/releases/download/v1/a.apk",
+    "https://github.com/efunnuga-bamidele/novrin-kids/archive/a.apk",
   ])("rejects download location %s", (url) => {
     expect(checkProvisioning({ ...TEMPLATE, [LOCATION]: url }).ok).toBe(false);
   });
@@ -50,8 +50,8 @@ describe("checkProvisioning", () => {
   it("rejects a missing or filled placeholder", () => {
     expect(checkProvisioning(without(EXTRAS)).ok).toBe(false);
     expect(checkProvisioning({ ...TEMPLATE, [EXTRAS]: {} }).ok).toBe(false);
-    expect(checkProvisioning({ ...TEMPLATE, [EXTRAS]: { "aevora.enrol_code": "11111111" } }).ok).toBe(false);
-    expect(checkProvisioning({ ...TEMPLATE, [EXTRAS]: { "aevora.enrol_code": "ENROL_CODE", extra: "x" } }).ok).toBe(false);
+    expect(checkProvisioning({ ...TEMPLATE, [EXTRAS]: { "novrin.enrol_code": "11111111" } }).ok).toBe(false);
+    expect(checkProvisioning({ ...TEMPLATE, [EXTRAS]: { "novrin.enrol_code": "ENROL_CODE", extra: "x" } }).ok).toBe(false);
   });
   it("rejects missing, extra or mistyped fields and non-objects", () => {
     expect(checkProvisioning(without(LOCATION)).ok).toBe(false);
@@ -62,11 +62,11 @@ describe("checkProvisioning", () => {
 });
 
 describe("provisioningAssetUrl", () => {
-  const url = "https://github.com/efunnuga-bamidele/aevora-kids/releases/download/v1.2.0/provisioning-v1.2.0.json";
+  const url = "https://github.com/efunnuga-bamidele/novrin-kids/releases/download/v1.2.0/provisioning-v1.2.0.json";
   const release = {
     tag_name: "v1.2.0",
     assets: [
-      { name: "AevoraKids-Android-v1.2.0.apk", browser_download_url: "https://github.com/efunnuga-bamidele/aevora-kids/releases/download/v1.2.0/AevoraKids-Android-v1.2.0.apk" },
+      { name: "NovrinKids-Android-v1.2.0.apk", browser_download_url: "https://github.com/efunnuga-bamidele/novrin-kids/releases/download/v1.2.0/NovrinKids-Android-v1.2.0.apk" },
       { name: "provisioning-v1.2.0.json", browser_download_url: url },
     ],
   };

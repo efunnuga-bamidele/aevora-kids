@@ -2,7 +2,7 @@
 
 *For children in **JSS1**, **JSS2** and **KG2** (Nigerian school system). 12 December 2026.*
 
-The ideas cover study, daily learning guides, full-curriculum learning, parental control, and rewards that turn study hours into time on other apps and fun. They are grouped so they can be built one by one, or combined into one family app called **Aevora Kids** (see the recommendation at the end).
+The ideas cover study, daily learning guides, full-curriculum learning, parental control, and rewards that turn study hours into time on other apps and fun. They are grouped so they can be built one by one, or combined into one family app called **Novrin Kids** (see the recommendation at the end).
 
 | Section | Ideas | For |
 |---|---|---|
@@ -172,16 +172,16 @@ Each child uses a **standard Windows account**; only you hold the admin password
 A guided checklist that sets up the KG2 child's iPad with Apple's own tools: Family Sharing, Screen Time passcode, **Deleting Apps: Don't Allow**, Downtime, Ask to Buy and **Guided Access** to keep the child inside the learning app. Their phonics, numbers and stories run as a web app that reports to the parent dashboard.
 
 ### 44. Data Usage Manager
-Lets you give the children mobile data while keeping it strictly controlled. **Strict mode** blocks data for every app except the ones you allow. Then set daily, specific-day (e.g. Saturday or a set date), weekly, monthly and per-app mobile data limits, turn data on or off from afar, on phones and laptops. Warnings at 80%, non-essential apps blocked at 100%, and an **"Ask for more data"** button. Aevora sync, calls, SMS and approved WhatsApp keep working. The dashboard shows data per child, per app and per day, and can check the remaining data bundle.
+Lets you give the children mobile data while keeping it strictly controlled. **Strict mode** blocks data for every app except the ones you allow. Then set daily, specific-day (e.g. Saturday or a set date), weekly, monthly and per-app mobile data limits, turn data on or off from afar, on phones and laptops. Warnings at 80%, non-essential apps blocked at 100%, and an **"Ask for more data"** button. Novrin sync, calls, SMS and approved WhatsApp keep working. The dashboard shows data per child, per app and per day, and can check the remaining data bundle.
 
 ### 45. SMS Remote Control
 Lock, unlock, bedtime, bonus time and extra data by **text message from a parent's number**, so control works even when the child's phone has no internet. A changing code stops reused or forwarded messages. The phone can text back a short status, and texts a parent if the SIM is removed.
 
 ---
 
-## Recommendation: Aevora Kids — one family app with three profiles
+## Recommendation: Novrin Kids — one family app with three profiles
 
-Rather than 45 separate apps, the strongest option is **one family app, Aevora Kids**, with a parent dashboard called **Aevora Parent**, that grows over time.
+Rather than 45 separate apps, the strongest option is **one family app, Novrin Kids**, with a parent dashboard called **Novrin Parent**, that grows over time.
 
 | Profile | Ideas to include first | Ideas to add later |
 |---|---|---|

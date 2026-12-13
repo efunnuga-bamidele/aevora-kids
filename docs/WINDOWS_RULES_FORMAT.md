@@ -1,6 +1,6 @@
-# Aevora Kids for Windows: `rules.json` and `secrets.json`
+# Novrin Kids for Windows: `rules.json` and `secrets.json`
 
-The Windows agent service (`AevoraAgent`) reads two files from `%ProgramData%\Aevora` (normally `C:\ProgramData\Aevora`):
+The Windows agent service (`NovrinAgent`) reads two files from `%ProgramData%\Novrin` (normally `C:\ProgramData\Novrin`):
 
 | File | What it holds | Who can read it | Who can change it |
 |---|---|---|---|
@@ -8,7 +8,7 @@ The Windows agent service (`AevoraAgent`) reads two files from `%ProgramData%\Ae
 | `secrets.json` | The offline unlock secret | Administrators and SYSTEM only | Administrators and SYSTEM |
 
 This page describes both files exactly as the code reads them: `AgentRules` in
-`apps/windows/src/Aevora.Agent.Core/AgentRules.cs` and `AgentHost` in `apps/windows/src/Aevora.Agent/AgentHost.cs`.
+`apps/windows/src/Novrin.Agent.Core/AgentRules.cs` and `AgentHost` in `apps/windows/src/Novrin.Agent/AgentHost.cs`.
 Edit them as the parent (administrator) account, for example with Notepad started with **Run as administrator**.
 
 ## `rules.json`
@@ -63,7 +63,7 @@ lists, the most restrictive wins: **blocked**, then **fun**, then **study** or *
 
 An app counts as **installed by an administrator** when it runs from a folder only administrators can change (the
 Windows folder except user-writable parts such as `C:\Windows\Temp`, `Program Files`, `Program Files (x86)` and
-Aevora's install folder) **and** the file is owned by SYSTEM, Administrators or TrustedInstaller. Some folders under
+Novrin's install folder) **and** the file is owned by SYSTEM, Administrators or TrustedInstaller. Some folders under
 `Program Files` (a game launcher's, for example) can be written by standard accounts; a file a child copies there is
 owned by the child's account and does not count.
 
@@ -78,7 +78,7 @@ folders are recognised under `always` by their version information.
 `phoneexperiencehost`, `yourphone`, `yourphoneserver` (WhatsApp Desktop and Phone Link).
 
 The agent never closes Windows services (session 0), programs in `C:\Windows\System32`, `C:\Windows\SysWOW64`,
-`C:\Windows\SystemApps` or `C:\Windows\ImmersiveControlPanel`, `C:\Windows\explorer.exe`, or Aevora's own agent
+`C:\Windows\SystemApps` or `C:\Windows\ImmersiveControlPanel`, `C:\Windows\explorer.exe`, or Novrin's own agent
 and tray in its install folder, even if they are listed. These are recognised by their full path, never by name.
 
 ### `schedule`
@@ -176,7 +176,7 @@ leaves everything else as it was.
 
 ### App lists from the parent's app (server sync)
 
-Once the laptop is enrolled, the agent's sync (`SyncEngine` in `apps/windows/src/Aevora.Agent.Core/SyncEngine.cs`)
+Once the laptop is enrolled, the agent's sync (`SyncEngine` in `apps/windows/src/Novrin.Agent.Core/SyncEngine.cs`)
 reads the child's `rule_set.app_categories` from the server, which maps each program name to `always`, `study`, `fun`
 or `blocked`, and writes the result into `rules.json`.
 
@@ -208,7 +208,7 @@ having run. The parent sends it again if it did not take effect.
 
 - The parent's app makes 6-digit codes from the same secret (TOTP, HMAC-SHA1, 30-second step); the child types a code
   into the tray's unlock box.
-- Read **only when the service starts**. After changing it, restart the service (`Restart-Service AevoraAgent` as
+- Read **only when the service starts**. After changing it, restart the service (`Restart-Service NovrinAgent` as
   administrator).
 - If the file is missing or unreadable, the service still runs, but offline unlock is turned off (the tray reports
   `not_enrolled`).
@@ -218,7 +218,7 @@ having run. The parent sends it again if it did not take effect.
 
 | Object | Owner | Access (inheritance from the parent folder turned off) |
 |---|---|---|
-| `%ProgramData%\Aevora` (folder) | Administrators | SYSTEM: Full control; Administrators: Full control; Users: Read & execute. Inherited by the files in it. |
+| `%ProgramData%\Novrin` (folder) | Administrators | SYSTEM: Full control; Administrators: Full control; Users: Read & execute. Inherited by the files in it. |
 | `rules.json` and the agent's other data files (`ledger.json`, `requests.json`, `events.json`, `commands_run.json`, `sync_state.json`) | Administrators | Inherited from the folder only (no explicit entries). |
 | `secrets.json` | Administrators | SYSTEM: Full control; Administrators: Full control. **Nothing else**, so a child account cannot read the secret. |
 

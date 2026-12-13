@@ -1,6 +1,6 @@
-# Aevora Kids — Product & Technical Plan
+# Novrin Kids — Product & Technical Plan
 
-*Child app: **Aevora Kids** · Parent dashboard: **Aevora Parent** · Plan date: 12 December 2026.*
+*Child app: **Novrin Kids** · Parent dashboard: **Novrin Parent** · Plan date: 12 December 2026.*
 
 A family app for Nigerian school children that combines **full-curriculum learning**, **class-by-class progression with permanent records**, **study techniques**, and **remote parental control** with a **learn-to-earn reward system**.
 
@@ -325,13 +325,13 @@ Both JSS children's phones have SIM cards, so the phones can obey **SMS commands
 
 | Parent texts the child's phone | Result |
 |---|---|
-| `AEVORA LOCK <code>` | Locks the phone |
-| `AEVORA UNLOCK <code>` | Unlocks it |
-| `AEVORA BEDTIME <code>` | Starts bedtime mode now |
-| `AEVORA BONUS 30 <code>` | Adds 30 minutes of fun time |
-| `AEVORA DATA +50 <code>` | Adds 50 MB to today's data allowance |
-| `AEVORA DATA ON <code>` / `OFF` | Allows or stops all mobile data |
-| `AEVORA STATUS <code>` | Phone texts back a short status |
+| `NOVRIN LOCK <code>` | Locks the phone |
+| `NOVRIN UNLOCK <code>` | Unlocks it |
+| `NOVRIN BEDTIME <code>` | Starts bedtime mode now |
+| `NOVRIN BONUS 30 <code>` | Adds 30 minutes of fun time |
+| `NOVRIN DATA +50 <code>` | Adds 50 MB to today's data allowance |
+| `NOVRIN DATA ON <code>` / `OFF` | Allows or stops all mobile data |
+| `NOVRIN STATUS <code>` | Phone texts back a short status |
 
 - Accepted **only from the parents' numbers**; every other sender is ignored.
 - The `<code>` changes every time (shown in the parent app), so a forwarded or screenshotted SMS cannot be reused.
@@ -351,7 +351,7 @@ Both JSS children's phones have SIM cards, so the phones can obey **SMS commands
 ### 7.9 Data usage limits
 Mobile data is scarce and costs money, so the parent controls it like screen time.
 
-**Strict data mode (default):** mobile data is **blocked for every app unless the parent allows it**. The parent picks exactly which apps may use data (for example Aevora Kids, WhatsApp from approved contacts, and an online class app), how much, and when. A new or unknown app never gets data until approved.
+**Strict data mode (default):** mobile data is **blocked for every app unless the parent allows it**. The parent picks exactly which apps may use data (for example Novrin Kids, WhatsApp from approved contacts, and an online class app), how much, and when. A new or unknown app never gets data until approved.
 
 **Data as a reward (optional):** extra MB can be earned by studying, like fun time, or bought with stars in the Reward Store.
 
@@ -365,14 +365,14 @@ Mobile data is scarce and costs money, so the parent controls it like screen tim
 | **Per-app limit** | YouTube 0 MB on mobile data; games 20 MB/day; WhatsApp unlimited |
 | **Mobile data vs Wi-Fi** | Limits apply to mobile data; Wi-Fi can be unlimited or limited separately |
 | **Time windows** | Data only 4–7pm; none during school hours or bedtime |
-| **Data on/off from afar** | Parent turns a child's mobile data on or off from the dashboard or by SMS (`AEVORA DATA ON/OFF <code>`) |
+| **Data on/off from afar** | Parent turns a child's mobile data on or off from the dashboard or by SMS (`NOVRIN DATA ON/OFF <code>`) |
 
-**Always allowed (not counted against the child):** Aevora Kids sync (tiny), WhatsApp messages from approved contacts, calls and SMS.
+**Always allowed (not counted against the child):** Novrin Kids sync (tiny), WhatsApp messages from approved contacts, calls and SMS.
 
 **What happens as the limit approaches:**
 1. At **80%** the child sees a warning.
 2. At **100%** all non-essential apps lose mobile data until the next day (or next period). Study, sync and approved WhatsApp keep working.
-3. The child can tap **"Ask for more data"**; the parent approves in the app or by SMS (`AEVORA DATA +50 <code>`).
+3. The child can tap **"Ask for more data"**; the parent approves in the app or by SMS (`NOVRIN DATA +50 <code>`).
 4. Extra data can also be a **Reward Store** item (e.g. 100 stars = 50 MB).
 
 **Managing data overall (parent dashboard):**
@@ -383,7 +383,7 @@ Mobile data is scarce and costs money, so the parent controls it like screen tim
 
 **How it works on Android:** the child app runs a **local firewall (Android VPN service, nothing leaves the phone)** set as **always-on and locked** by Device Owner, so it cannot be turned off. It counts data per app and blocks an app's traffic when its limit is reached. **Hotspot** is off by default (`DISALLOW_CONFIG_TETHERING`), because traffic shared to another device cannot be counted per app; the parent can allow it for phone ↔ laptop sync with mobile data off.
 
-**How it works on Windows:** the Aevora service counts data per program and uses **Windows Firewall rules** to block programs that pass their limit. Phone hotspots and mobile connections are marked **metered**, so Windows Update and other background downloads wait for Wi-Fi.
+**How it works on Windows:** the Novrin service counts data per program and uses **Windows Firewall rules** to block programs that pass their limit. Phone hotspots and mobile connections are marked **metered**, so Windows Update and other background downloads wait for Wi-Fi.
 
 ## 8. Learn-to-earn rewards
 
@@ -410,7 +410,7 @@ Mobile data is scarce and costs money, so the parent controls it like screen tim
 
 ## 9. Screens
 
-### Aevora Parent (works on any phone or computer browser, installable on Android/iPhone home screen)
+### Novrin Parent (works on any phone or computer browser, installable on Android/iPhone home screen)
 1. Sign in
 2. Family dashboard — all children at a glance
 3. Child detail — today, this week, current class, live device status, Lock/Unlock buttons
@@ -466,7 +466,7 @@ Mobile data is scarce and costs money, so the parent controls it like screen tim
 | **Child local storage** | Room (SQLite) | Offline lessons, progress, rules and messages |
 | **Windows child program** | C# .NET: Windows service (SYSTEM) + tray app | Cannot be stopped by a standard user; enforces rules and blocks apps/sites |
 | **KG2 learning on iPad** ⏸ paused | Installable web app (same codebase as the learner web views) | Runs inside Apple's Screen Time and Guided Access; no Mac needed |
-| **Aevora Parent** (parent app) | Next.js web app, installable (PWA), hosted on **Vercel (free Hobby plan)** | One app works on any phone or computer, from anywhere; no app store needed; free `*.vercel.app` address |
+| **Novrin Parent** (parent app) | Next.js web app, installable (PWA), hosted on **Vercel (free Hobby plan)** | One app works on any phone or computer, from anywhere; no app store needed; free `*.vercel.app` address |
 | **Backend** | **Supabase (free plan)**: Postgres, sign-in, realtime | Accounts, records, rules, commands, messages, data usage |
 | **Push to devices** | Firebase Cloud Messaging (free) | Wakes the child device for remote commands when it has internet |
 | **SMS commands** | The phones' own SIM cards | Remote commands with no data |
@@ -526,7 +526,7 @@ Records are **never deleted**: archived enrolments keep all their attempts, prog
 | Service | Free limit | Our use |
 |---|---|---|
 | GitHub (public repo, Actions, Releases) | Unlimited for public repos; files up to 2 GB | Code, builds, app downloads, lesson packs |
-| Vercel Hobby | 100 GB traffic/month | Aevora Parent + children's web app |
+| Vercel Hobby | 100 GB traffic/month | Novrin Parent + children's web app |
 | Supabase free | 500 MB database | About 50 MB/year for three children |
 | Firebase Cloud Messaging | Free | Push commands |
 | Google Drive | 15 GB | Weekly backups, report cards |

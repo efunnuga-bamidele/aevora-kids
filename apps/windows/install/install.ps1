@@ -1,11 +1,11 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Installs Aevora Kids for Windows: the AevoraAgent service and the Aevora tray for the child.
+    Installs Novrin Kids for Windows: the NovrinAgent service and the Novrin tray for the child.
 
 .DESCRIPTION
     Run as Administrator from the folder of the release zip, which holds this script, an "agent" folder
-    (published Aevora.Agent) and a "tray" folder (published Aevora.Tray). Every step can be run again safely:
+    (published Novrin.Agent) and a "tray" folder (published Novrin.Tray). Every step can be run again safely:
     running the script a second time repairs or upgrades the installation and keeps rules.json.
 
     What it changes is listed in docs/WINDOWS_INSTALL.md ("Technical details"). uninstall.ps1 reverses it.
@@ -18,8 +18,8 @@
     Password for a new child account. Needed only when the account does not exist yet; ignored otherwise.
 
 .PARAMETER EnrolCode
-    The 8-digit setup code from Aevora Parent (Devices > Add device > Windows), for example "1234 5678" (spaces are
-    ignored). It is valid for 30 minutes and works once: the script sends it to Aevora and stores the laptop's keys it
+    The 8-digit setup code from Novrin Parent (Devices > Add device > Windows), for example "1234 5678" (spaces are
+    ignored). It is valid for 30 minutes and works once: the script sends it to Novrin and stores the laptop's keys it
     gets back in secrets.json, before it installs anything. Not needed when the laptop is already enrolled (a
     secrets.json with a device_id in a safe data folder is kept, and no code is used).
 
@@ -28,7 +28,7 @@
     setup code. Parents never need it.
 
 .PARAMETER InstallDir
-    Where the programs are installed. Default: C:\Program Files\Aevora.
+    Where the programs are installed. Default: C:\Program Files\Novrin.
 
 .EXAMPLE
     .\install.ps1 -ChildUser tobi -ChildPassword (Read-Host -AsSecureString 'Password for tobi') -EnrolCode "1234 5678"
@@ -46,22 +46,22 @@ param(
     [string] $SecretsFile,
 
     [ValidateNotNullOrEmpty()]
-    [string] $InstallDir = 'C:\Program Files\Aevora'
+    [string] $InstallDir = 'C:\Program Files\Novrin'
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-# Aevora's Supabase project. The publishable key is a public value (it ships in every Aevora app).
+# Novrin's Supabase project. The publishable key is a public value (it ships in every Novrin app).
 $SupabaseUrl = 'https://thvgyskqesvrnzcjzviw.supabase.co'
 $SupabaseKey = 'sb_publishable_niwa0yaFNcEgMUYkO0nzQA_utVQVlJ7'
 
-$ServiceName = 'AevoraAgent'
-$DataDir = Join-Path $env:ProgramData 'Aevora'
+$ServiceName = 'NovrinAgent'
+$DataDir = Join-Path $env:ProgramData 'Novrin'
 $secretsPath = Join-Path $DataDir 'secrets.json'
 $rulesPath = Join-Path $DataDir 'rules.json'
-$AgentExe = Join-Path $InstallDir 'Agent\Aevora.Agent.exe'
-$TrayExe = Join-Path $InstallDir 'Tray\Aevora.Tray.exe'
+$AgentExe = Join-Path $InstallDir 'Agent\Novrin.Agent.exe'
+$TrayExe = Join-Path $InstallDir 'Tray\Novrin.Tray.exe'
 $RunKey = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run'
 $SafeBootKeys = @(
     "HKLM:\SYSTEM\CurrentControlSet\Control\SafeBoot\Minimal\$ServiceName",
@@ -189,7 +189,7 @@ using System.Security.Principal;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
 
-namespace AevoraInstall
+namespace NovrinInstall
 {
     public static class UntrustedFolder
     {
@@ -289,7 +289,7 @@ namespace AevoraInstall
 function Remove-UntrustedDataFolder {
     param([string] $Path)
     Add-Type -TypeDefinition $UntrustedFolderSource
-    return [AevoraInstall.UntrustedFolder]::MoveAside($Path)
+    return [NovrinInstall.UntrustedFolder]::MoveAside($Path)
 }
 
 function Write-Utf8File {
@@ -322,14 +322,14 @@ function Invoke-Enrolment {
         $status = $null
         if ($_.Exception.PSObject.Properties['Response'] -and $null -ne $_.Exception.Response) { $status = [int] $_.Exception.Response.StatusCode }
         # [char]0x2192 is the arrow: the script stays ASCII, which Windows PowerShell 5.1 reads correctly without a BOM.
-        if ($status -eq 400) { throw "That setup code is wrong or has expired. Get a new one in Aevora Parent $([char]0x2192) Devices." }
+        if ($status -eq 400) { throw "That setup code is wrong or has expired. Get a new one in Novrin Parent $([char]0x2192) Devices." }
         if ($status -eq 429) { throw 'Too many tries; wait 10 minutes.' }
         if ($null -eq $status) { throw "This laptop needs internet for setup. Connect it and run this script again. ($($_.Exception.Message))" }
-        throw "Setup failed: Aevora answered HTTP $status. Try again later. ($($_.ErrorDetails))"
+        throw "Setup failed: Novrin answered HTTP $status. Try again later. ($($_.ErrorDetails))"
     }
     $required = 'device_id', 'child_id', 'email', 'password', 'hotp_secret_hex', 'totp_secret_hex', 'command_key_hex', 'parent_numbers', 'time_zone'
     $missing = @($required | Where-Object { $null -eq $response -or $null -eq $response.PSObject.Properties[$_] })
-    if ($missing.Count -gt 0) { throw "Setup failed: Aevora's answer is missing $($missing -join ', '). Get a new code and try again." }
+    if ($missing.Count -gt 0) { throw "Setup failed: Novrin's answer is missing $($missing -join ', '). Get a new code and try again." }
     return ($response | ConvertTo-Json -Depth 5)
 }
 
@@ -364,7 +364,7 @@ if (-not [Environment]::Is64BitProcess) {
 
 $agentSource = Join-Path $PSScriptRoot 'agent'
 $traySource = Join-Path $PSScriptRoot 'tray'
-foreach ($required in @((Join-Path $agentSource 'Aevora.Agent.exe'), (Join-Path $traySource 'Aevora.Tray.exe'))) {
+foreach ($required in @((Join-Path $agentSource 'Novrin.Agent.exe'), (Join-Path $traySource 'Novrin.Tray.exe'))) {
     if (-not (Test-Path -LiteralPath $required -PathType Leaf)) {
         throw "Cannot find $required. Run this script from the unzipped release folder (it holds install.ps1, agent and tray)."
     }
@@ -411,7 +411,7 @@ elseif ($null -ne $code) {
     Write-Verbose 'The setup code is used in section 3, after the account and the install folder are ready.'
 }
 else {
-    throw 'This laptop is not enrolled yet. In Aevora Parent, open Devices, Add device, Windows, and add the code it shows: -EnrolCode "1234 5678".'
+    throw 'This laptop is not enrolled yet. In Novrin Parent, open Devices, Add device, Windows, and add the code it shows: -EnrolCode "1234 5678".'
 }
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -420,7 +420,7 @@ else {
 # ---------------------------------------------------------------------------------------------------------------
 if ($null -eq $childAccount) {
     Write-Step "Creating standard user account '$ChildUser'"
-    $childAccount = New-LocalUser -Name $ChildUser -Password $ChildPassword -PasswordNeverExpires -AccountNeverExpires -Description 'Aevora Kids child account (standard user)'
+    $childAccount = New-LocalUser -Name $ChildUser -Password $ChildPassword -PasswordNeverExpires -AccountNeverExpires -Description 'Novrin Kids child account (standard user)'
 }
 else {
     Write-Step "Using existing standard account '$ChildUser'"
@@ -446,9 +446,9 @@ Remove-Item -LiteralPath $probe -Force
 if (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) {
     Write-Step "Stopping the $ServiceName service"
     Stop-Service -Name $ServiceName -Force
-    Get-Process -Name 'Aevora.Agent' -ErrorAction SilentlyContinue | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue
+    Get-Process -Name 'Novrin.Agent' -ErrorAction SilentlyContinue | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue
 }
-Get-Process -Name 'Aevora.Tray' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Get-Process -Name 'Novrin.Tray' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 
 if ($null -ne $code -and $null -eq $keptDeviceId -and $null -eq $secretsText) {
     Write-Step 'Enrolling this laptop with the setup code'
@@ -457,7 +457,7 @@ if ($null -ne $code -and $null -eq $keptDeviceId -and $null -eq $secretsText) {
 $deviceId = if ($null -ne $keptDeviceId) { $keptDeviceId } else { Get-SecretsDeviceId $secretsText }
 
 # ---------------------------------------------------------------------------------------------------------------
-# 3 (continued). Data folder %ProgramData%\Aevora (same checks and ACL the service applies at every start): SYSTEM +
+# 3 (continued). Data folder %ProgramData%\Novrin (same checks and ACL the service applies at every start): SYSTEM +
 #    Administrators only, except rules.json, which Users may read. secrets.json is written now; rules.json later.
 # ---------------------------------------------------------------------------------------------------------------
 Write-Step "Preparing $DataDir"
@@ -552,14 +552,14 @@ else {
 Set-ProtectedAcl -Path $rulesPath -UsersRead
 
 # ---------------------------------------------------------------------------------------------------------------
-# 6. Service AevoraAgent: LocalSystem, automatic start (not delayed), restarted on failure, not stoppable by
+# 6. Service NovrinAgent: LocalSystem, automatic start (not delayed), restarted on failure, not stoppable by
 #    standard users.
 # ---------------------------------------------------------------------------------------------------------------
 $imagePath = '"' + $AgentExe + '"'
 $existing = Get-CimInstance -ClassName Win32_Service -Filter "Name='$ServiceName'"
 if ($null -eq $existing) {
     Write-Step "Creating the $ServiceName service"
-    New-Service -Name $ServiceName -BinaryPathName $imagePath -DisplayName 'Aevora Kids Agent' -Description 'Aevora Kids parental controls: schedule, fun-time limits and blocked apps and sites.' -StartupType Automatic | Out-Null
+    New-Service -Name $ServiceName -BinaryPathName $imagePath -DisplayName 'Novrin Kids Agent' -Description 'Novrin Kids parental controls: schedule, fun-time limits and blocked apps and sites.' -StartupType Automatic | Out-Null
 }
 else {
     Write-Step "Updating the $ServiceName service"
@@ -590,7 +590,7 @@ foreach ($key in $SafeBootKeys) {
 # 8. Tray: starts at every sign-in (all accounts).
 # ---------------------------------------------------------------------------------------------------------------
 Write-Step 'Starting the tray at sign-in'
-Set-ItemProperty -LiteralPath $RunKey -Name 'AevoraTray' -Value ('"' + $TrayExe + '"') -Type String
+Set-ItemProperty -LiteralPath $RunKey -Name 'NovrinTray' -Value ('"' + $TrayExe + '"') -Type String
 
 # ---------------------------------------------------------------------------------------------------------------
 # 9. Start and report.
@@ -604,7 +604,7 @@ catch { throw "The $ServiceName service did not start within 60 seconds (status:
 $service = Get-Service -Name $ServiceName
 
 Write-Host ''
-Write-Host 'Aevora Kids is installed.'
+Write-Host 'Novrin Kids is installed.'
 Write-Host "  Child account : $ChildUser (standard user)"
 Write-Host "  Programs      : $InstallDir"
 Write-Host "  Rules         : $rulesPath"

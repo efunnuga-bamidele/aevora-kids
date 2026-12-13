@@ -1,4 +1,4 @@
-name: Aevora Parent
+name: Novrin Parent
 on:
   push:
     paths: ["apps/parent/**", "shared/**", ".github/workflows/parent.yml"]

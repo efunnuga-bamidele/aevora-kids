@@ -25,7 +25,7 @@ export function canonicalPayload(payload: Payload): string {
 }
 
 export function commandMessage(cmd: Command): string {
-  return ["aevora-command-v1", cmd.id, cmd.device_id, cmd.kind, canonicalPayload(cmd.payload)].join("\n");
+  return ["novrin-command-v1", cmd.id, cmd.device_id, cmd.kind, canonicalPayload(cmd.payload)].join("\n");
 }
 
 /** Lowercase hex HMAC-SHA256 of the command message, keyed with the device's command_key bytes. */

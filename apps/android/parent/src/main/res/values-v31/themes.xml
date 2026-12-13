@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Android 12+ draws its own launch splash: same background colour, app icon in the middle. -->
-    <style name="Theme.AevoraParent" parent="@android:style/Theme.Material.Light.NoActionBar">
+    <style name="Theme.NovrinParent" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/splash_background</item>
         <item name="android:windowSplashScreenBackground">@color/splash_background</item>
         <item name="android:statusBarColor">@color/system_bar</item>

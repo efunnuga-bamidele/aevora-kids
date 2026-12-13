@@ -1,11 +1,11 @@
-// Aevora Parent for Android: https://aevora-parent.vercel.app full screen in the app's own WebView, with an in-app
+// Novrin Parent for Android: https://novrin-parent.vercel.app full screen in the app's own WebView, with an in-app
 // update from this repository's GitHub releases.
 plugins {
     alias(libs.plugins.android.application)
 }
 
 android {
-    namespace = "org.aevora.parent"
+    namespace = "org.novrin.parent"
     compileSdk {
         version = release(37) {
             minorApiLevel = 2
@@ -13,12 +13,12 @@ android {
     }
 
     defaultConfig {
-        applicationId = "org.aevora.parent"
+        applicationId = "org.novrin.parent"
         minSdk = 29
         targetSdk = 37
         // The release workflow passes both from the tag (scripts/android-version.sh): every release is an upgrade.
-        versionCode = providers.gradleProperty("aevora.versionCode").getOrElse("2").toInt()
-        versionName = providers.gradleProperty("aevora.versionName").getOrElse("0.1.1")
+        versionCode = providers.gradleProperty("novrin.versionCode").getOrElse("2").toInt()
+        versionName = providers.gradleProperty("novrin.versionName").getOrElse("0.1.1")
     }
 
     // Release signing reads only environment variables (docs/ANDROID_PROVISIONING.md, "Release signing").
