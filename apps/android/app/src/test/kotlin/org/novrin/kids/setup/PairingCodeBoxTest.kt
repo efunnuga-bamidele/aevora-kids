@@ -83,7 +83,7 @@ class PairingCodeBoxTest {
     }
 
     @Test
-    fun `Android 17 without the local network permission: the notification says how to allow it and nothing is paired`() = runBlocking {
+    fun `Android 17 without the local network permission, the notification says how to allow it and nothing is paired`() = runBlocking {
         device.sdkInt = LOCAL_NETWORK_PERMISSION_SDK
         device.localNetwork = false
         val box = PairingCodeBox(shade, pair)
