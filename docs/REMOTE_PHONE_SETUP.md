@@ -9,9 +9,10 @@ Nothing on the phone is erased. For the rules behind it, see "No-wipe setup" in
 [ANDROID_PROVISIONING.md](ANDROID_PROVISIONING.md#no-wipe-setup-usb-and-adb).
 
 **Before you start, know this:** for a few minutes the phone must have **no accounts** on it (Google, Mi account,
-WhatsApp and so on). Removing an account does not delete apps, photos or chats. But once Novrin Kids is in charge
-it blocks account changes in Settings ("Account changes blocked"), so you may not be able to add the Google or Mi
-account back from Settings afterwards. Apps such as WhatsApp sign in again from inside the app.
+WhatsApp and so on). Removing an account does not delete apps, photos or chats. Once the 8-digit setup code is
+entered, Novrin Kids has a 60-minute **setup mode** in which accounts can be added again and USB debugging stays
+on, so you sign everything back in during that hour. After it, both are blocked automatically. If you run out of
+time, a parent can restart it: Novrin Parent, device page, **Setup mode**, **Allow for 1 hour**.
 
 ## Part 1: For mum (at home, with the phone and the laptop)
 
@@ -94,12 +95,17 @@ Each step prints a line like `[3/9] Waiting for the phone ...`:
    & sync**), tap the account, **Remove account**. Back up WhatsApp first (**WhatsApp > Settings > Chats > Chat
    backup**). Delete Second space and turn Dual apps off for every app. Press Enter to check again.
 8. **Making Novrin Kids the Device Owner**: prints `Novrin Kids is now the Device Owner.` or what went wrong.
+   The phone window stays open afterwards. (If the connection drops during this step the script checks the phone
+   and tells you; if the phone window closed, run the script again.)
 9. **Opening Novrin Kids**: then lists what is left:
    - In Novrin Parent, open the child's page and tap **Add <name>'s phone or laptop** to get an 8-digit code.
-   - On the phone, in Novrin Kids, tap **Enter setup code** and type it. Novrin Kids turns USB debugging off
-     straight away, so the phone window may already be closed: then read the code to mum.
-   - Sign the accounts back in (see "Before you start" above).
-   - Turn USB debugging off if it is still on, unplug the phone, and check it appears in Novrin Parent.
+   - On the phone, in Novrin Kids, tap **Enter setup code** and type it in the phone window (or have mum type it).
+     Setup mode starts and lasts 60 minutes.
+   - Within the hour, sign the accounts back in: WhatsApp and Telegram from inside their apps, Google and Mi
+     accounts in **Settings > Accounts**.
+   - Turn USB debugging off (or let setup mode end, which blocks it), unplug the phone, and check it appears in
+     Novrin Parent.
+   - Out of time? Novrin Parent, device page, **Setup mode**, **Allow for 1 hour**.
 
 If the script stops, fix what it says and run the same line again: it reuses what it already downloaded and checked.
 

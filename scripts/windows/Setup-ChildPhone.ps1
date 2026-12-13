@@ -215,15 +215,15 @@ function Get-InstallOutcome([string] $Text) {
     return [pscustomobject]@{ Ok = $false; Meaning = $meaning }
 }
 
-# Output of `adb shell dpm set-device-owner` -> Status Success, Failed or Unclear (the connection dropped, which
-# also happens when it worked: Novrin Kids turns USB debugging off as soon as it becomes Device Owner).
+# Output of `adb shell dpm set-device-owner` -> Status Success, Failed or Unclear (the connection dropped; it may
+# or may not have worked, so the script checks the phone's Device Owner afterwards).
 function Get-DpmOutcome([string] $Text) {
     if ($Text -match '(?m)^\s*Success') {
         return [pscustomobject]@{ Status = 'Success'; Meaning = 'Novrin Kids is now the Device Owner.' }
     }
     if ([string]::IsNullOrWhiteSpace($Text) -or $Text -match '(?im)^\s*(adb: )?error: (closed|device offline|no devices|device .* not found|protocol fault)') {
         return [pscustomobject]@{ Status = 'Unclear'
-            Meaning = 'The phone disconnected while the command ran. It may have worked (Novrin Kids switches USB debugging off once it is in charge).' }
+            Meaning = 'The phone disconnected while the command ran. It may still have worked.' }
     }
     $meaning = 'Android refused. The message above says why.'
     if ($Text -match 'already some accounts') {
@@ -372,6 +372,7 @@ User UserInfo{10:Second space:410}:
     $o = Get-DpmOutcome 'error: closed'
     Check 'dpm: connection dropped -> unclear' ($o.Status -eq 'Unclear')
     Check 'dpm: no output -> unclear' ((Get-DpmOutcome '').Status -eq 'Unclear')
+    Check 'dpm: unclear does not blame USB debugging being switched off' ($o.Meaning -notlike '*USB debugging*')
 
     # adb install
     Check 'install: Success' ((Get-InstallOutcome "Performing Streamed Install`r`nSuccess`r`n").Ok)
@@ -572,8 +573,7 @@ try {
         Write-Info 'Back up WhatsApp first: WhatsApp > Settings > Chats > Chat backup > Back up.'
         Write-Info 'Remove accounts in: Settings > Accounts (Xiaomi: Settings > Accounts & sync). Tap each one > More/Remove account.'
         Write-Info 'Xiaomi Second space / Dual apps and any Guest user must be deleted or turned off too.'
-        Write-Attention 'After setup Novrin Kids blocks account changes in Settings ("Account changes blocked"), so check you can live without'
-        Write-Attention 'the Google and Mi accounts until a parent can allow that; apps such as WhatsApp sign in from inside the app.'
+        Write-Info 'You can sign the accounts back in afterwards: Novrin Kids allows that for 1 hour once the setup code is entered.'
         while ($true) {
             Start-PhoneWindow
             $accounts = Invoke-PhoneShell @('dumpsys', 'account')
@@ -602,7 +602,7 @@ try {
                 Write-Host $dpm.Text
                 Write-Attention $outcome.Meaning
                 Write-Attention 'Look at the phone: open Novrin Kids. If it offers "Enter setup code", it worked; carry on below.'
-                Write-Attention 'If it says it is not set up as Device Owner, plug the phone in again and run this script again.'
+                Write-Attention 'If it says it is not set up as Device Owner, check the cable and run this script again.'
             }
             default {
                 Write-Host $dpm.Text
@@ -613,22 +613,24 @@ try {
 
     # 9. Open the app; what is left
     Write-Step 9 'Opening Novrin Kids on the phone'
+    Start-PhoneWindow
     $open = Invoke-PhoneShell @('am', 'start', '-n', $LaunchActivity)
     if ($open.Text -match 'Error|Exception|error:') {
-        Write-Attention 'Could not open it from here (the phone has probably switched USB debugging off, which Novrin Kids does on purpose).'
+        Write-Attention 'Could not open it from here (the phone may have disconnected).'
         Write-Attention 'Ask the person with the phone to open Novrin Kids from the home screen.'
     }
     else { Write-Good 'Novrin Kids is open on the phone.' }
 
     Write-Host ''
-    Write-Host 'What is left:' -ForegroundColor Cyan
+    Write-Host 'What is left (the phone window stays open; use it for all of this):' -ForegroundColor Cyan
     Write-Info '1. In Novrin Parent, open the child''s page and tap "Add <name>''s phone or laptop" to get an 8-digit setup code.'
-    Write-Info '2. On the phone, in Novrin Kids, tap "Enter setup code" and type it (in the phone window, or read it out).'
-    Write-Info '   The phone window closes by itself when Novrin Kids turns USB debugging off; that is expected.'
-    Write-Info '3. Sign the accounts back in: WhatsApp, Telegram and similar from inside each app. Google and Mi accounts go in'
-    Write-Info '   Settings > Accounts; if "Add account" is blocked by the admin, that is Novrin Kids'' "Account changes blocked".'
-    Write-Info '4. Turn off USB debugging (Settings > Developer options) if it is still on, and unplug the phone.'
-    Write-Info '   Then check the phone shows up in Novrin Parent.'
+    Write-Info '2. On the phone, in Novrin Kids, tap "Enter setup code" and type it in the phone window (or have mum type it).'
+    Write-Info '   Setup mode then lasts 60 minutes: USB debugging and adding accounts are allowed until it ends.'
+    Write-Info '3. Within the hour, sign the accounts back in: WhatsApp, Telegram and similar from inside each app; Google and Mi'
+    Write-Info '   accounts in Settings > Accounts.'
+    Write-Info '4. Turn off USB debugging (Settings > Developer options), or let setup mode end, which blocks it. Then unplug the phone.'
+    Write-Info '   Check the phone shows up in Novrin Parent.'
+    Write-Info 'Out of time? In Novrin Parent open the device page > Setup mode > "Allow for 1 hour".'
     exit 0
 }
 catch {
