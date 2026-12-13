@@ -64,6 +64,8 @@ phone's Google account password.
 **Phone already in use and you can't wipe it?** There is a way that keeps everything: you briefly sign the
 phone out of its accounts, connect it to a computer by USB, and run one command. See "No-wipe setup" in
 [ANDROID_PROVISIONING.md](ANDROID_PROVISIONING.md#no-wipe-setup-usb-and-adb).
+Setting it up from another country, with the phone plugged into the child's laptop at home? See
+[REMOTE_PHONE_SETUP.md](REMOTE_PHONE_SETUP.md).
 
 1. Charge the phone to at least half and connect it to Wi-Fi.
 2. Reset it: **Settings → System (or "About phone") → Reset → Erase all data (factory reset)**.
