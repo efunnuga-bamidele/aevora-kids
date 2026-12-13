@@ -7,6 +7,8 @@ import { PLATFORM_LABELS, UUID_RE, describeCommand, deviceHealth, relativeTime }
 import { NewCodeButton } from "@/components/DeviceEnrol";
 import { CommandPanel, OfflineCode, OwnerActions, SetupModePanel, SmsPanel } from "@/components/DeviceControls";
 import { DeviceIcon } from "@/components/icons";
+import { AutoRefresh } from "@/components/AutoRefresh";
+import { isWaiting } from "@/lib/auto-refresh";
 
 const COMMAND_STATUS: Record<string, { label: string; tone: string }> = {
   queued: { label: "Waiting", tone: "warn" }, delivered: { label: "Delivered", tone: "ok" },
@@ -40,6 +42,7 @@ async function Device({ params }: { params: PageProps<"/devices/[id]">["params"]
 
   return (
     <>
+      <AutoRefresh waiting={commands.data.some((c) => isWaiting(c.status))} />
       <section className="card">
         <div className="card-head">
           <span className="list-icon"><DeviceIcon size={20} /></span>
