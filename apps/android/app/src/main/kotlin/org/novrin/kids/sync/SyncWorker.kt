@@ -20,6 +20,7 @@ import kotlinx.coroutines.withContext
 import org.novrin.kids.BuildConfig
 import org.novrin.kids.policy.AndroidDevicePolicyGateway
 import org.novrin.kids.policy.PolicyManager
+import org.novrin.kids.policy.SetupModeWorker
 import org.novrin.kids.store.KeystoreStore
 import org.novrin.kids.store.Settings
 import org.novrin.kids.update.UpdateWorker
@@ -55,6 +56,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             settings.pendingEnrolCode?.let { code ->
                 val outcome = Enroller(backend, settings).enrol(code, Build.MODEL)
                 Log.i(TAG, "enrolment from setup code: $outcome")
+                // Enrolment starts an hour of setup mode; the protections are re-applied below.
+                if (outcome == Enroller.Outcome.ENROLLED) SetupModeWorker.scheduleEnd(applicationContext, settings.setupModeUntil)
                 when (outcome) {
                     Enroller.Outcome.OFFLINE, Enroller.Outcome.TRY_LATER, Enroller.Outcome.SERVER_ERROR -> return@withContext Result.retry()
                     // The status screen offers "Enter setup code" from here on.
@@ -62,10 +65,21 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 }
             }
             val policy = PolicyManager(AndroidDevicePolicyGateway(applicationContext), settings)
-            val outcome = SyncEngine(backend, settings, policy, Clock(System::currentTimeMillis), ::battery, { policy.isUninstallBlocked() }, ::isMetered).cycle()
+            val setupModeChanged = {
+                SetupModeWorker.reapply(applicationContext)
+                SetupModeWorker.scheduleEnd(applicationContext, settings.setupModeUntil)
+            }
+            val outcome = SyncEngine(backend, settings, policy, Clock(System::currentTimeMillis), ::battery, { policy.isUninstallBlocked() },
+                ::isMetered, setupModeChanged).cycle()
             Log.i(TAG, "sync: $outcome")
         } catch (e: RuntimeException) {
             Log.w(TAG, "sync failed", e)
+        }
+        try {
+            // Every run re-applies the protections, so a setup mode that ended while its job was lost still ends.
+            SetupModeWorker.reapply(applicationContext)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "re-applying the protections failed", e)
         } finally {
             if (inputData.getBoolean(KEY_FAST, false) || isUnmetered()) scheduleFast(applicationContext, renew = inputData.getBoolean(KEY_FAST, false))
         }

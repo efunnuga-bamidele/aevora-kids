@@ -28,7 +28,7 @@ enum class VerifyResult(val wire: String) {
 
 /** Command signatures, DEVICE_SYNC.md section 4. Mirrors `verifyCommand` in shared/reference/rules.mjs. */
 object Commands {
-    val KINDS = setOf("lock", "unlock", "bedtime", "bonus", "data", "apply_rules", "status")
+    val KINDS = setOf("lock", "unlock", "bedtime", "bonus", "data", "apply_rules", "status", "setup_mode")
     private val EXPIRES = Regex("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$")
 
     /** Canonical JSON: keys sorted, no whitespace, JSON.stringify escaping. Throws IllegalArgumentException for other value types. */
@@ -69,6 +69,7 @@ object Commands {
         val ok = when (cmd.kind) {
             "bedtime" -> extra == setOf("on") && p["on"] is Boolean
             "bonus" -> extra == setOf("minutes") && intIn(p["minutes"], 1..240)
+            "setup_mode" -> extra == setOf("minutes") && intIn(p["minutes"], 0..240)
             "data" -> when (p["mode"]) {
                 "on", "off" -> extra == setOf("mode")
                 "add" -> extra == setOf("mode", "mb") && intIn(p["mb"], 1..2048)

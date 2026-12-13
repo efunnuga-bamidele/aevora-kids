@@ -3,7 +3,10 @@ package org.novrin.kids.ui
 import org.novrin.kids.policy.Protection
 import org.novrin.kids.store.EnrolmentState
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
+import java.time.Instant
+import java.time.ZoneOffset
 
 class StatusScreenLogicTest {
     private val allGood = Status(
@@ -42,5 +45,19 @@ class StatusScreenLogicTest {
         assertEquals("", cleanSetupCode("abc"))
         // Arabic-Indic digits are digits to Char.isDigit but not to the server's [0-9]{8}.
         assertEquals("12", cleanSetupCode("1١2"))
+    }
+
+    @Test
+    fun `the setup mode line shows the end time only while setup mode is on`() {
+        assertNull(setupModeLine(allGood))
+        val until = Instant.parse("2027-03-10T14:30:00Z").toEpochMilli()
+        assertEquals(
+            "Setup mode until 14:30: accounts can be added and USB debugging is allowed",
+            setupModeLine(allGood.copy(setupMode = true, setupModeUntil = until), ZoneOffset.UTC),
+        )
+        assertEquals(
+            "Setup mode until this phone is set up: accounts can be added and USB debugging is allowed",
+            setupModeLine(allGood.copy(setupMode = true, enrolment = EnrolmentState.NOT_ENROLLED), ZoneOffset.UTC),
+        )
     }
 }

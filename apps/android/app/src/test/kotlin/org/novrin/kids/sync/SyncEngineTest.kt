@@ -9,6 +9,10 @@ import org.novrin.kids.rules.Commands
 import org.novrin.kids.rules.SignedCommand
 import org.novrin.kids.store.KeyValueStore
 import org.novrin.kids.store.Settings
+import android.os.UserManager
+import org.novrin.kids.policy.PolicyManager
+import org.novrin.kids.policy.Protection
+import org.novrin.kids.testing.FakeGateway
 import org.novrin.kids.testing.FakeHttp
 import org.novrin.kids.testing.MemoryStore
 import org.novrin.kids.testing.RecordingActions
@@ -312,5 +316,37 @@ class SyncEngineTest {
         override fun put(key: String, value: String?) {
             if (value == null) map.remove(key) else map[key] = value
         }
+    }
+
+    @Test
+    fun `setup_mode for 30 minutes sets the end and re-applies the protections`() {
+        var changed = 0
+        val e = SyncEngine(Backend(FakeHttp.BASE, "pk", http, { now }, settings), settings, actions, { now }, setupModeChanged = { changed++ })
+        queue(json(signed(id(40), "setup_mode", extra = mapOf("minutes" to 30))))
+
+        e.cycle()
+
+        assertEquals(now + 30 * 60_000L, settings.setupModeUntil)
+        assertEquals(1, changed)
+        assertEquals(listOf(id(40) to "done"), acks())
+    }
+
+    @Test
+    fun `setup_mode 0 ends setup mode now and blocks USB debugging and account changes again`() {
+        val dpm = FakeGateway(isDeviceOwner = true)
+        val policy = PolicyManager(dpm, settings, { now })
+        settings.setupModeUntil = now + 60 * 60_000L
+        policy.applyProtections()
+        val lifted = setOf(UserManager.DISALLOW_DEBUGGING_FEATURES, UserManager.DISALLOW_MODIFY_ACCOUNTS)
+        assertTrue(dpm.restrictions.none { it in lifted })
+
+        val e = SyncEngine(Backend(FakeHttp.BASE, "pk", http, { now }, settings), settings, actions, { now },
+            setupModeChanged = { policy.applyProtections() })
+        queue(json(signed(id(41), "setup_mode", extra = mapOf("minutes" to 0))))
+        e.cycle()
+
+        assertFalse(settings.isSetupMode(now))
+        assertEquals(Protection.entries.map { it.restriction }.toSet(), dpm.restrictions)
+        assertEquals(listOf(id(41) to "done"), acks())
     }
 }

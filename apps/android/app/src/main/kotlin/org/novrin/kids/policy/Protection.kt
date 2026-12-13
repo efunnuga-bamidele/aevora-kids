@@ -23,4 +23,10 @@ enum class Protection(val restriction: String, val label: String) {
     AIRPLANE_MODE(UserManager.DISALLOW_AIRPLANE_MODE, "Airplane mode blocked"),
     /** Force stop, clear data and disable in Settings. On API 30+ the flag also covers setUserControlDisabledPackages for this app. */
     APPS_CONTROL(UserManager.DISALLOW_APPS_CONTROL, "Force stop and clear data blocked"),
+    ;
+
+    companion object {
+        /** Treated as off while [org.novrin.kids.store.Settings.isSetupMode]: USB setup (adb) and signing accounts in. */
+        val LIFTED_IN_SETUP_MODE = setOf(DEBUGGING, MODIFY_ACCOUNTS)
+    }
 }
