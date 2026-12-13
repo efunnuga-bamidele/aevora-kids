@@ -258,11 +258,11 @@ class PolicyManagerTest {
         val policy = PolicyManager(dpm, settings)
 
         assertTrue(policy.startDataFirewall())
-        assertTrue(dpm.alwaysOnVpn)
+        assertTrue(dpm.alwaysOnVpnSet)
         assertTrue(UserManager.DISALLOW_CONFIG_VPN in dpm.restrictions)
 
         policy.release()
-        assertFalse(dpm.alwaysOnVpn)
+        assertFalse(dpm.alwaysOnVpnSet)
         assertFalse(UserManager.DISALLOW_CONFIG_VPN in dpm.restrictions)
         assertTrue(dpm.log.indexOf("setAlwaysOnVpn") < dpm.log.indexOf("clearDeviceOwner"))
         assertFalse(policy.startDataFirewall()) // released: never again
@@ -272,7 +272,7 @@ class PolicyManagerTest {
     fun `the data firewall is not started when not Device Owner`() {
         val dpm = FakeGateway(isDeviceOwner = false)
         assertFalse(PolicyManager(dpm, settings).startDataFirewall())
-        assertFalse(dpm.alwaysOnVpn)
+        assertFalse(dpm.alwaysOnVpnSet)
         assertEquals(emptySet<String>(), dpm.restrictions)
     }
 }
