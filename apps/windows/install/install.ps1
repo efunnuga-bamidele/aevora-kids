@@ -472,20 +472,6 @@ if ($null -ne $untrusted) { throw "$DataDir is still not safe after recreating i
 Set-ProtectedAcl -Path $DataDir
 Get-ChildItem -LiteralPath $DataDir -Force | Where-Object { $_.FullName -ne $secretsPath -and $_.FullName -ne $rulesPath } | ForEach-Object { Reset-ToInheritedAcl $_ }
 
-# secrets.json: SYSTEM + Administrators only. The ACL is set on an empty file before the secrets are written into it,
-# and the file is rewritten in place (never replaced by another file), so it keeps that ACL.
-Assert-NotLink $secretsPath
-if ($null -ne $keptDeviceId) {
-    Write-Step "Keeping secrets.json (already enrolled as device $keptDeviceId)"
-}
-else {
-    Write-Step 'Writing secrets.json (readable by SYSTEM and Administrators only)'
-    if (-not (Test-Path -LiteralPath $secretsPath)) { Write-Utf8File -Path $secretsPath -Text '' }
-    Set-ProtectedAcl -Path $secretsPath
-    Write-Utf8File -Path $secretsPath -Text ($secretsText.Trim() + "`r`n")
-}
-Set-ProtectedAcl -Path $secretsPath
-
 # ---------------------------------------------------------------------------------------------------------------
 # 4. Programs: InstallDir\Agent and InstallDir\Tray. Administrators + SYSTEM full control, Users read & execute.
 # ---------------------------------------------------------------------------------------------------------------
@@ -602,6 +588,20 @@ $starting.Start()
 try { $starting.WaitForStatus('Running', [TimeSpan]::FromSeconds(60)) }
 catch { throw "The $ServiceName service did not start within 60 seconds (status: $((Get-Service -Name $ServiceName).Status)). See Event Viewer, Windows Logs, Application." }
 $service = Get-Service -Name $ServiceName
+
+# secrets.json: SYSTEM + Administrators only. The ACL is set on an empty file before the secrets are written into it,
+# and the file is rewritten in place (never replaced by another file), so it keeps that ACL.
+Assert-NotLink $secretsPath
+if ($null -ne $keptDeviceId) {
+    Write-Step "Keeping secrets.json (already enrolled as device $keptDeviceId)"
+}
+else {
+    Write-Step 'Writing secrets.json (readable by SYSTEM and Administrators only)'
+    if (-not (Test-Path -LiteralPath $secretsPath)) { Write-Utf8File -Path $secretsPath -Text '' }
+    Set-ProtectedAcl -Path $secretsPath
+    Write-Utf8File -Path $secretsPath -Text ($secretsText.Trim() + "`r`n")
+}
+Set-ProtectedAcl -Path $secretsPath
 
 Write-Host ''
 Write-Host 'Aevora Kids is installed.'
