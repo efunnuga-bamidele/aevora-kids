@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "aevora-kids-android"
-include(":rules", ":app")
+include(":rules", ":app", ":parent")

@@ -7,6 +7,7 @@ on:
       - 'shared/**'
       - '.github/workflows/android.yml'
       - 'scripts/android-release-assets.sh'
+      - 'scripts/android-parent-release-asset.sh'
       - 'scripts/make-android-keystore.sh'
       - 'scripts/make-qr-payload.mjs'
   pull_request:
@@ -15,6 +16,7 @@ on:
       - 'shared/**'
       - '.github/workflows/android.yml'
       - 'scripts/android-release-assets.sh'
+      - 'scripts/android-parent-release-asset.sh'
       - 'scripts/make-android-keystore.sh'
       - 'scripts/make-qr-payload.mjs'
 
@@ -43,8 +45,26 @@ jobs:
       # Caches Gradle downloads and the build cache, and validates the wrapper jar checksum.
       - uses: gradle/actions/setup-gradle@v6
 
-      - name: Rules vectors, unit tests, debug APK
-        run: ./gradlew --console=plain :rules:test :app:testDebugUnitTest :app:assembleDebug
+      - name: Rules vectors, unit tests, debug APKs
+        run: ./gradlew --console=plain :rules:test :app:testDebugUnitTest :app:assembleDebug :parent:assembleDebug
+
+      # The Aevora Parent app is only a manifest (Trusted Web Activity), so this is its test: the built APK must
+      # carry the package, the verified app link for the site, and the launch URL.
+      - name: Aevora Parent manifest check
+        run: |
+          aapt2=$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort -V | tail -n 1)
+          manifest=$("$aapt2" dump xmltree --file AndroidManifest.xml parent/build/outputs/apk/debug/parent-debug.apk)
+          status=0
+          for want in 'package="org.aevora.parent"' 'autoVerify(0x[0-9a-f]*)=true' \
+            'host(0x[0-9a-f]*)="aevora-parent.vercel.app"' 'value(0x[0-9a-f]*)="https://aevora-parent.vercel.app/"'; do
+            if line=$(printf '%s\n' "$manifest" | grep -E -m1 "$want"); then
+              echo "found: $(echo $line)"
+            else
+              echo "::error title=Aevora Parent manifest::missing $want"
+              status=1
+            fi
+          done
+          exit $status
 
       # Exercises the release path end to end with a throwaway key made by the owner's keystore script:
       # env-var signing config, apksigner verify, checksum, provisioning JSON, QR payload script.
@@ -58,7 +78,7 @@ jobs:
           test -s "$ks"
           export ANDROID_KEYSTORE_PATH="$ks" ANDROID_KEYSTORE_PASSWORD="$SMOKE_PASS" \
             ANDROID_KEY_ALIAS=aevora ANDROID_KEY_PASSWORD="$SMOKE_PASS"
-          ./gradlew --console=plain :app:assembleRelease
+          ./gradlew --console=plain :app:assembleRelease :parent:assembleRelease
           ../../scripts/android-release-assets.sh app/build/outputs/apk/release/app-release.apk v0.0.0-smoke "$RUNNER_TEMP/assets"
           expected=$(keytool -exportcert -alias aevora -keystore "$ks" -storepass:env SMOKE_PASS \
             | openssl dgst -sha256 -binary | basenc --base64url | tr -d '=')
@@ -70,6 +90,32 @@ jobs:
           node ../../scripts/make-qr-payload.mjs --self-test
           node ../../scripts/make-qr-payload.mjs "$RUNNER_TEMP/assets/provisioning-v0.0.0-smoke.json" 12345678 > /dev/null
           rm -f "$ks"
+
+      # The release workflow's Aevora Parent step, with the throwaway-signed APKs from the step above: same key
+      # passes; an APK re-signed with a second throwaway key must be rejected.
+      - name: Aevora Parent release check (throwaway keys)
+        env:
+          OTHER_PASS: throwaway-other-password
+        run: |
+          parent=parent/build/outputs/apk/release/parent-release.apk
+          kids=app/build/outputs/apk/release/app-release.apk
+          ../../scripts/android-parent-release-asset.sh "$parent" "$kids" v0.0.0-smoke "$RUNNER_TEMP/assets"
+          (cd "$RUNNER_TEMP/assets" && sha256sum -c SHA256SUMS-android.txt)
+          grep -q ' AevoraParent-Android-v0.0.0-smoke.apk$' "$RUNNER_TEMP/assets/SHA256SUMS-android.txt"
+
+          other="$RUNNER_TEMP/other.jks"
+          keytool -genkeypair -keystore "$other" -storepass:env OTHER_PASS -alias other -keyalg RSA -keysize 2048 \
+            -validity 1 -dname CN=other -noprompt
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+          "$apksigner" sign --ks "$other" --ks-pass env:OTHER_PASS --out "$RUNNER_TEMP/other-signed.apk" "$parent"
+          rm -f "$other"
+          if ../../scripts/android-parent-release-asset.sh "$RUNNER_TEMP/other-signed.apk" "$kids" v0.0.0-other \
+            "$RUNNER_TEMP/assets" 2> "$RUNNER_TEMP/other.err"; then
+            echo "::error::an Aevora Parent APK signed with a different key was accepted"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/other.err"
+          grep -q 'signed with different certificates' "$RUNNER_TEMP/other.err"
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v7

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The white "A" and yellow dot of apps/parent/public/icons/icon.svg (512 units). The svg keeps everything inside a
+     circle of radius 204.8 around its centre; scaling by 0.1611 maps that circle onto the adaptive icon's 33dp safe
+     zone, centred in the 108dp canvas (offset 54 - 256 * 0.1611 = 12.75). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.1611"
+        android:scaleY="0.1611"
+        android:translateX="12.75"
+        android:translateY="12.75">
+        <path
+            android:pathData="M160,392 L256,128 L352,392"
+            android:strokeColor="#ffffff"
+            android:strokeWidth="56"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M200,300 H312"
+            android:strokeColor="#ffffff"
+            android:strokeWidth="44"
+            android:strokeLineCap="round" />
+        <path
+            android:fillColor="#f5c542"
+            android:pathData="M338,150 a34,34 0 1,0 68,0 a34,34 0 1,0 -68,0" />
+    </group>
+</vector>

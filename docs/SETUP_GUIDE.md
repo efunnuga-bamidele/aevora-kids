@@ -18,6 +18,17 @@ If data is short, download the laptop file once and copy it to the other laptop 
 If someone else (for example the other parent) set up the family already, ask them to add you instead of making
 a new family.
 
+### Aevora Parent on an Android tablet or phone
+
+If your browser has no **Install app** button (this happens on some tablets), install the Aevora Parent app instead:
+
+1. On the tablet or phone, open **https://github.com/efunnuga-bamidele/aevora-kids/releases/latest** in the browser.
+2. Under **Assets**, tap **AevoraParent-Android-…apk** (the numbers after "Android-" are the version) to download it.
+3. Open the downloaded file. If Android says the browser is not allowed to install apps, tap **Settings**, turn on
+   **Allow from this source** (also called **Install unknown apps**), then go back and tap **Install**.
+4. Open **Aevora Parent** (the green **A** icon). Type your email address and tap **Send me a sign-in link**.
+5. Open the email on the same tablet or phone and tap the link. Aevora Parent opens, and you are signed in.
+
 ---
 
 ## 2. A child's Android phone

@@ -1,6 +1,6 @@
 name: android-release
 
-# Signed release of Aevora Kids plus its QR provisioning JSON (docs/ANDROID_PROVISIONING.md).
+# Signed release of Aevora Kids plus its QR provisioning JSON (docs/ANDROID_PROVISIONING.md), and of Aevora Parent.
 # A pushed v* tag publishes a release; a manual run creates a draft prerelease for the given tag.
 
 on:
@@ -74,7 +74,7 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew --console=plain :rules:test :app:testDebugUnitTest :app:assembleRelease
+        run: ./gradlew --console=plain :rules:test :app:testDebugUnitTest :app:assembleRelease :parent:assembleRelease
 
       - name: Remove keystore
         if: always()
@@ -85,6 +85,13 @@ jobs:
       # (app-release.apk only exists when the release signing config was applied).
       - name: Verify signature and build release assets
         run: ../../scripts/android-release-assets.sh app/build/outputs/apk/release/app-release.apk "$TAG" "$RUNNER_TEMP/assets"
+
+      # Fails if the Aevora Parent APK is unsigned or signed with another certificate than Aevora Kids; renames it
+      # and adds it to SHA256SUMS-android.txt.
+      - name: Verify Aevora Parent signature and add it to the release assets
+        run: |
+          ../../scripts/android-parent-release-asset.sh parent/build/outputs/apk/release/parent-release.apk \
+            app/build/outputs/apk/release/app-release.apk "$TAG" "$RUNNER_TEMP/assets"
 
       - name: Self-test QR payload script
         run: |
@@ -97,8 +104,8 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           cd "$RUNNER_TEMP/assets"
-          notes="Aevora Kids Android $TAG. For QR setup use provisioning-$TAG.json with scripts/make-qr-payload.mjs (docs/ANDROID_PROVISIONING.md)."
-          files=("AevoraKids-Android-$TAG.apk" "provisioning-$TAG.json" SHA256SUMS-android.txt)
+          notes="Aevora Kids Android $TAG. For QR setup use provisioning-$TAG.json with scripts/make-qr-payload.mjs (docs/ANDROID_PROVISIONING.md). AevoraParent-Android-$TAG.apk is Aevora Parent for a parent's own Android tablet or phone (docs/SETUP_GUIDE.md)."
+          files=("AevoraKids-Android-$TAG.apk" "provisioning-$TAG.json" "AevoraParent-Android-$TAG.apk" SHA256SUMS-android.txt)
           if [ "$EVENT" = workflow_dispatch ]; then
             gh release create "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" \
               --draft --prerelease --target "$GITHUB_SHA" --title "Aevora Kids Android $TAG" --notes "$notes"
