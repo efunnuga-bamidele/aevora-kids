@@ -2,9 +2,9 @@ name: windows
 
 on:
   push:
-    paths: ['apps/windows/**', 'shared/**', '.github/workflows/windows.yml']
+    paths: ['apps/windows/**', 'shared/**', 'scripts/New-Sha256Sums.ps1', '.github/workflows/windows.yml']
   pull_request:
-    paths: ['apps/windows/**', 'shared/**', '.github/workflows/windows.yml']
+    paths: ['apps/windows/**', 'shared/**', 'scripts/New-Sha256Sums.ps1', '.github/workflows/windows.yml']
 
 jobs:
   rules-tests:
@@ -307,6 +307,42 @@ jobs:
           Remove-Item -LiteralPath $planted -Recurse -Force
           Remove-Item -LiteralPath $marker -Recurse -Force
           Remove-Item -LiteralPath $secretsFile -Force
+      - name: Release bootstrap (Install-AevoraKids.ps1 parses; verify passes untouched, refuses tampered)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tokens = $null; $parseErrors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path publish/Install-AevoraKids.ps1).ProviderPath, [ref]$tokens, [ref]$parseErrors) | Out-Null
+          if ($parseErrors.Count -gt 0) { $parseErrors | ForEach-Object { Write-Host "::error::$($_.Message)" }; throw 'Install-AevoraKids.ps1 does not parse' }
+          Write-Host 'ok: Install-AevoraKids.ps1 parses with no errors'
+          ./scripts/New-Sha256Sums.ps1 -Root publish
+          $good = Join-Path $env:RUNNER_TEMP 'verify-good'
+          $bad = Join-Path $env:RUNNER_TEMP 'verify-bad'
+          Copy-Item -Recurse publish $good
+          Copy-Item -Recurse publish $bad
+          # Untouched copy: verification must succeed.
+          & powershell -ExecutionPolicy Bypass -File (Join-Path $good 'Install-AevoraKids.ps1') -ChildUser verifyonly -WhatIfVerifyOnly
+          if ($LASTEXITCODE -ne 0) { throw 'FAILED: untouched copy did not verify' }
+          Write-Host 'ok: untouched copy verifies'
+          # Tampered copy (one byte appended to one file after SHA256SUMS.txt was made): verification must refuse.
+          $victim = Get-ChildItem (Join-Path $bad 'agent') -File | Select-Object -First 1
+          $ErrorActionPreference = 'Continue'   # the child's red error text on stderr must not end this step
+          [System.IO.File]::AppendAllText($victim.FullName, 'x')
+          $out = & powershell -ExecutionPolicy Bypass -File (Join-Path $bad 'Install-AevoraKids.ps1') -ChildUser verifyonly -WhatIfVerifyOnly 2>&1 | Out-String
+          $code = $LASTEXITCODE
+          Write-Host $out
+          if ($code -eq 0) { throw 'FAILED: tampered copy was accepted' }
+          if ($out -notmatch 'hash mismatch: agent/') { throw 'FAILED: tampered copy refused for the wrong reason' }
+          Write-Host "ok: tampered copy refused (exit code $code): hash mismatch: agent/$($victim.Name)"
+          # An extra, unlisted file is refused too.
+          Remove-Item -LiteralPath $victim.FullName
+          Copy-Item (Join-Path $good ('agent/' + $victim.Name)) $victim.FullName
+          Set-Content -Path (Join-Path $bad 'extra.txt') -Value 'x'
+          & powershell -ExecutionPolicy Bypass -File (Join-Path $bad 'Install-AevoraKids.ps1') -ChildUser verifyonly -WhatIfVerifyOnly *> $null
+          if ($LASTEXITCODE -eq 0) { throw 'FAILED: copy with an unlisted file was accepted' }
+          Write-Host 'ok: unlisted extra file refused'
+          Remove-Item -Recurse -Force $good, $bad
+          exit 0   # the last native call failed on purpose; do not let its exit code become the step's
       - uses: actions/upload-artifact@v7
         with:
           name: aevora-windows-win-x64

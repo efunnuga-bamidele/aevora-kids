@@ -21,35 +21,42 @@ You need:
 
 1. **Sign in to the laptop with your administrator (parent) account.**
 
-2. **Download the release zip** `aevora-windows-win-x64.zip` from the Aevora Kids releases page (or the link you
-   were sent). If the browser warns that the file "isn't commonly downloaded", see
-   [If Windows or the browser warns you](#if-windows-or-the-browser-warns-you).
+2. **Download the release zip** `AevoraKids-Windows-<version>.zip` (for example `AevoraKids-Windows-v0.1.0.zip`) from the
+   [Aevora Kids releases page](https://github.com/efunnuga-bamidele/aevora-kids/releases/latest). If the browser warns
+   that the file "isn't commonly downloaded", see
+   [If Windows or the browser warns you](#if-windows-or-the-browser-warns-you). Optional check: the release also has
+   `SHA256SUMS.txt`; `Get-FileHash .\AevoraKids-Windows-<version>.zip` should print the same SHA-256 as the zip's line.
 
 3. **Unzip it.** In File Explorer, right-click the zip, choose **Extract All...**, and extract it to your
-   Downloads folder. You get a folder that contains `install.ps1`, `uninstall.ps1`, an `agent` folder and a `tray`
-   folder.
+   Downloads folder. You get a folder named like the zip that contains `Install-AevoraKids.ps1`, `install.ps1`,
+   `uninstall.ps1`, `SHA256SUMS.txt`, an `agent` folder and a `tray` folder.
 
 4. **Open PowerShell as administrator.** Click Start, type `PowerShell`, right-click **Windows PowerShell** and
    choose **Run as administrator**. Click **Yes** when Windows asks.
 
-5. **Go to the unzipped folder** (change the path if you extracted it somewhere else):
+5. **Go to the unzipped folder** (change the name or path if you extracted it somewhere else):
 
    ```powershell
-   cd "$env:USERPROFILE\Downloads\aevora-windows-win-x64"
+   cd "$env:USERPROFILE\Downloads\AevoraKids-Windows-<version>"
    ```
 
 6. **Run the installer** as one line. Put in your child's account name and the setup code (keep the quotes):
 
    ```powershell
-   Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force; .\install.ps1 -ChildUser tobi -ChildPassword (Read-Host -AsSecureString "Password for tobi") -EnrolCode "1234 5678"
+   powershell -ExecutionPolicy Bypass -File .\Install-AevoraKids.ps1 -ChildUser tobi -EnrolCode "1234 5678"
    ```
 
-   - PowerShell asks for the child's password; type it (nothing shows while you type) and press Enter.
-   - If the child's account **already exists**, leave out `-ChildPassword (...)`. Its password is not changed.
+   `Install-AevoraKids.ps1` removes the "downloaded from the internet" mark from the extracted files, checks that you
+   are running as administrator, checks every file against `SHA256SUMS.txt` (it stops without installing anything if a
+   file is missing, changed or unexpected), and then runs `install.ps1` with the same details.
+
+   - If the child's account does **not exist yet**, add `-ChildPassword (Read-Host -AsSecureString "Password for tobi")`
+     to the line. PowerShell asks for the password; type it (nothing shows while you type) and press Enter.
+     If the account **already exists**, leave it out: its password is not changed.
    - The code can be typed with or without the space. The installer checks all the local things first, then sends
      the code, and only installs once the code has been accepted.
-   - `Set-ExecutionPolicy -Scope Process ...` only lets this one PowerShell window run the installer; it changes
-     nothing else.
+   - `-ExecutionPolicy Bypass` only applies to this one PowerShell run; it changes nothing else.
+   - To only check the files without installing, add `-WhatIfVerifyOnly`.
    - **Another child on the same laptop:** run the same line again with that child's name and without
      `-EnrolCode "..."`: the laptop is already linked (see [Running the installer again](#running-the-installer-again)).
 
@@ -118,7 +125,7 @@ you downloaded the zip from the Aevora Kids releases page or the link you were g
 - **"Windows protected your PC" (Microsoft Defender SmartScreen):** click **More info**, check the file name, then
   click **Run anyway**.
 - **PowerShell: "...is not digitally signed"** or "running scripts is disabled": you left out
-  `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force;` at the start of the line in step 6.
+  `powershell -ExecutionPolicy Bypass -File` at the start of the line in step 6.
 
 The installer removes the "downloaded from the internet" mark from the installed programs, so the child does not
 see these warnings when the tray starts.
