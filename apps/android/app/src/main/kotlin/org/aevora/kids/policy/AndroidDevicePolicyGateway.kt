@@ -3,6 +3,7 @@ package org.aevora.kids.policy
 import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.AlarmClock
@@ -73,15 +74,25 @@ class AndroidDevicePolicyGateway(context: Context) : DevicePolicyGateway, Packag
 
     override fun defaultSms(): String? = Telephony.Sms.getDefaultSmsPackage(app)
 
+    // Only preinstalled (system) handlers are exempt: otherwise any app could stay usable during LOCK and
+    // BEDTIME just by declaring an alarm or contacts intent filter.
     override fun alarmApps(): Set<String> =
-        handlers(Intent(AlarmClock.ACTION_SET_ALARM), PackageManager.MATCH_DEFAULT_ONLY) +
-            handlers(Intent(AlarmClock.ACTION_SHOW_ALARMS), PackageManager.MATCH_DEFAULT_ONLY)
+        systemHandlers(Intent(AlarmClock.ACTION_SET_ALARM), PackageManager.MATCH_DEFAULT_ONLY) +
+            systemHandlers(Intent(AlarmClock.ACTION_SHOW_ALARMS), PackageManager.MATCH_DEFAULT_ONLY)
 
-    override fun contactsApps(): Set<String> = handlers(
+    override fun contactsApps(): Set<String> = systemHandlers(
         // The explicit type spares a provider lookup, which package visibility could hide.
         Intent(Intent.ACTION_VIEW).setDataAndType(ContactsContract.Contacts.CONTENT_URI, ContactsContract.Contacts.CONTENT_TYPE),
         PackageManager.MATCH_DEFAULT_ONLY,
     )
+
+    private fun systemHandlers(intent: Intent, flags: Int): Set<String> {
+        @Suppress("DEPRECATION") // the flags overload needs API 33; minSdk is 29
+        val found = pm.queryIntentActivities(intent, flags)
+        val systemFlags = ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP
+        return found.filter { (it.activityInfo.applicationInfo.flags and systemFlags) != 0 }
+            .map { it.activityInfo.packageName }.toSet()
+    }
 
     private fun handlers(intent: Intent, flags: Int): Set<String> {
         @Suppress("DEPRECATION") // the flags overload needs API 33; minSdk is 29

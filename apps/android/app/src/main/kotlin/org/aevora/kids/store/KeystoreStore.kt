@@ -5,6 +5,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.security.GeneralSecurityException
 import java.security.KeyStore
+import java.security.ProviderException
 import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -35,6 +36,9 @@ class KeystoreStore(context: Context) : KeyValueStore {
             throw StoreUnreadableException("setting $key does not decrypt", e)
         } catch (e: IllegalArgumentException) {
             throw StoreUnreadableException("setting $key is not valid base64", e)
+        } catch (e: ProviderException) {
+            // Android Keystore reports some hardware failures as this RuntimeException (seen on MediaTek phones).
+            throw StoreUnreadableException("Keystore failed reading setting $key", e)
         }
     }
 
@@ -50,6 +54,8 @@ class KeystoreStore(context: Context) : KeyValueStore {
                 cipher.iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8))
             } catch (e: GeneralSecurityException) {
                 throw StoreUnreadableException("cannot encrypt setting $key", e)
+            } catch (e: ProviderException) {
+                throw StoreUnreadableException("Keystore failed encrypting setting $key", e)
             }
             editor.putString(key, Base64.getEncoder().encodeToString(sealed))
         }

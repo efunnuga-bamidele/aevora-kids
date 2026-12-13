@@ -33,6 +33,10 @@ Tested targets: Infinix Note 8 (Android 10) and Xiaomi Redmi 13C (Android 13/14)
 - **Infinix (XOS):** battery saving can stop Aevora in the background. Aevora will ask to be excluded from battery optimisation. Say yes. If you skipped it: Settings, Battery, App battery management, Aevora Kids, No restrictions.
 - **Xiaomi (MIUI / HyperOS):** the USB method may need extra switches, see the technical section.
 
+### If the phone says "settings unreadable"
+
+Very rarely the phone's secure storage can fail. Aevora then ignores every SMS command, so the phone can no longer be unlocked remotely, and the normal factory reset is blocked on purpose. The only way out is a **recovery-mode wipe**: switch the phone off, then hold Power + Volume Up until the recovery menu appears (Infinix and Xiaomi both use this), choose "Wipe data / factory reset", then set the phone up again with a new QR code. Everything on the phone is erased, so keep photos backed up.
+
 ### If the QR code does not work
 
 Use the USB method (technical section below) or ask whoever set up the app for you.

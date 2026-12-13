@@ -9,10 +9,10 @@ interface PackageSource {
 
     fun defaultSms(): String?
 
-    /** Apps that handle AlarmClock.ACTION_SET_ALARM or AlarmClock.ACTION_SHOW_ALARMS. */
+    /** Preinstalled apps that handle AlarmClock.ACTION_SET_ALARM or AlarmClock.ACTION_SHOW_ALARMS. */
     fun alarmApps(): Set<String>
 
-    /** Apps that open ContactsContract.Contacts.CONTENT_URI. */
+    /** Preinstalled apps that open ContactsContract.Contacts.CONTENT_URI. */
     fun contactsApps(): Set<String>
 }
 
@@ -26,7 +26,6 @@ object ExemptPackages {
         "com.android.deskclock",
         "com.google.android.deskclock",
         "com.android.contacts",
-        "com.miui.securitycenter",
         "com.transsion.deskclock",
     )
 

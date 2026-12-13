@@ -36,7 +36,7 @@ AEVORA <COMMAND> [ARGUMENT] <CODE>
 | `DATA` | `+N` (MB, 1–2048), `ON` or `OFF` | Add mobile data / allow / stop all mobile data |
 | `STATUS` | — | Reply with a status SMS |
 
-- The SMS is ignored entirely (no reply) unless the sender's number is in `parent_number` with `can_send_sms_commands = true`. Numbers are compared after normalising to E.164 Nigerian form: `0803…` → `+234803…`, `234803…` → `+234803…`.
+- The SMS is ignored entirely (no reply) unless the sender's number is in `parent_number` with `can_send_sms_commands = true`. Numbers are compared after normalising to E.164 Nigerian form: `0803…` → `+234803…`, `234803…` → `+234803…`. After normalising, a parent number must match `^\+\d{8,15}$`; anything containing a letter is rejected (the parent app must refuse such numbers, and the phone ignores senders that don't match).
 - Parse results: `ok`, `not_aevora` (first token isn't AEVORA), `unknown_command`, `bad_argument`, `bad_code_format`.
 
 ---
