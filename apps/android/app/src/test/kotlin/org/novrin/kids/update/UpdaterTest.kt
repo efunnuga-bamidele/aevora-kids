@@ -204,7 +204,8 @@ class UpdaterTest {
             }
         }
         InstallRestriction(recording, settings, Clock { now }) { false }.lift()
-        assertEquals(listOf(now), markerWhenCleared)
+        // Both install restrictions: apps and, set by the parent's installs control, installs from files.
+        assertEquals(listOf(now, now), markerWhenCleared)
         assertFalse(installApps in gateway.restrictions)
 
         gateway.restrictions += installApps

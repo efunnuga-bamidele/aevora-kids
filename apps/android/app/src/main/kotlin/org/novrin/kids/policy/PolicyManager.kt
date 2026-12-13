@@ -98,7 +98,6 @@ class PolicyManager(
         }
         step("forget phone setup") { settings.forgetPhoneSetup() }
         step("hand back SMS permission") { dpm.resetRuntimePermission(Manifest.permission.RECEIVE_SMS) }
-        for (perm in LOCATE_PERMISSIONS) step("hand back $perm") { dpm.resetRuntimePermission(perm) }
         step("clear Device Owner") { dpm.clearDeviceOwner() }
         return failed
     }
@@ -149,9 +148,6 @@ class PolicyManager(
     }
 
     /** Returns false, changing nothing, when not Device Owner. */
-    /** Grants the location permissions Locate needs (the worker runs in the background), without asking the child. */
-    fun grantLocatePermissions(): Boolean = dpm.isDeviceOwner && LOCATE_PERMISSIONS.all { dpm.grantRuntimePermission(it) }
-
     private fun suspendApps(): Boolean {
         if (!dpm.isDeviceOwner) return false
         val targets = dpm.launchablePackages() - dpm.alwaysAllowedPackages()
@@ -159,13 +155,5 @@ class PolicyManager(
         settings.suspendedPackages = settings.suspendedPackages + (targets - failed)
         dpm.lockNow()
         return true
-    }
-
-    companion object {
-        val LOCATE_PERMISSIONS = listOf(
-            Manifest.permission.ACCESS_FINE_LOCATION,
-            Manifest.permission.ACCESS_COARSE_LOCATION,
-            Manifest.permission.ACCESS_BACKGROUND_LOCATION,
-        )
     }
 }
