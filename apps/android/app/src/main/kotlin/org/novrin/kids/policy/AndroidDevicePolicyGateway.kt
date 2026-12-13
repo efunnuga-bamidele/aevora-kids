@@ -96,6 +96,17 @@ class AndroidDevicePolicyGateway(context: Context) : DevicePolicyGateway, Packag
 
     override fun setPackageUninstallBlocked(pkg: String, blocked: Boolean) = dpm.setUninstallBlocked(admin, pkg, blocked)
 
+    override fun hiddenPackages(): Set<String> = allPackages().filter { dpm.isApplicationHidden(admin, it) }.toSet()
+
+    override fun uninstallBlockedPackages(): Set<String> = allPackages().filter { dpm.isUninstallBlocked(admin, it) }.toSet()
+
+    // MATCH_UNINSTALLED_PACKAGES: a hidden app counts as uninstalled and would otherwise be missed.
+    private fun allPackages(): List<String> {
+        @Suppress("DEPRECATION") // the flags overload needs API 33; minSdk is 29
+        val all = pm.getInstalledApplications(PackageManager.MATCH_UNINSTALLED_PACKAGES or PackageManager.MATCH_DISABLED_COMPONENTS)
+        return all.map { it.packageName }
+    }
+
     // MATCH_UNINSTALLED_PACKAGES: hidden apps too, both sides alike, so hiding an app never changes how it is judged.
     override fun neverTouchFacts(): NeverTouchFacts {
         val hiddenToo = PackageManager.MATCH_UNINSTALLED_PACKAGES or PackageManager.MATCH_DISABLED_COMPONENTS

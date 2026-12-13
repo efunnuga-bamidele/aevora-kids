@@ -21,7 +21,9 @@ import org.novrin.kids.BuildConfig
 import org.novrin.kids.data.DataFirewall
 import org.novrin.kids.data.DataFirewallWorker
 import org.novrin.kids.policy.AndroidDevicePolicyGateway
+import org.novrin.kids.policy.AndroidDnsProbe
 import org.novrin.kids.policy.PolicyManager
+import org.novrin.kids.policy.SafeBrowsingWatch
 import org.novrin.kids.policy.SetupModeWorker
 import org.novrin.kids.store.KeystoreStore
 import org.novrin.kids.store.Settings
@@ -34,7 +36,10 @@ import java.util.concurrent.TimeUnit
  * Redeems a pending setup code, then runs one [SyncEngine] cycle.
  *
  * Network policy (DEVICE_SYNC.md section 3), all through WorkManager, no foreground service:
- * - a unique periodic job every 15 minutes (WorkManager's minimum) on any network: the mobile-data rate;
+ * - a unique periodic job every 15 minutes (WorkManager's minimum), the mobile-data rate. It has no network
+ *   constraint: a network-constrained job waits for a validated network, and a phone whose safe-browsing Private DNS
+ *   is unreachable never validates one, so it must still run to notice ([SafeBrowsingWatch]). With no network it ends
+ *   OFFLINE at once;
  * - on Wi-Fi a self-renewing one-off job 60 s after each run, constrained to an unmetered network. Off Wi-Fi it
  *   simply waits; it resumes when Wi-Fi returns. Doze can stretch the 60 s while the screen is off.
  * - on mobile data the rules are fetched only when due (SyncEngine.rulesDue), to save data;
@@ -92,6 +97,12 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             }
             val released: () -> Unit = {
                 policy.release().forEach { Log.w(TAG, "release step failed: $it") }
+                // Clearing always-on does not stop an established VPN: close the tunnel now.
+                try {
+                    DataFirewall.release()
+                } catch (e: RuntimeException) {
+                    Log.w(TAG, "release: stopping the data firewall failed", e)
+                }
                 try {
                     cancelAll(applicationContext)
                 } catch (e: RuntimeException) {
@@ -107,12 +118,27 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             val outcome = SyncEngine(backend, settings, policy, Clock(System::currentTimeMillis), ::battery, { policy.isUninstallBlocked() },
                 ::isMetered, setupModeChanged, released, AndroidAppSource(applicationContext), AndroidLocator(applicationContext, gateway)).cycle()
             Log.i(TAG, "sync: $outcome")
+            watchSafeBrowsing(outcome, gateway, settings)
             // A data command or new rules may change what the firewall blocks.
             if (outcome != SyncEngine.Outcome.RELEASED) DataFirewall.evaluateAsync(applicationContext)
         } catch (e: RuntimeException) {
             Log.w(TAG, "sync failed", e)
         }
         return Result.success()
+    }
+
+    /** An offline sync while a network is connected may be safe browsing's Private DNS failing: probe it. Never throws. */
+    private fun watchSafeBrowsing(outcome: SyncEngine.Outcome, gateway: AndroidDevicePolicyGateway, settings: Settings) {
+        try {
+            val network = (applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).activeNetwork
+            val watch = SafeBrowsingWatch(gateway, settings, Clock(System::currentTimeMillis))
+            if (outcome == SyncEngine.Outcome.OK) watch.syncOk()
+            if (outcome == SyncEngine.Outcome.OFFLINE && network != null) {
+                Log.i(TAG, "safe browsing check: " + watch.syncOffline(java.net.URL(BuildConfig.SUPABASE_URL).host, AndroidDnsProbe(network)))
+            }
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "safe browsing check failed", e)
+        }
     }
 
     private fun battery(): Int? =
@@ -142,9 +168,10 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         /** Starts the 15-minute job (kept if already scheduled) and a sync as soon as there is a network. */
         fun syncNow(context: Context) {
             val wm = WorkManager.getInstance(context)
+            // UPDATE, not KEEP: a phone that already has the job gets the constraint dropped too; its schedule is kept.
             wm.enqueueUniquePeriodicWork(
-                PERIODIC, ExistingPeriodicWorkPolicy.KEEP,
-                PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES).setConstraints(connected(NetworkType.CONNECTED)).build(),
+                PERIODIC, ExistingPeriodicWorkPolicy.UPDATE,
+                PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES).build(),
             )
             wm.enqueueUniqueWork(
                 NOW, ExistingWorkPolicy.REPLACE,

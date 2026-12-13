@@ -253,6 +253,30 @@ class Settings(private val store: KeyValueStore) {
 
     private fun packageSet(key: String) = store.get(key)?.split(',')?.filter { it.isNotEmpty() }?.toSet() ?: emptySet()
 
+    /** Novrin's Private DNS host is in force with the setting locked; false when safe browsing is off, failed or suspended. */
+    var safeBrowsingActive: Boolean
+        get() = store.get(SAFE_BROWSING_ACTIVE)?.toBooleanStrict() ?: false
+        set(value) = store.put(SAFE_BROWSING_ACTIVE, value.takeIf { it }?.toString())
+
+    /**
+     * Epoch millis until which safe browsing stays off because its Private DNS was unreachable
+     * ([org.novrin.kids.policy.SafeBrowsingWatch]); 0 when not suspended. Ends early when the parent's controls change
+     * ([safeBrowsingSuspendedDigest]).
+     */
+    var safeBrowsingSuspendedUntil: Long
+        get() = store.get(SAFE_BROWSING_SUSPENDED_UNTIL)?.toLongOrNull() ?: 0L
+        set(value) = store.put(SAFE_BROWSING_SUSPENDED_UNTIL, value.takeIf { it != 0L }?.toString())
+
+    /** Digest of the parent's device controls when safe browsing was suspended ([org.novrin.kids.policy.DeviceControls.digest]). */
+    var safeBrowsingSuspendedDigest: String?
+        get() = store.get(SAFE_BROWSING_SUSPENDED_DIGEST)
+        set(value) = store.put(SAFE_BROWSING_SUSPENDED_DIGEST, value)
+
+    /** Consecutive offline syncs whose probe found Novrin's Private DNS broken while plain DNS worked. */
+    var privateDnsBrokenCount: Int
+        get() = store.get(PRIVATE_DNS_BROKEN_COUNT)?.toIntOrNull() ?: 0
+        set(value) = store.put(PRIVATE_DNS_BROKEN_COUNT, value.takeIf { it != 0 }?.toString())
+
     /** Epoch millis of the last installed-app list upload (`device_app`); 0 when never. */
     var appsUploadedAt: Long
         get() = store.get(APPS_UPLOADED_AT)?.toLongOrNull() ?: 0L
@@ -317,6 +341,10 @@ class Settings(private val store: KeyValueStore) {
         const val CONTROLS_UNINSTALL_BLOCKED = "controls_uninstall_blocked"
         const val APPS_UPLOADED_AT = "apps_uploaded_at"
         const val APPS_UPLOADED_DIGEST = "apps_uploaded_digest"
+        const val SAFE_BROWSING_ACTIVE = "safe_browsing_active"
+        const val SAFE_BROWSING_SUSPENDED_UNTIL = "safe_browsing_suspended_until"
+        const val SAFE_BROWSING_SUSPENDED_DIGEST = "safe_browsing_suspended_digest"
+        const val PRIVATE_DNS_BROKEN_COUNT = "private_dns_broken_count"
     }
 }
 

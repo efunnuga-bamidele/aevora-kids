@@ -108,7 +108,14 @@ class FakeGateway(override var isDeviceOwner: Boolean) : DevicePolicyGateway {
 
     override fun privateDnsHost() = dnsHost
 
-    override fun setPrivateDnsHost(host: String?): Int { call("setPrivateDnsHost"); dnsHost = host; return 0 }
+    /** What setPrivateDnsHost returns; non-zero (an error) leaves the mode unchanged, as the platform does. */
+    var privateDnsResult = 0
+
+    override fun setPrivateDnsHost(host: String?): Int {
+        call("setPrivateDnsHost")
+        if (privateDnsResult == 0) dnsHost = host
+        return privateDnsResult
+    }
 
     override fun setApplicationHidden(pkg: String, hidden: Boolean): Boolean {
         call("setApplicationHidden"); touched += pkg
@@ -121,6 +128,10 @@ class FakeGateway(override var isDeviceOwner: Boolean) : DevicePolicyGateway {
         call("setPackageUninstallBlocked"); touched += pkg
         if (blocked) blockedPackages += pkg else blockedPackages -= pkg
     }
+
+    override fun hiddenPackages(): Set<String> = hidden.toSet()
+
+    override fun uninstallBlockedPackages(): Set<String> = blockedPackages.toSet()
 
     override fun setLocationEnabled(enabled: Boolean) { locationOn = enabled }
 

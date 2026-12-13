@@ -59,7 +59,7 @@ class PolicyManager(
      * so the caller's next steps (sync, SMS grant) always run.
      */
     private fun applyDeviceControls(): List<String> = try {
-        DeviceControlsApplier(dpm, settings, runPrivateDns).apply(DeviceControls.parse(settings.cachedRules("rule_set")))
+        DeviceControlsApplier(dpm, settings, runPrivateDns, clock).apply(DeviceControls.parse(settings.cachedRules("rule_set")))
     } catch (e: RuntimeException) {
         // Unreadable store: nothing is known of the controls; the restrictions above already fail closed.
         listOf("device controls: $e")
@@ -87,6 +87,7 @@ class PolicyManager(
         val ours = try { dpm.userRestrictions() } catch (e: RuntimeException) { failed += "read restrictions: $e"; emptySet() }
         for (r in Protection.entries.map { it.restriction } + ours) step("clear $r") { dpm.clearUserRestriction(r) }
         step("stop data firewall") { dpm.setAlwaysOnVpn(false) }
+        // A tunnel already up is closed by the Android caller (DataFirewall.release in SyncWorker): this class stays JVM-pure.
         step("clear ${UserManager.DISALLOW_CONFIG_VPN}") { dpm.clearUserRestriction(UserManager.DISALLOW_CONFIG_VPN) }
         step("allow uninstall") { dpm.setUninstallBlocked(false) }
         step("allow force stop") { dpm.setUserControlDisabled(false) }

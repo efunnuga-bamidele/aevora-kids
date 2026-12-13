@@ -59,6 +59,12 @@ interface DevicePolicyGateway {
     /** Returns false if the package is not installed or could not be changed. */
     fun setApplicationHidden(pkg: String, hidden: Boolean): Boolean
 
+    /** Installed packages hidden right now (hidden ones included in the scan). Only this Device Owner hides apps. */
+    fun hiddenPackages(): Set<String>
+
+    /** Installed packages blocked from uninstall right now (hidden ones included). Only this Device Owner blocks them. */
+    fun uninstallBlockedPackages(): Set<String>
+
     /** Uninstall blocking for another package (this app's own is [setUninstallBlocked]). */
     fun setPackageUninstallBlocked(pkg: String, blocked: Boolean)
 

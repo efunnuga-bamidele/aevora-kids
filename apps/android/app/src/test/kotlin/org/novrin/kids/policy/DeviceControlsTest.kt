@@ -176,6 +176,24 @@ class DeviceControlsTest {
     }
 
     @Test
+    fun `release shows and unblocks every hidden or protected app, also ones missing from Novrin's record`() {
+        rules("""{"apps":{"com.video":"banned"},"protected_apps":["com.game"]}""")
+        policy.applyProtections()
+        settings.controlsHidden = emptySet() // the record lost, or an unhide that failed earlier
+        settings.controlsUninstallBlocked = emptySet()
+        dpm.hidden += "com.lost"
+        dpm.blockedPackages += "com.lost"
+
+        policy.release()
+
+        assertEquals(emptySet<String>(), dpm.hidden)
+        assertEquals(emptySet<String>(), dpm.blockedPackages)
+        assertTrue(dpm.deviceOwnerCleared)
+        val lastUndo = maxOf(dpm.log.lastIndexOf("setApplicationHidden"), dpm.log.lastIndexOf("setPackageUninstallBlocked"))
+        assertTrue(lastUndo < dpm.log.indexOf("clearDeviceOwner"), dpm.log.toString())
+    }
+
+    @Test
     fun `a throwing Private DNS call skips no other control, and restore clears its record even when re-applying throws`() {
         dpm.failing += "setPrivateDnsHost"
         rules("""{"safe_browsing":true,"camera":false,"apps":{"com.game":"off","com.video":"banned"},"protected_apps":["com.game"]}""")

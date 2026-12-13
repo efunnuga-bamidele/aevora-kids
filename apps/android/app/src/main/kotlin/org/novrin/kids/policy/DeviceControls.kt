@@ -8,6 +8,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import android.os.UserManager
 import org.novrin.kids.store.Settings
+import org.novrin.kids.store.StoreUnreadableException
+import org.novrin.kids.sync.Clock
 
 /**
  * The app and device controls a parent sets for the child (`rule_set.device_controls`, migration
@@ -48,16 +50,7 @@ data class DeviceControls(
 
         /** [json] is the cached `rule_set` response: an array with the child's row (or that row alone). */
         fun parse(json: String?): DeviceControls {
-            val row = try {
-                when (val e = json?.let(Json::parseToJsonElement)) {
-                    is JsonArray -> e.firstOrNull() as? JsonObject
-                    is JsonObject -> e
-                    else -> null
-                }
-            } catch (e: IllegalArgumentException) { // kotlinx SerializationException is one
-                null
-            }
-            val c = row?.get("device_controls") as? JsonObject ?: return DeviceControls()
+            val c = controlsObject(json) ?: return DeviceControls()
             return DeviceControls(
                 installs = Installs.entries.firstOrNull { it.wire == c.string("installs") } ?: Installs.NONE,
                 usbFileTransfer = c.bool("usb_file_transfer") ?: false,
@@ -70,6 +63,28 @@ data class DeviceControls(
                 protectedApps = (c["protected_apps"] as? JsonArray).orEmpty()
                     .mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }.filter(::usable).toSet(),
             )
+        }
+
+        /**
+         * SHA-256 of the `device_controls` object as the server sent it (empty object when absent): changes when the
+         * parent saves different controls, so a suspended safe browsing ([Settings.safeBrowsingSuspendedDigest]) resumes.
+         */
+        fun digest(json: String?): String {
+            val bytes = (controlsObject(json) ?: JsonObject(emptyMap())).toString().toByteArray()
+            return java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        }
+
+        private fun controlsObject(json: String?): JsonObject? {
+            val row = try {
+                when (val e = json?.let(Json::parseToJsonElement)) {
+                    is JsonArray -> e.firstOrNull() as? JsonObject
+                    is JsonObject -> e
+                    else -> null
+                }
+            } catch (e: IllegalArgumentException) { // kotlinx SerializationException is one
+                null
+            }
+            return row?.get("device_controls") as? JsonObject
         }
 
         private fun usable(pkg: String) = pkg != SELF && isPackageName(pkg)
@@ -94,6 +109,8 @@ class DeviceControlsApplier(
     private val settings: Settings,
     /** Runs the Private DNS step, which blocks (@WorkerThread); [PolicyManager] moves it off the main thread. */
     private val runPrivateDns: (() -> Unit) -> Unit = { it() },
+    private val clock: Clock = Clock(System::currentTimeMillis),
+    private val log: (String) -> Unit = PolicyLog::info,
 ) {
 
     /** Each control is its own step: one that throws never skips the others. Returns the failures, for the log. */
@@ -143,19 +160,47 @@ class DeviceControlsApplier(
     /** Blocks for seconds (the host may be checked): never call it on the main thread. */
     fun applyPrivateDns(controls: DeviceControls) {
         val dnsHost = dpm.privateDnsHost()
-        if (controls.safeBrowsing) {
-            if (dnsHost != DeviceControls.SAFE_DNS_HOST) dpm.setPrivateDnsHost(DeviceControls.SAFE_DNS_HOST)
-            dpm.addUserRestriction(PRIVATE_DNS_RESTRICTION)
+        if (controls.safeBrowsing && !safeBrowsingSuspended()) {
+            val result = if (dnsHost == DeviceControls.SAFE_DNS_HOST) PRIVATE_DNS_SET_NO_ERROR else dpm.setPrivateDnsHost(DeviceControls.SAFE_DNS_HOST)
+            if (result == PRIVATE_DNS_SET_NO_ERROR) {
+                dpm.addUserRestriction(PRIVATE_DNS_RESTRICTION)
+                settings.safeBrowsingActive = true
+            } else {
+                // Not in force: the setting is left unlocked so DNS can never be stuck on a host that does not answer.
+                dpm.clearUserRestriction(PRIVATE_DNS_RESTRICTION)
+                settings.safeBrowsingActive = false
+                log("safe browsing not active: setting Private DNS returned $result")
+            }
         } else {
             // Only a host Novrin set is taken back; a mode the family chose themselves stays.
             if (dnsHost == DeviceControls.SAFE_DNS_HOST) dpm.setPrivateDnsHost(null)
             dpm.clearUserRestriction(PRIVATE_DNS_RESTRICTION)
+            settings.safeBrowsingActive = false
         }
     }
 
     /**
+     * Safe browsing was suspended for an unreachable Private DNS ([SafeBrowsingWatch]) and neither the day nor the
+     * parent's controls have changed since. A suspension that has ended is forgotten here.
+     */
+    private fun safeBrowsingSuspended(): Boolean {
+        val until = settings.safeBrowsingSuspendedUntil
+        if (until == 0L) return false
+        val now = clock.nowMillis()
+        // An end further than the suspension ahead means the clock was set back: it has ended.
+        val inTime = now < until && until - now <= SafeBrowsingWatch.SUSPEND_MS
+        if (inTime && settings.safeBrowsingSuspendedDigest == DeviceControls.digest(settings.cachedRules("rule_set"))) return true
+        settings.safeBrowsingSuspendedUntil = 0L
+        settings.safeBrowsingSuspendedDigest = null
+        log("safe browsing resumed: " + if (inTime) "the parent changed the controls" else "the suspension ended")
+        return false
+    }
+
+    /**
      * Undoes everything [apply] did (the release): camera on, Novrin's Private DNS host taken back, hidden apps shown,
-     * uninstall allowed again. Suspended apps are released by [PolicyManager.release] itself, the restriction cleared
+     * uninstall allowed again. Not only the recorded ones: every installed app that is hidden or blocked from uninstall
+     * is undone too, as only this Device Owner does that and nothing can undo it once Device Owner is given up (an
+     * unreadable record must not leave an app hidden for good). Suspended apps are released by [PolicyManager.release] itself, the restriction cleared
      * with the others there. Each step runs even if another throws; returns the failures.
      */
     fun undo(): List<String> {
@@ -166,12 +211,16 @@ class DeviceControlsApplier(
         step("camera") { dpm.setCameraDisabled(false) }
         step("private DNS") { if (dpm.privateDnsHost() == DeviceControls.SAFE_DNS_HOST) dpm.setPrivateDnsHost(null) }
         step("show apps") {
-            val stuck = settings.controlsHidden.filterNot { dpm.setApplicationHidden(it, false) }
+            val recorded = try { settings.controlsHidden } catch (e: StoreUnreadableException) { emptySet() }
+            val stuck = (recorded + dpm.hiddenPackages()).filterNot { dpm.setApplicationHidden(it, false) }
             if (stuck.isNotEmpty()) failed += "show apps: still hidden $stuck"
             settings.controlsHidden = emptySet()
         }
         step("allow uninstall of apps") {
-            for (pkg in settings.controlsUninstallBlocked) dpm.setPackageUninstallBlocked(pkg, false)
+            val recorded = try { settings.controlsUninstallBlocked } catch (e: StoreUnreadableException) { emptySet() }
+            for (pkg in recorded + dpm.uninstallBlockedPackages()) {
+                step("allow uninstall of $pkg") { dpm.setPackageUninstallBlocked(pkg, false) }
+            }
             settings.controlsUninstallBlocked = emptySet()
         }
         return failed
@@ -179,6 +228,15 @@ class DeviceControlsApplier(
 
     companion object {
         const val PRIVATE_DNS_RESTRICTION = UserManager.DISALLOW_CONFIG_PRIVATE_DNS
+        /** DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR. */
+        const val PRIVATE_DNS_SET_NO_ERROR = 0
+    }
+}
+
+/** android.util.Log, silent in JVM tests (where its methods are stubs that throw). Never given secrets. */
+internal object PolicyLog {
+    fun info(message: String) {
+        try { android.util.Log.i("NovrinPolicy", message) } catch (e: RuntimeException) { /* JVM tests */ }
     }
 }
 
