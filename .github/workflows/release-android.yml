@@ -6,8 +6,6 @@ name: android-release
 on:
   push:
     tags: ['v*']
-    # TEMPORARY: registers the workflow so it can be dispatched before it reaches main. Removed in the next commit.
-    branches: ['release/android']
   workflow_dispatch:
     inputs:
       tag:
@@ -80,6 +78,7 @@ jobs:
 
       - name: Remove keystore
         if: always()
+        working-directory: .
         run: rm -f "$RUNNER_TEMP/release.jks"
 
       # apksigner verify --print-certs, checksum, provisioning JSON, SHA256SUMS. Fails on an unsigned APK
