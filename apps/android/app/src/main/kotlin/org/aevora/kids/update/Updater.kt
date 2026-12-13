@@ -13,7 +13,10 @@ fun interface Downloader {
     fun download(url: String, dest: File)
 }
 
-/** Hands a verified APK to the system installer. Returns when the install session is committed. */
+/**
+ * Hands a verified APK to the system installer. Returns when the install session is committed; on failure abandons
+ * the session and throws. The caller has lifted the install restriction ([InstallRestriction]).
+ */
 fun interface ApkInstaller {
     @Throws(IOException::class)
     fun install(apk: File)
@@ -32,6 +35,7 @@ class Updater(
     private val cacheDir: File,
     private val isDeviceOwner: () -> Boolean,
     private val isUnmetered: () -> Boolean,
+    private val restriction: InstallRestriction,
 ) {
     enum class Outcome { NOT_DEVICE_OWNER, METERED, BUSY, OFFLINE, NO_RELEASE, UP_TO_DATE, SKIPPED, NO_CHECKSUM, CHECKSUM_MISMATCH, INSTALL_FAILED, INSTALL_COMMITTED }
 
@@ -39,6 +43,9 @@ class Updater(
         if (!isDeviceOwner()) return Outcome.NOT_DEVICE_OWNER
         if (!running.compareAndSet(false, true)) return Outcome.BUSY
         try {
+            if (restriction.recoverIfAbandoned()) log("put back the install restriction of an abandoned install")
+            // The lock ends at commit, but the install and its status broadcast come later: one install at a time.
+            if (restriction.installInProgress()) return Outcome.BUSY
             return check(log)
         } finally {
             running.set(false)
@@ -46,6 +53,9 @@ class Updater(
     }
 
     private fun check(log: (String) -> Unit): Outcome {
+        // A run killed mid-download leaves its file behind.
+        val apk = File(cacheDir, APK_FILE)
+        apk.delete()
         // Never on mobile data: WorkManager's UNMETERED constraint can be met when the job starts and lost later.
         if (!isUnmetered()) return Outcome.METERED
         val response = try {
@@ -74,9 +84,7 @@ class Updater(
 
         if (!isUnmetered()) return Outcome.METERED
         cacheDir.mkdirs()
-        val apk = File(cacheDir, APK_FILE)
         try {
-            apk.delete()
             try {
                 downloader.download(update.apkUrl, apk)
             } catch (e: IOException) {
@@ -88,9 +96,11 @@ class Updater(
                 log("checksum mismatch for ${update.apkName}: got $actual, expected $expected")
                 return Outcome.CHECKSUM_MISMATCH
             }
+            restriction.lift()
             try {
                 installer.install(apk)
             } catch (e: IOException) {
+                restriction.restore()
                 log("install failed: $e")
                 return Outcome.INSTALL_FAILED
             }
@@ -110,6 +120,19 @@ class Updater(
 
         /** One update at a time per process: the daily job and the after-boot job can start together. */
         private val running = AtomicBoolean(false)
+
+        /**
+         * [InstallRestriction.recoverIfAbandoned] for other workers (sync). Skipped while an update runs in this
+         * process: between its lift and its session's creation no session is active yet.
+         */
+        fun recoverAbandonedInstall(restriction: InstallRestriction): Boolean {
+            if (!running.compareAndSet(false, true)) return false
+            try {
+                return restriction.recoverIfAbandoned()
+            } finally {
+                running.set(false)
+            }
+        }
 
         fun sha256Hex(file: File): String {
             val digest = MessageDigest.getInstance("SHA-256")

@@ -2,6 +2,8 @@ package org.aevora.kids.update
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.util.Log
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -16,8 +18,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.aevora.kids.BuildConfig
 import org.aevora.kids.policy.AndroidDevicePolicyGateway
+import org.aevora.kids.store.KeystoreStore
+import org.aevora.kids.store.Settings
 import org.aevora.kids.sync.UrlConnectionHttp
 import java.io.File
+import java.io.IOException
+import java.net.URL
+import java.net.URLConnection
 import java.util.concurrent.TimeUnit
 
 /**
@@ -28,14 +35,21 @@ class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val app = applicationContext
         try {
+            val cm = app.getSystemService(ConnectivityManager::class.java)
+            // The network WorkManager started the job on (UNMETERED constraint), else the active one. Every request,
+            // GitHub's redirect to its download host included, goes over it: losing Wi-Fi fails the run instead of
+            // moving it onto mobile data.
+            val net = network ?: cm.activeNetwork
+            val open: (URL) -> URLConnection = { url -> net?.openConnection(url) ?: throw IOException("no network") }
             val outcome = Updater(
-                http = UrlConnectionHttp(),
-                downloader = UrlConnectionDownloader(),
+                http = UrlConnectionHttp(open = open),
+                downloader = UrlConnectionDownloader(open = open),
                 installer = PackageInstallerApkInstaller(app),
                 installedVersionName = BuildConfig.VERSION_NAME,
                 cacheDir = File(app.noBackupFilesDir, "cache"),
                 isDeviceOwner = { AndroidDevicePolicyGateway(app).isDeviceOwner },
-                isUnmetered = { isUnmetered(app) },
+                isUnmetered = { net != null && isUnmetered(cm, net) },
+                restriction = deviceInstallRestriction(app, Settings(KeystoreStore(app))),
             ).run { Log.i(TAG, it) }
             Log.i(TAG, "update check: $outcome")
         } catch (e: RuntimeException) {
@@ -50,10 +64,9 @@ class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         private const val DAILY = "aevora-update-daily"
         private const val NOW = "aevora-update-now"
 
-        private fun isUnmetered(context: Context): Boolean {
-            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-            return cm.activeNetwork != null && !cm.isActiveNetworkMetered
-        }
+        /** Null capabilities: the network is gone. */
+        private fun isUnmetered(cm: ConnectivityManager, net: Network): Boolean =
+            cm.getNetworkCapabilities(net)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true
 
         /** Starts the daily check (kept if already scheduled) and one check as soon as Wi-Fi is available. */
         fun schedule(context: Context) {

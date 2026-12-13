@@ -1,8 +1,13 @@
 package org.aevora.kids.update
 
+import org.aevora.kids.policy.DevicePolicyGateway
 import org.aevora.kids.policy.Protection
+import org.aevora.kids.store.Settings
+import org.aevora.kids.sync.Clock
+import org.aevora.kids.sync.HttpClient
 import org.aevora.kids.testing.FakeGateway
 import org.aevora.kids.testing.FakeHttp
+import org.aevora.kids.testing.MemoryStore
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -33,14 +38,22 @@ class UpdaterTest {
     private var installerAction: () -> Unit = {}
     private val log = mutableListOf<String>()
 
-    private fun updater(version: String = "0.1.1") = Updater(
-        http = http,
+    private val installApps = Protection.INSTALL_APPS.restriction
+    private val gateway = FakeGateway(isDeviceOwner = true)
+    private val settings = Settings(MemoryStore())
+    private var now = 1_700_000_000_000L
+    private var activeSession = false
+    private val restriction = InstallRestriction(gateway, settings, Clock { now }) { activeSession }
+
+    private fun updater(version: String = "0.1.1", client: HttpClient = http) = Updater(
+        http = client,
         downloader = { url, dest -> downloads += url; dest.writeBytes(served) },
         installer = { apk -> installerAction(); installed += apk.readBytes() },
         installedVersionName = version,
         cacheDir = File(dir, "cache"),
         isDeviceOwner = { deviceOwner },
         isUnmetered = { unmetered },
+        restriction = restriction,
     )
 
     private fun latest(tagName: String = tag, assets: List<Pair<String, String>> = listOf(apkName to apkUrl, "SHA256SUMS-android.txt" to sumsUrl)) {
@@ -52,8 +65,13 @@ class UpdaterTest {
 
     private fun cacheEmpty() = File(dir, "cache").listFiles().orEmpty().isEmpty()
 
+    /** The protections a parent left on, as [org.aevora.kids.policy.PolicyManager.applyProtections] sets them. */
+    private fun protectionsApplied() =
+        gateway.uninstallBlockedFlag && gateway.restrictions == Protection.entries.filter { settings.isEnabled(it) }.map { it.restriction }.toSet()
+
     @BeforeEach
     fun setUp() {
+        gateway.restrictions += installApps
         latest()
         sums("$apkHash  $apkName\n${"0".repeat(64)}  provisioning-$tag.json\n")
     }
@@ -149,19 +167,129 @@ class UpdaterTest {
     }
 
     @Test
-    fun `the install restriction is lifted for the install and put back after`() {
-        val gateway = FakeGateway(isDeviceOwner = true)
-        gateway.restrictions += Protection.INSTALL_APPS.restriction
-        val r = InstallRestriction(gateway)
-        assertTrue(r.lift())
-        assertFalse(Protection.INSTALL_APPS.restriction in gateway.restrictions)
-        r.restore(true)
-        assertTrue(Protection.INSTALL_APPS.restriction in gateway.restrictions)
+    fun `a suffixed latest release is never downloaded`() {
+        latest(tagName = "v0.2.0-rc1", assets = listOf("AevoraKids-Android-v0.2.0-rc1.apk" to apkUrl, "SHA256SUMS-android.txt" to sumsUrl))
+        assertEquals(Updater.Outcome.SKIPPED, updater().run())
+        assertTrue(downloads.isEmpty())
+        assertTrue(installed.isEmpty())
+    }
 
-        // A parent who relaxed it keeps it relaxed.
+    @Test
+    fun `a leftover download from a killed run is deleted even when nothing is installed`() {
+        val leftover = File(dir, "cache/${Updater.APK_FILE}")
+        leftover.parentFile.mkdirs()
+        leftover.writeBytes(apkBytes)
+        assertEquals(Updater.Outcome.UP_TO_DATE, updater("0.1.2").run())
+        assertFalse(leftover.exists())
+    }
+
+    @Test
+    fun `losing Wi-Fi after the checksum fetch stops before the download`() {
+        val dropsWifi = HttpClient { request -> http.send(request).also { if (request.url == sumsUrl) unmetered = false } }
+        assertEquals(Updater.Outcome.METERED, updater(client = dropsWifi).run())
+        assertEquals(listOf(Updater.LATEST_URL, sumsUrl), http.requests.map { it.url })
+        assertTrue(downloads.isEmpty())
+        assertTrue(installed.isEmpty())
+    }
+
+    @Test
+    fun `the lift is recorded before the restriction is cleared, and the install runs with it cleared`() {
+        val markerWhenCleared = mutableListOf<Long>()
+        val recording = object : DevicePolicyGateway by gateway {
+            override fun clearUserRestriction(restriction: String) {
+                markerWhenCleared += settings.installRestrictionLiftedAt
+                gateway.clearUserRestriction(restriction)
+            }
+        }
+        InstallRestriction(recording, settings, Clock { now }) { false }.lift()
+        assertEquals(listOf(now), markerWhenCleared)
+        assertFalse(installApps in gateway.restrictions)
+
+        gateway.restrictions += installApps
+        settings.installRestrictionLiftedAt = 0L
+        var stateAtInstall: Pair<Long, Boolean>? = null
+        installerAction = { stateAtInstall = settings.installRestrictionLiftedAt to (installApps in gateway.restrictions) }
+        assertEquals(Updater.Outcome.INSTALL_COMMITTED, updater().run())
+        assertEquals(now to false, stateAtInstall)
+        // Committed: the status receiver puts it back, so the record stays until then.
+        assertEquals(now, settings.installRestrictionLiftedAt)
+        assertFalse(installApps in gateway.restrictions)
+    }
+
+    @Test
+    fun `putting the restriction back applies the protections from Settings and clears the record`() {
+        restriction.lift()
+        restriction.restore()
+        assertTrue(installApps in gateway.restrictions)
+        assertTrue(protectionsApplied())
+        assertEquals(0L, settings.installRestrictionLiftedAt)
+
+        // A parent who relaxed it during the install keeps it relaxed.
+        restriction.lift()
+        settings.setEnabled(Protection.INSTALL_APPS, false)
+        restriction.restore()
+        assertFalse(installApps in gateway.restrictions)
+        assertTrue(protectionsApplied())
+        assertEquals(0L, settings.installRestrictionLiftedAt)
+    }
+
+    @Test
+    fun `a failed install puts the restriction back`() {
+        installerAction = { throw IOException("session refused") }
+        assertEquals(Updater.Outcome.INSTALL_FAILED, updater().run())
+        assertTrue(installApps in gateway.restrictions)
+        assertTrue(protectionsApplied())
+        assertEquals(0L, settings.installRestrictionLiftedAt)
+    }
+
+    @Test
+    fun `an install abandoned without a session is put back on the next run`() {
+        // The process died between lift and commit: no status broadcast, no session.
+        restriction.lift()
+        latest(tagName = "v0.1.1")
+        assertEquals(Updater.Outcome.UP_TO_DATE, updater().run { log += it })
+        assertTrue(installApps in gateway.restrictions)
+        assertTrue(protectionsApplied())
+        assertEquals(0L, settings.installRestrictionLiftedAt)
+    }
+
+    @Test
+    fun `a lift older than the limit is put back even with a session left over`() {
+        activeSession = true
+        restriction.lift()
+        now += InstallRestriction.STALE_MILLIS - 1
+        assertFalse(restriction.recoverIfAbandoned())
+        assertFalse(installApps in gateway.restrictions)
+        now += 1
+        assertTrue(Updater.recoverAbandonedInstall(restriction))
+        assertTrue(protectionsApplied())
+        assertEquals(0L, settings.installRestrictionLiftedAt)
+        // Nothing recorded: nothing to do.
         gateway.restrictions.clear()
-        assertFalse(r.lift())
-        r.restore(false)
+        assertFalse(restriction.recoverIfAbandoned())
         assertTrue(gateway.restrictions.isEmpty())
+    }
+
+    @Test
+    fun `the sync worker's check waits while an update runs in this process`() {
+        var fromSync: Boolean? = null
+        installerAction = { fromSync = Updater.recoverAbandonedInstall(restriction) }
+        assertEquals(Updater.Outcome.INSTALL_COMMITTED, updater().run())
+        assertEquals(false, fromSync)
+        assertFalse(installApps in gateway.restrictions)
+    }
+
+    @Test
+    fun `a second run while an install is in progress is busy and lifts nothing`() {
+        installerAction = { activeSession = true }
+        assertEquals(Updater.Outcome.INSTALL_COMMITTED, updater().run())
+        val requests = http.requests.size
+        // The status broadcast has not come yet. Set the restriction again so that a second lift would show.
+        gateway.restrictions += installApps
+        now += 60_000
+        assertEquals(Updater.Outcome.BUSY, updater().run())
+        assertEquals(requests, http.requests.size)
+        assertEquals(1, downloads.size)
+        assertTrue(installApps in gateway.restrictions)
     }
 }

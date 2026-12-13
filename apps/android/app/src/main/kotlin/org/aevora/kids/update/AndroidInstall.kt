@@ -9,17 +9,28 @@ import android.content.pm.PackageInstaller
 import android.os.Build
 import android.util.Log
 import org.aevora.kids.policy.AndroidDevicePolicyGateway
+import org.aevora.kids.store.KeystoreStore
+import org.aevora.kids.store.Settings
+import org.aevora.kids.store.StoreUnreadableException
+import org.aevora.kids.sync.Clock
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLConnection
 
 private const val TAG = "AevoraUpdate"
 
-/** [Downloader] on [HttpURLConnection]; follows GitHub's redirect to its download host (both HTTPS). */
-class UrlConnectionDownloader(private val timeoutMillis: Int = 30_000) : Downloader {
+/**
+ * [Downloader] on [HttpURLConnection]; follows GitHub's redirect to its download host (both HTTPS). [open] makes the
+ * connection, e.g. Network::openConnection to keep the download (redirect included) on one network.
+ */
+class UrlConnectionDownloader(
+    private val timeoutMillis: Int = 30_000,
+    private val open: (URL) -> URLConnection = { it.openConnection() },
+) : Downloader {
     override fun download(url: String, dest: File) {
-        val conn = URL(url).openConnection() as HttpURLConnection
+        val conn = open(URL(url)) as HttpURLConnection
         try {
             conn.connectTimeout = timeoutMillis
             conn.readTimeout = timeoutMillis
@@ -34,16 +45,25 @@ class UrlConnectionDownloader(private val timeoutMillis: Int = 30_000) : Downloa
     }
 }
 
+/** The device's [InstallRestriction]: the real policy gateway, clock and install sessions. */
+fun deviceInstallRestriction(context: Context, settings: Settings): InstallRestriction {
+    val app = context.applicationContext
+    return InstallRestriction(AndroidDevicePolicyGateway(app), settings, Clock(System::currentTimeMillis)) {
+        // Being written (an open session) or committed and not finished; a finished session is removed from the list.
+        // An uncommitted session left by a killed process is neither, and is no reason to wait.
+        app.packageManager.packageInstaller.mySessions.any { it.isActive || it.isCommitted }
+    }
+}
+
 /**
  * [ApkInstaller] on a PackageInstaller session. As Device Owner the system installs without asking anyone
- * (API 31+ also needs USER_ACTION_NOT_REQUIRED). [InstallResultReceiver] logs the outcome.
+ * (API 31+ also needs USER_ACTION_NOT_REQUIRED). [InstallResultReceiver] logs the outcome and puts the install
+ * restriction back.
  */
 class PackageInstallerApkInstaller(context: Context) : ApkInstaller {
     private val app = context.applicationContext
 
     override fun install(apk: File) {
-        val restriction = InstallRestriction(AndroidDevicePolicyGateway(app))
-        val lifted = restriction.lift()
         val installer = app.packageManager.packageInstaller
         var sessionId = -1
         try {
@@ -60,11 +80,10 @@ class PackageInstallerApkInstaller(context: Context) : ApkInstaller {
                     apk.inputStream().use { it.copyTo(out) }
                     session.fsync(out)
                 }
-                session.commit(InstallResultReceiver.statusSender(app, lifted))
+                session.commit(InstallResultReceiver.statusSender(app, sessionId))
             }
         } catch (e: Exception) {
             if (sessionId != -1) runCatching { installer.abandonSession(sessionId) }
-            restriction.restore(lifted)
             throw e as? IOException ?: IOException("install session failed", e)
         }
     }
@@ -87,18 +106,23 @@ class InstallResultReceiver : BroadcastReceiver() {
             }
             else -> Log.w(TAG, "update install failed: status $status: $message")
         }
-        InstallRestriction(AndroidDevicePolicyGateway(context)).restore(intent.getBooleanExtra(EXTRA_LIFTED, false))
+        // Settings decide what is put back, so a parent's change made during the install is kept.
+        try {
+            deviceInstallRestriction(context, Settings(KeystoreStore(context))).restore()
+        } catch (e: StoreUnreadableException) {
+            Log.w(TAG, "install restriction: settings unreadable", e)
+        }
     }
 
     companion object {
         private const val ACTION = "org.aevora.kids.update.INSTALL_STATUS"
-        private const val EXTRA_LIFTED = "lifted"
 
-        fun statusSender(context: Context, lifted: Boolean): IntentSender {
-            val intent = Intent(context, InstallResultReceiver::class.java).setAction(ACTION).putExtra(EXTRA_LIFTED, lifted)
+        fun statusSender(context: Context, sessionId: Int): IntentSender {
+            val intent = Intent(context, InstallResultReceiver::class.java).setAction(ACTION)
             // Mutable: the installer adds the status extras. The intent is explicit, so no other app receives it.
+            // One PendingIntent per session (request code), so a later session never overwrites an earlier one's.
             val mutable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
-            return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or mutable).intentSender
+            return PendingIntent.getBroadcast(context, sessionId, intent, PendingIntent.FLAG_UPDATE_CURRENT or mutable).intentSender
         }
     }
 }

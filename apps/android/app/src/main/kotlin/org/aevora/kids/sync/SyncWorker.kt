@@ -23,6 +23,8 @@ import org.aevora.kids.policy.PolicyManager
 import org.aevora.kids.store.KeystoreStore
 import org.aevora.kids.store.Settings
 import org.aevora.kids.update.UpdateWorker
+import org.aevora.kids.update.Updater
+import org.aevora.kids.update.deviceInstallRestriction
 import java.util.concurrent.TimeUnit
 
 /**
@@ -41,6 +43,14 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val settings = Settings(KeystoreStore(applicationContext))
         val backend = backend(settings)
+        try {
+            // A self-update killed between lifting the install restriction and committing never puts it back itself.
+            if (Updater.recoverAbandonedInstall(deviceInstallRestriction(applicationContext, settings))) {
+                Log.i(TAG, "put back the install restriction of an abandoned update")
+            }
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "install restriction check failed", e)
+        }
         try {
             settings.pendingEnrolCode?.let { code ->
                 val outcome = Enroller(backend, settings).enrol(code, Build.MODEL)
