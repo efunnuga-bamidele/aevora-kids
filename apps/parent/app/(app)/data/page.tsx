@@ -86,8 +86,8 @@ async function Data({ searchParams }: { searchParams: PageProps<"/data">["search
         <>
           <h2>Strict mode</h2>
           <div className="card">
-            <p className="muted">Only these apps may use mobile data. Novrin, approved WhatsApp and calls/SMS always work.</p>
-            {of("strict_allow").length === 0 && <p className="muted">No apps allowed yet, so other apps cannot use mobile data.</p>}
+            <p className="muted">Once you allow at least one app here, only allowed apps may use mobile data. Novrin, calls, SMS and Android itself always work. Add WhatsApp (com.whatsapp) here if the child needs it.</p>
+            {of("strict_allow").length === 0 && <p className="muted">Strict mode is off: no apps are listed yet, so every app may use mobile data within your limits.</p>}
             {rows(of("strict_allow").map((r) => remove(r, r.app)))}
           </div>
           <ActionForm action={save} submitLabel="Allow app">
