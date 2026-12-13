@@ -3,6 +3,7 @@ package org.aevora.kids.ui
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +29,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import android.os.Build
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -47,6 +49,7 @@ data class Status(
     val protections: List<Pair<Protection, Boolean>>,
     val enrolment: EnrolmentState,
     val parentNumbers: Int,
+    val parentNumbersMissing: Boolean,
     val smsPermission: Boolean,
     val locked: Boolean,
     val bedtime: Boolean,
@@ -54,6 +57,10 @@ data class Status(
 
 // TODO(slice: study UI): this status screen becomes the parent-settings page behind the PIN / offline code.
 class MainActivity : ComponentActivity() {
+    private companion object {
+        const val TAG = "AevoraUi"
+    }
+
     private var status by mutableStateOf<Status?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -67,9 +74,19 @@ class MainActivity : ComponentActivity() {
 
     /** "Enter setup code": redeems the code off the main thread, then refreshes the screen and syncs. */
     private suspend fun enrol(code: String): String {
-        val outcome = withContext(Dispatchers.IO) {
-            val settings = Settings(KeystoreStore(this@MainActivity))
-            Enroller(SyncWorker.backend(settings), settings).enrol(code, Build.MODEL)
+        val outcome = try {
+            withContext(Dispatchers.IO) {
+                val settings = Settings(KeystoreStore(this@MainActivity))
+                Enroller(SyncWorker.backend(settings), settings).enrol(code, Build.MODEL)
+            }
+        } catch (e: StoreUnreadableException) {
+            Enroller.Outcome.STORE_UNREADABLE
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: RuntimeException) {
+            // e.g. the store could not write a value. Shown instead of crashing the app.
+            Log.w(TAG, "enrolment failed", e)
+            return "Could not save the setup on this phone. Try again; if it keeps failing, set the phone up again."
         }
         if (outcome == Enroller.Outcome.ENROLLED) {
             SyncWorker.syncNow(this)
@@ -104,6 +121,7 @@ class MainActivity : ComponentActivity() {
             protections = Protection.entries.map { it to (it in active) },
             enrolment = EnrolmentState.STORE_UNREADABLE,
             parentNumbers = 0,
+            parentNumbersMissing = false,
             smsPermission = checkSelfPermission(Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED,
             locked = false,
             bedtime = false,
@@ -112,6 +130,7 @@ class MainActivity : ComponentActivity() {
             base.copy(
                 enrolment = settings.enrolmentState,
                 parentNumbers = settings.parentNumbers.size,
+                parentNumbersMissing = settings.parentNumbersMissing,
                 locked = settings.locked,
                 bedtime = settings.bedtime,
             )
@@ -130,6 +149,7 @@ fun StatusScreen(s: Status, enrol: suspend (String) -> String) {
         Text("Aevora Kids", style = MaterialTheme.typography.headlineMedium)
         Text("Device Owner: ${yesNo(s.deviceOwner)}")
         Text("Parent numbers: ${s.parentNumbers}")
+        if (s.parentNumbersMissing) Text("Parent numbers not received — check Aevora Parent → Settings")
         Text("SMS command codes: ${enrolmentLabel(s.enrolment)}")
         Text("SMS commands: ${if (s.smsPermission) "ready" else "not allowed"}")
         Text("Locked: ${yesNo(s.locked)}   Bedtime: ${yesNo(s.bedtime)}")

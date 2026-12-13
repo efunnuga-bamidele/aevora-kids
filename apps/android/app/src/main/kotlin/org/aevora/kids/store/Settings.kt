@@ -13,6 +13,11 @@ class Settings(private val store: KeyValueStore) {
         get() = store.get(PARENT_NUMBERS)?.split(',')?.filter { ParentNumber.normaliseOrNull(it) == it }?.toSet() ?: emptySet()
         set(value) = store.put(PARENT_NUMBERS, value.mapNotNull(ParentNumber::normaliseOrNull).distinct().sorted().joinToString(","))
 
+    /** The last sync got no usable parent number, so the previous list was kept. Shown on the status screen. */
+    var parentNumbersMissing: Boolean
+        get() = store.get(PARENT_NUMBERS_MISSING)?.toBooleanStrict() ?: false
+        set(value) = store.put(PARENT_NUMBERS_MISSING, value.toString())
+
     /** Enrolled once a HOTP secret is stored; [EnrolmentState.STORE_UNREADABLE] if the store cannot be decrypted. */
     val enrolmentState: EnrolmentState
         get() = try {
@@ -135,6 +140,11 @@ class Settings(private val store: KeyValueStore) {
 
     fun cacheRules(table: String, json: String) = store.put(RULES_PREFIX + table, json)
 
+    /** Epoch millis of the last complete rules fetch; 0 means due now (after enrolment, boot or `apply_rules`). */
+    var rulesFetchedAt: Long
+        get() = store.get(RULES_FETCHED_AT)?.toLong() ?: 0L
+        set(value) = store.put(RULES_FETCHED_AT, value.toString())
+
     /** Store-and-forward upload queue as a JSON array, oldest first. */
     var uploadQueueJson: String?
         get() = store.get(UPLOAD_QUEUE)
@@ -142,6 +152,7 @@ class Settings(private val store: KeyValueStore) {
 
     private companion object {
         const val PARENT_NUMBERS = "parent_numbers"
+        const val PARENT_NUMBERS_MISSING = "parent_numbers_missing"
         const val HOTP_SECRET = "hotp_secret"
         const val TOTP_SECRET = "totp_secret"
         const val HOTP_LAST_USED = "hotp_last_used"
@@ -166,6 +177,7 @@ class Settings(private val store: KeyValueStore) {
         const val MAX_DONE_COMMANDS = 500
         const val TAMPER_EVENTS = "tamper_events"
         const val RULES_PREFIX = "rules."
+        const val RULES_FETCHED_AT = "rules_fetched_at"
         const val UPLOAD_QUEUE = "upload_queue"
     }
 }

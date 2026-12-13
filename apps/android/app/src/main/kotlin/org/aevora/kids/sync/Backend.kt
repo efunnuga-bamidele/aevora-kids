@@ -18,6 +18,12 @@ import java.io.IOException
 class HttpStatusException(val code: Int, val body: String) : IOException("HTTP $code")
 
 /**
+ * The device could not get a session (refresh and password sign-in both refused, or 401 again after renewing).
+ * Not an [HttpStatusException]: it ends the sync cycle, so no step mistakes it for its own endpoint's answer.
+ */
+class AuthException(val code: Int) : IOException("auth HTTP $code")
+
+/**
  * Supabase calls for a device (DEVICE_SYNC.md sections 1 to 3). Every request carries the publishable key;
  * REST calls also carry the device session, refreshed or re-created from the stored password as needed.
  */
@@ -41,12 +47,16 @@ class Backend(
         return http.send(HttpRequest("POST", "$baseUrl/functions/v1/enrol-device", headers(), body.toString()))
     }
 
-    /** Authenticated REST call; on 401 the session is renewed once and the call repeated. Throws on non-2xx. */
+    /**
+     * Authenticated REST call; on 401 the session is renewed once and the call repeated.
+     * Throws [AuthException] if no session can be had, [HttpStatusException] on another non-2xx.
+     */
     fun rest(method: String, path: String, body: String? = null, extraHeaders: Map<String, String> = emptyMap()): String {
         var r = http.send(HttpRequest(method, baseUrl + path, headers(token()) + extraHeaders, body))
         if (r.code == 401) {
             settings.accessToken = null
             r = http.send(HttpRequest(method, baseUrl + path, headers(token()) + extraHeaders, body))
+            if (r.code == 401) throw AuthException(r.code)
         }
         if (r.code !in 200..299) throw HttpStatusException(r.code, r.body)
         return r.body
@@ -65,7 +75,7 @@ class Backend(
         val password = settings.devicePassword ?: throw IllegalStateException("not enrolled")
         val r = http.send(HttpRequest("POST", "$baseUrl/auth/v1/token?grant_type=password", headers(),
             buildJsonObject { put("email", email); put("password", password) }.toString()))
-        if (r.code !in 200..299) throw HttpStatusException(r.code, r.body)
+        if (r.code !in 200..299) throw AuthException(r.code)
         return storeSession(r.body)
     }
 
@@ -93,5 +103,8 @@ internal fun payloadValue(e: JsonElement): Any? {
     val d = p.doubleOrNull ?: return p
     return if (d == Math.rint(d) && Math.abs(d) <= 9.007199254740991E15) d.toLong() else d
 }
+
+/** `id` and `device_id` format (DEVICE_SYNC.md section 4). */
+internal val LOWERCASE_UUID = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 internal fun JsonObject.str(key: String): String? = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content

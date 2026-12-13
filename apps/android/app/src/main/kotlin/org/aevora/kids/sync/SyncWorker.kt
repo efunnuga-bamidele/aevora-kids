@@ -31,6 +31,8 @@ import java.util.concurrent.TimeUnit
  * - a unique periodic job every 15 minutes (WorkManager's minimum) on any network: the mobile-data rate;
  * - on Wi-Fi a self-renewing one-off job 60 s after each run, constrained to an unmetered network. Off Wi-Fi it
  *   simply waits; it resumes when Wi-Fi returns. Doze can stretch the 60 s while the screen is off.
+ * - on mobile data the rules are fetched only when due (SyncEngine.rulesDue), to save data;
+ * - every run takes [SyncLock] (inside SyncEngine and Enroller), so overlapping jobs run one after another;
  * - "now" runs after enrolment, boot and setup are plain one-off jobs, not expedited: expedited work on
  *   Android 10 and 11 needs a foreground-service notification.
  */
@@ -49,7 +51,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 }
             }
             val policy = PolicyManager(AndroidDevicePolicyGateway(applicationContext), settings)
-            val outcome = SyncEngine(backend, settings, policy, Clock(System::currentTimeMillis), ::battery).cycle()
+            val outcome = SyncEngine(backend, settings, policy, Clock(System::currentTimeMillis), ::battery, ::isMetered).cycle()
             Log.i(TAG, "sync: $outcome")
         } catch (e: RuntimeException) {
             Log.w(TAG, "sync failed", e)
@@ -62,6 +64,9 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     private fun battery(): Int? =
         (applicationContext.getSystemService(Context.BATTERY_SERVICE) as BatteryManager)
             .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it in 0..100 }
+
+    private fun isMetered(): Boolean =
+        (applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered
 
     private fun isUnmetered(): Boolean {
         val cm = applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager

@@ -38,6 +38,10 @@ Tested targets: Infinix Note 8 (Android 10) and Xiaomi Redmi 13C (Android 13/14)
 
 Very rarely the phone's secure storage can fail. Aevora then ignores every SMS command, so the phone can no longer be unlocked remotely, and the normal factory reset is blocked on purpose. The only way out is a **recovery-mode wipe**: switch the phone off, then hold Power + Volume Up until the recovery menu appears (Infinix and Xiaomi both use this), choose "Wipe data / factory reset", then set the phone up again with a new QR code. Everything on the phone is erased, so keep photos backed up.
 
+### Phones set up with an older Aevora Kids build
+
+Phones set up before the setup-code change (when the QR code itself carried the secrets) show "already set up" but never sync with Aevora Parent: they have no device account, and Aevora never enrols a phone twice. Factory reset such a phone and set it up again with a new QR code (Part 1). Back up photos first.
+
 ### If the QR code does not work
 
 Use the USB method (technical section below) or ask whoever set up the app for you.

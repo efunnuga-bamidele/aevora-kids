@@ -74,7 +74,7 @@ class FakeGateway(override var isDeviceOwner: Boolean) : DevicePolicyGateway {
 
 /** Scripted Supabase: answers by "METHOD path-prefix" (longest match wins); records every request. */
 class FakeHttp : org.aevora.kids.sync.HttpClient {
-    val requests = mutableListOf<org.aevora.kids.sync.HttpRequest>()
+    val requests: MutableList<org.aevora.kids.sync.HttpRequest> = java.util.Collections.synchronizedList(mutableListOf())
     val routes = mutableMapOf<String, org.aevora.kids.sync.HttpResponse>()
     var offline = false
 

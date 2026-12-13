@@ -15,7 +15,7 @@ import java.io.IOException
 class Enroller(private val backend: Backend, private val settings: Settings) {
     enum class Outcome { ENROLLED, ALREADY_ENROLLED, BAD_CODE, TRY_LATER, OFFLINE, SERVER_ERROR, STORE_UNREADABLE }
 
-    fun enrol(rawCode: String, model: String): Outcome {
+    fun enrol(rawCode: String, model: String): Outcome = synchronized(SyncLock) {
         // First enrolment wins: a phone holding secrets (or whose store cannot be read) never enrols again.
         when (settings.enrolmentState) {
             EnrolmentState.ENROLLED -> return Outcome.ALREADY_ENROLLED
@@ -24,7 +24,7 @@ class Enroller(private val backend: Backend, private val settings: Settings) {
         }
         val code = normaliseCode(rawCode) ?: return Outcome.BAD_CODE
         val r = try { backend.enrol(code, model) } catch (e: IOException) { return Outcome.OFFLINE }
-        return when {
+        when {
             r.code == 200 -> if (store(r.body)) Outcome.ENROLLED else Outcome.SERVER_ERROR
             r.code == 400 -> Outcome.BAD_CODE
             r.code == 429 -> Outcome.TRY_LATER
@@ -35,8 +35,8 @@ class Enroller(private val backend: Backend, private val settings: Settings) {
     /** Writes every value, the HOTP secret last: it marks the phone enrolled. False if the response is malformed. */
     private fun store(json: String): Boolean {
         val o = try { Json.parseToJsonElement(json).jsonObject } catch (e: SerializationException) { return false } catch (e: IllegalArgumentException) { return false }
-        val deviceId = o.str("device_id")?.takeIf(UUID::matches) ?: return false
-        val childId = o.str("child_id")?.takeIf(UUID::matches) ?: return false
+        val deviceId = o.str("device_id")?.takeIf(LOWERCASE_UUID::matches) ?: return false
+        val childId = o.str("child_id")?.takeIf(LOWERCASE_UUID::matches) ?: return false
         val email = o.str("email") ?: return false
         val password = o.str("password")?.takeIf { it.isNotEmpty() } ?: return false
         val hotp = o.str("hotp_secret_hex")?.let(Hex::decodeOrNull)?.takeIf { it.size == SECRET_BYTES } ?: return false
@@ -61,7 +61,6 @@ class Enroller(private val backend: Backend, private val settings: Settings) {
     companion object {
         const val SECRET_BYTES = 20
         const val COMMAND_KEY_BYTES = 32
-        private val UUID = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
         private val SPACES = Regex("\\s+")
         private val EIGHT_DIGITS = Regex("^[0-9]{8}$")
 
