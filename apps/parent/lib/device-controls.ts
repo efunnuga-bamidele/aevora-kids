@@ -68,6 +68,19 @@ export type ChangeResult = { ok: true; change: ControlChange } | { ok: false; er
 const NOVRIN_ERROR = "Novrin Kids always stays on. It can't be paused, banned or protected here.";
 const PACKAGE_ERROR = "Enter the app's package name, e.g. com.zhiliaoapp.musically (letters, digits and dots).";
 
+/**
+ * Parts of Android that must never be turned off or banned: without them the phone loses calls, internet or
+ * the way back (Novrin's own sync). The phone refuses these too; this gives the parent a clear message.
+ * Chrome is a normal app despite its name.
+ */
+const SYSTEM_PREFIXES = ["android.", "com.android.", "com.google.android.gms", "com.google.android.gsf",
+  "com.google.android.networkstack", "com.google.android.permissioncontroller", "com.google.android.packageinstaller",
+  "com.google.android.ext.", "com.google.android.apps.nexuslauncher"];
+const NOT_SYSTEM = new Set(["com.android.chrome"]);
+export const isProtectedSystemPackage = (pkg: string) =>
+  pkg === "android" || (!NOT_SYSTEM.has(pkg) && SYSTEM_PREFIXES.some((p) => pkg.startsWith(p)));
+const SYSTEM_ERROR = "This is part of Android itself. Turning it off could stop calls or internet, so it can't be changed here.";
+
 function packageField(get: (k: string) => string): { ok: true; pkg: string } | { ok: false; errors: Record<string, string> } {
   const pkg = get("package");
   if (pkg === NOVRIN_PACKAGE) return { ok: false, errors: { package: NOVRIN_ERROR } };
@@ -99,11 +112,13 @@ export function parseControlForm(form: FormData): ChangeResult {
       if (!p.ok) return p;
       const state = get("state");
       if (!(APP_STATES as readonly string[]).includes(state)) return { ok: false, errors: { state: "Choose On, Off or Banned." } };
+      if (state !== "on" && isProtectedSystemPackage(p.pkg)) return { ok: false, errors: { package: SYSTEM_ERROR } };
       return { ok: true, change: { control, package: p.pkg, state: state as AppState, protect: form.has("protect") } };
     }
     case "ban": {
       const p = packageField(get);
       if (!p.ok) return p;
+      if (isProtectedSystemPackage(p.pkg)) return { ok: false, errors: { package: SYSTEM_ERROR } };
       return { ok: true, change: { control, package: p.pkg } };
     }
     default:
