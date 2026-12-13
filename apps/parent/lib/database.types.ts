@@ -1,5 +1,6 @@
 // Subset of the output of `supabase gen types typescript --project-id thvgyskqesvrnzcjzviw`
 // covering only the tables and functions this app uses. Regenerate and trim when the schema changes.
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 type Table<Row, Insert = Partial<Row>> = { Row: Row; Insert: Insert; Update: Partial<Row>; Relationships: [] };
 
 export type Database = {
@@ -20,6 +21,16 @@ export type Database = {
       subject: Table<{ id: string; curriculum_id: string; class_level: string; code: string; name: string; category: string; choose_group: string | null }>;
       curriculum_week: Table<{ subject_id: string; term: number; week: number; kind: string }>;
       topic: Table<{ id: string; subject_id: string; term: number; week: number; ord: number; title: string; subtopics: string[]; status: string }>;
+      device: Table<
+        { id: string; child_id: string; auth_user_id: string | null; platform: string; model: string | null; push_token: string | null; owner_status: string; last_seen: string | null; battery: number | null; created_at: string },
+        { child_id: string; platform: string }
+      >;
+      // bytea columns arrive from PostgREST as "\x<hex>" strings.
+      device_secret: Table<{ device_id: string; hotp_secret: string; hotp_counter: number; totp_secret: string; command_key: string; created_at: string }>;
+      command: Table<
+        { id: string; device_id: string; kind: string; payload: Json; signature: string; status: string; created_at: string; done_at: string | null },
+        { id: string; device_id: string; kind: string; payload: Json; signature: string }
+      >;
     };
     Views: { [_ in never]: never };
     Functions: {
@@ -32,6 +43,9 @@ export type Database = {
         Args: { p_child_id: string; p_name: string; p_birth_year: number | null; p_profile: string; p_class_level: string; p_session: string; p_subject_ids: string[] };
         Returns: undefined;
       };
+      create_enrolment_code: { Args: { p_child_id: string; p_platform: string }; Returns: { device_id: string; code: string; expires_at: string }[] };
+      renew_enrolment_code: { Args: { p_device_id: string }; Returns: { code: string; expires_at: string }[] };
+      next_sms_counter: { Args: { p_device_id: string }; Returns: number };
     };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };

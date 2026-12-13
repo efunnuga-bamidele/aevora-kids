@@ -4,10 +4,10 @@ import { signOut } from "@/app/actions";
 const LIVE = [
   { href: "/", label: "Children" },
   { href: "/curriculum", label: "Curriculum" },
+  { href: "/devices", label: "Devices" },
 ];
 // Next slice: these show "Coming soon" for now.
 const SOON = [
-  { href: "/devices", label: "Devices" },
   { href: "/commands", label: "Commands" },
   { href: "/requests", label: "Requests" },
   { href: "/messages", label: "Messages" },

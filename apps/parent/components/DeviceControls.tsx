@@ -1,0 +1,132 @@
+"use client";
+import { useActionState, useEffect, useState, useTransition } from "react";
+import { offlineCode, sendCommand, setOwnerStatus, smsCode } from "@/app/(app)/devices/actions";
+import { SMS_CHOICES, SMS_LABELS } from "@/lib/devices";
+
+export function CommandPanel({ deviceId, deviceName }: { deviceId: string; deviceName: string }) {
+  const [state, action, pending] = useActionState(sendCommand, { seq: 0 });
+  const form = (kind: string, label: string, opts: { fields?: Record<string, string>; confirmText?: string; input?: React.ReactNode; secondary?: boolean } = {}) => (
+    <form action={action} className="inline" onSubmit={(e) => { if (opts.confirmText && !window.confirm(opts.confirmText)) e.preventDefault(); }}>
+      <input type="hidden" name="device_id" value={deviceId} />
+      <input type="hidden" name="kind" value={kind} />
+      {Object.entries(opts.fields ?? {}).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+      {opts.input}
+      <button className={opts.secondary ? "btn secondary" : "btn"} disabled={pending}>{label}</button>
+    </form>
+  );
+  return (
+    <div className="card">
+      <h2>Send a command</h2>
+      <div className="btns">
+        {form("lock", "Lock", { confirmText: `Lock ${deviceName} now? The child will not be able to use it until you unlock it.` })}
+        {form("unlock", "Unlock", { secondary: true })}
+        {form("apply_rules", "Refresh rules", { secondary: true })}
+      </div>
+      <div className="btns">
+        {form("bedtime", "Bedtime on", { fields: { on: "true" }, secondary: true })}
+        {form("bedtime", "Bedtime off", { fields: { on: "false" }, secondary: true })}
+      </div>
+      {form("bonus", "Give bonus", {
+        input: <label className="choice">Minutes <input type="number" name="minutes" min={1} max={240} defaultValue={30} required inputMode="numeric" /></label>,
+      })}
+      <div className="btns">
+        {form("data", "Data on", { fields: { mode: "on" }, secondary: true })}
+        {form("data", "Data off", { fields: { mode: "off" }, secondary: true })}
+      </div>
+      {form("data", "Add data", {
+        fields: { mode: "add" },
+        input: <label className="choice">MB <input type="number" name="mb" min={1} max={2048} defaultValue={100} required inputMode="numeric" /></label>,
+      })}
+      <p aria-live="polite" className={state.error ? "error" : "muted"}>{state.error ?? state.message ?? ""}</p>
+    </div>
+  );
+}
+
+/** The full SMS text to send from the parent's phone when the device has no internet. */
+export function SmsPanel({ deviceId }: { deviceId: string }) {
+  const [state, action, pending] = useActionState(smsCode, {});
+  const [choice, setChoice] = useState<string>("LOCK");
+  const needsAmount = choice === "BONUS" || choice === "DATA_ADD";
+  return (
+    <form action={action} className="card">
+      <h2>SMS code</h2>
+      <p className="muted">No internet on the device? Send this text message to its SIM from your registered number. Each code works once.</p>
+      <input type="hidden" name="device_id" value={deviceId} />
+      <label htmlFor="choice">Command</label>
+      <select id="choice" name="choice" value={choice} onChange={(e) => setChoice(e.target.value)}>
+        {SMS_CHOICES.map((c) => <option key={c} value={c}>{SMS_LABELS[c]}</option>)}
+      </select>
+      {needsAmount && (
+        <>
+          <label htmlFor="amount">{choice === "BONUS" ? "Minutes (1–240)" : "MB (1–2048)"}</label>
+          <input id="amount" name="amount" type="number" inputMode="numeric" min={1} max={choice === "BONUS" ? 240 : 2048} required />
+        </>
+      )}
+      <div className="btns"><button className="btn" disabled={pending}>{pending ? "Making code…" : "Get SMS code"}</button></div>
+      {state.error && <p className="error">{state.error}</p>}
+      {state.text && <><p className="muted">Send exactly:</p><pre className="cmd">{state.text}</pre></>}
+    </form>
+  );
+}
+
+/** The current offline unlock code (TOTP), refreshed every 30 seconds while shown. */
+export function OfflineCode({ deviceId }: { deviceId: string }) {
+  const [shown, setShown] = useState(false);
+  const [code, setCode] = useState<{ code?: string; until?: number; error?: string }>({});
+  const [now, setNow] = useState(0);
+
+  useEffect(() => {
+    if (!shown) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const load = async () => {
+      const r = await offlineCode(deviceId);
+      if (cancelled) return;
+      setCode(r);
+      if (r.until) timer = setTimeout(load, Math.max(500, r.until - Date.now() + 250));
+    };
+    load();
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => { cancelled = true; clearTimeout(timer); clearInterval(tick); };
+  }, [shown, deviceId]);
+
+  const secs = code.until && now ? Math.max(0, Math.ceil((code.until - now) / 1000)) : null;
+  return (
+    <div className="card">
+      <h2>Offline unlock code</h2>
+      <p className="muted">Type this on the device&apos;s lock screen when it cannot reach the internet. It changes every 30 seconds.</p>
+      {shown ? (
+        <>
+          {code.error ? <p className="error">{code.error}</p> : <p className="code" aria-live="polite">{code.code ?? "……"}</p>}
+          {secs !== null && <p className="muted">New code in {secs} s</p>}
+          <button className="btn secondary" onClick={() => { setShown(false); setCode({}); }}>Hide code</button>
+        </>
+      ) : (
+        <button className="btn secondary" onClick={() => setShown(true)}>Show code</button>
+      )}
+    </div>
+  );
+}
+
+/** Mark lost / retire. */
+export function OwnerActions({ deviceId, status }: { deviceId: string; status: string }) {
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string>();
+  const act = (to: "lost" | "retired", question: string) => {
+    if (!window.confirm(question)) return;
+    start(async () => setError((await setOwnerStatus(deviceId, to)).error));
+  };
+  if (status === "retired") return null;
+  return (
+    <div className="card">
+      <h2>Lost or replaced?</h2>
+      <div className="btns">
+        {status !== "lost" && (
+          <button className="btn secondary" disabled={pending} onClick={() => act("lost", "Mark this device as lost? Lock it too if you can.")}>Mark lost</button>
+        )}
+        <button className="btn danger" disabled={pending} onClick={() => act("retired", "Retire this device? It will stop receiving commands. This cannot be undone here.")}>Retire</button>
+      </div>
+      {error && <p className="error">{error}</p>}
+    </div>
+  );
+}

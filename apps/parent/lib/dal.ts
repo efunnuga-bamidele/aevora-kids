@@ -20,3 +20,6 @@ export const requireParent = cache(async () => {
   if (!parent) redirect("/onboarding");
   return { supabase, user, parent };
 });
+
+/** The time of this request, the same for every component that renders it (for "5 min ago" labels). */
+export const requestTime = cache((): number => Date.now());
