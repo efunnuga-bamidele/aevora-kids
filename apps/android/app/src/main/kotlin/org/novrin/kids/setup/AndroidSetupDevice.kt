@@ -63,3 +63,15 @@ class AndroidSetupDevice(context: Context) : SetupDevice {
 
 /** The Wireless debugging connection to this phone's own adbd (one per process). */
 fun setupShell(context: Context): SetupShell = AndroidSetupShell.create(context)
+
+private object SetupChecklistHolder {
+    @Volatile
+    var instance: SetupChecklist? = null
+}
+
+/** The on-phone setup checklist (one per process), shared by the setup screen and the pairing notification. */
+fun setupChecklist(context: Context): SetupChecklist = SetupChecklistHolder.instance ?: synchronized(SetupChecklistHolder) {
+    SetupChecklistHolder.instance ?: context.applicationContext.let { app ->
+        SetupChecklist(setupShell(app), StoreSetupNotes(KeystoreStore(app)), AndroidSetupDevice(app))
+    }.also { SetupChecklistHolder.instance = it }
+}

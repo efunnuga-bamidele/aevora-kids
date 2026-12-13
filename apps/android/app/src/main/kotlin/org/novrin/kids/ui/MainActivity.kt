@@ -33,11 +33,9 @@ import org.novrin.kids.policy.AndroidDevicePolicyGateway
 import org.novrin.kids.policy.PolicyManager
 import org.novrin.kids.policy.Protection
 import org.novrin.kids.policy.SetupModeWorker
-import org.novrin.kids.setup.AndroidSetupDevice
 import org.novrin.kids.setup.PairingCodeNotification
-import org.novrin.kids.setup.SetupChecklist
 import org.novrin.kids.setup.StoreSetupNotes
-import org.novrin.kids.setup.setupShell
+import org.novrin.kids.setup.setupChecklist
 import org.novrin.kids.store.EnrolmentState
 import org.novrin.kids.store.KeystoreStore
 import org.novrin.kids.store.Settings
@@ -78,14 +76,10 @@ class MainActivity : ComponentActivity() {
     private var status by mutableStateOf<Status?>(null)
     private var showSetup by mutableStateOf(false)
     private var resumes by mutableIntStateOf(0)
-    private val checklist by lazy {
-        SetupChecklist(setupShell(this), StoreSetupNotes(KeystoreStore(this)), AndroidSetupDevice(this))
-    }
-    /** Runs the pairing typed in the notification while Settings is in front (this activity is stopped, not gone). */
+    private val checklist by lazy { setupChecklist(this) }
     private val scope = MainScope()
-    private val pairingNotice by lazy {
-        PairingCodeNotification(this, scope) { code -> withContext(Dispatchers.IO) { checklist.pair(code) } }
-    }
+    /** App-wide, not this screen's: the code box keeps working after this activity is gone. */
+    private val pairingNotice by lazy { PairingCodeNotification.get(this) }
     private var permissionAnswer: CompletableDeferred<Boolean>? = null
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         permissionAnswer?.complete(granted)
@@ -213,7 +207,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        pairingNotice.cancel()
+        // The pairing notice is left alone: a code typed in it is paired without this activity.
         scope.cancel()
         super.onDestroy()
     }

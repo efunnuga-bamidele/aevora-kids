@@ -123,6 +123,12 @@
             android:name=".update.InstallResultReceiver"
             android:exported="false" />
 
+        <!-- On-phone setup: the pairing code typed in the notification. Reached only through the app's own explicit
+             PendingIntent, so it works after Novrin's screen or process is gone. -->
+        <receiver
+            android:name=".setup.PairingCodeReceiver"
+            android:exported="false" />
+
         <!-- TODO(slice: WhatsApp inbox): NotificationListenerService for the receive-only inbox (PLAN.md 7.7). -->
         <!-- TODO(slice: VPN data firewall): always-on VpnService for data limits (PLAN.md 7.9). -->
     </application>
