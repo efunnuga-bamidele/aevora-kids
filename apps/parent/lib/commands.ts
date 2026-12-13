@@ -4,7 +4,7 @@
 import "server-only";
 import crypto from "node:crypto";
 
-export const COMMAND_KINDS = ["lock", "unlock", "bedtime", "bonus", "data", "apply_rules", "status"] as const;
+export const COMMAND_KINDS = ["lock", "unlock", "bedtime", "bonus", "data", "apply_rules", "status", "setup_mode"] as const;
 export type CommandKind = (typeof COMMAND_KINDS)[number];
 export type PayloadValue = string | number | boolean;
 export type Payload = Record<string, PayloadValue>;
@@ -50,7 +50,8 @@ function int(s: string | undefined): number {
 
 /**
  * The payload for a command from the parent's form fields, with expires_at = now + 24 h.
- * Fields: bedtime `on` ("true"|"false"); bonus `minutes` (1-240); data `mode` (on|off|add) and `mb` (1-2048, add only).
+ * Fields: bedtime `on` ("true"|"false"); bonus `minutes` (1-240); data `mode` (on|off|add) and `mb` (1-2048, add only);
+ * setup_mode `minutes` (0-240, 0 ends setup mode now).
  */
 export function buildPayload(kind: string, input: Record<string, string | undefined>, now: Date): PayloadResult {
   if (!isKind(kind)) return { ok: false, error: "Unknown command." };
@@ -62,6 +63,11 @@ export function buildPayload(kind: string, input: Record<string, string | undefi
     case "bonus": {
       const minutes = int(input.minutes);
       if (!(minutes >= 1 && minutes <= 240)) return { ok: false, error: "Bonus time must be 1 to 240 minutes." };
+      return { ok: true, payload: { minutes, expires_at } };
+    }
+    case "setup_mode": {
+      const minutes = int(input.minutes);
+      if (!(minutes >= 0 && minutes <= 240)) return { ok: false, error: "Setup mode must be 0 to 240 minutes." };
       return { ok: true, payload: { minutes, expires_at } };
     }
     case "data": {

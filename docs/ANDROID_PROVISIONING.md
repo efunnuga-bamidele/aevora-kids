@@ -26,6 +26,7 @@ Tested targets: Infinix Note 8 (Android 10) and Xiaomi Redmi 13C (Android 13/14)
 5. In Novrin Parent, show the setup QR code. Scan it with the child's phone.
 6. Wait while the phone downloads and installs Novrin Kids. Do not turn it off. This can take a few minutes.
 7. When the phone shows the Novrin Kids screen, you are done.
+8. Sign in a Google or Mi account within the first hour: the phone is in **setup mode** for 1 hour after setup, and adding accounts is blocked after that. If you miss it, open the phone in Novrin Parent (Devices) and tap **Allow for 1 hour** under Setup mode.
 
 ### Important warnings
 
@@ -186,7 +187,7 @@ adb shell dpm set-device-owner org.novrin.kids/.admin.NovrinAdminReceiver
 It prints `Success: Device owner set`. An error naming accounts or users means one is still there (`adb shell dumpsys account` lists them).
 
 5. Open Novrin Kids and use **Enter setup code** with a code from Novrin Parent (Add a device). The protections apply straight away, the same as a QR setup.
-6. Sign the accounts back in and turn USB debugging off.
+6. The phone is now in **setup mode** for 1 hour from when the code was entered: adding accounts and USB debugging are allowed. Sign the accounts back in during that hour, then turn USB debugging off. After the hour both are blocked again; to sign in an account later, open the phone in Novrin Parent (Devices) and tap **Allow for 1 hour** under Setup mode (**End setup mode** stops it early).
 
 ### Device notes
 

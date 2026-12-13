@@ -61,8 +61,11 @@ export async function sendCommand(prev: CommandState, form: FormData): Promise<C
   if (!built.ok) return { error: built.error, seq };
 
   const { supabase } = await requireParent();
-  const { data: device } = await supabase.from("device").select("owner_status").eq("id", deviceId).maybeSingle();
+  const { data: device } = await supabase.from("device").select("owner_status, platform").eq("id", deviceId).maybeSingle();
   if (!device || !["active", "lost"].includes(device.owner_status)) return { error: "This device cannot receive commands.", seq };
+  // Setup mode relaxes the accounts and USB-debugging blocks: only for an Android phone in use, never a lost one.
+  if (kind === "setup_mode" && (device.platform !== "android" || device.owner_status !== "active"))
+    return { error: "Setup mode is only for an Android phone in use.", seq };
   const { data: secret } = await supabase.from("device_secret").select("command_key").eq("device_id", deviceId).maybeSingle();
   if (!secret) return { error: "Could not send the command.", seq };
 

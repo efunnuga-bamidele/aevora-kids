@@ -40,6 +40,8 @@ describe("formatting", () => {
   it("describes commands", () => {
     expect(describeCommand("data", { mode: "add", mb: 50 })).toBe("Add 50 MB data");
     expect(describeCommand("bedtime", { on: false })).toBe("Bedtime off");
+    expect(describeCommand("setup_mode", { minutes: 60 })).toBe("Setup mode 60 min");
+    expect(describeCommand("setup_mode", { minutes: 0 })).toBe("End setup mode");
   });
 });
 

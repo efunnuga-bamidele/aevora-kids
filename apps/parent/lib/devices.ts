@@ -86,6 +86,7 @@ export function describeCommand(kind: string, payload: Record<string, unknown>):
     case "data": return payload.mode === "add" ? `Add ${payload.mb} MB data` : payload.mode === "on" ? "Data on" : "Data off";
     case "apply_rules": return "Refresh rules";
     case "status": return "Ask for status";
+    case "setup_mode": return payload.minutes === 0 ? "End setup mode" : `Setup mode ${payload.minutes} min`;
     default: return kind;
   }
 }

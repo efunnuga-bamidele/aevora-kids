@@ -213,6 +213,7 @@ public sealed class SyncEngine : IDisposable
                 case "status": await HeartbeatAsync(ct); break;
                 case "apply_rules": _forceRules = true; break;   // the rules step of this same cycle, which runs next, applies them now
                 case "data": break;          // TODO(slice: data-limits): Windows data limits.
+                case "setup_mode": break;    // Android only (accounts and USB debugging); a laptop has nothing to relax.
             }
             return Done;
         }

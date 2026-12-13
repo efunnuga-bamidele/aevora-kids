@@ -29,6 +29,7 @@ public static class Commands
         ["data"] = ["mode", "mb"],
         ["apply_rules"] = [],
         ["status"] = [],
+        ["setup_mode"] = ["minutes"],
     };
 
     /// <summary>
@@ -100,6 +101,8 @@ public static class Commands
                 return p.TryGetProperty("on", out var on) && on.ValueKind is JsonValueKind.True or JsonValueKind.False;
             case "bonus":
                 return p.TryGetProperty("minutes", out var m) && m.ValueKind == JsonValueKind.Number && m.TryGetInt64(out long min) && min is >= 1 and <= 240;
+            case "setup_mode":
+                return p.TryGetProperty("minutes", out var sm) && sm.ValueKind == JsonValueKind.Number && sm.TryGetInt64(out long smin) && smin is >= 0 and <= 240;
             case "data":
                 if (!p.TryGetProperty("mode", out var mode) || mode.ValueKind != JsonValueKind.String) return false;
                 bool hasMb = p.TryGetProperty("mb", out var mb);
