@@ -54,6 +54,14 @@ jobs:
 
       - uses: actions/checkout@v7
 
+      # versionName/versionCode from the tag, so every release installs over the last (the kids app updates itself).
+      # Stops here, before building, on a tag without a numeric MAJOR.MINOR.PATCH.
+      - name: Version from tag
+        id: version
+        run: |
+          ../../scripts/android-version.sh --self-test
+          ../../scripts/android-version.sh "$TAG" | tee -a "$GITHUB_OUTPUT"
+
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -74,7 +82,27 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew --console=plain :rules:test :app:testDebugUnitTest :app:assembleRelease :parent:assembleRelease
+          VERSION_NAME: ${{ steps.version.outputs.versionName }}
+          VERSION_CODE: ${{ steps.version.outputs.versionCode }}
+        run: |
+          ./gradlew --console=plain -Paevora.versionName="$VERSION_NAME" -Paevora.versionCode="$VERSION_CODE" \
+            :rules:test :app:testDebugUnitTest :app:assembleRelease :parent:assembleRelease
+
+      # Both APKs must carry the tag's version, or phones would not take the release as an update.
+      - name: Check APK versions
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.versionName }}
+          VERSION_CODE: ${{ steps.version.outputs.versionCode }}
+        run: |
+          aapt2=$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort -V | tail -n 1)
+          for apk in app/build/outputs/apk/release/app-release.apk parent/build/outputs/apk/release/parent-release.apk; do
+            line=$("$aapt2" dump badging "$apk" | grep -m1 '^package:')
+            echo "$apk: $line"
+            case "$line" in *" versionCode='$VERSION_CODE' versionName='$VERSION_NAME'"*) ;; *)
+              echo "::error title=APK version::$apk is not versionCode $VERSION_CODE / versionName $VERSION_NAME"
+              exit 1 ;;
+            esac
+          done
 
       - name: Remove keystore
         if: always()

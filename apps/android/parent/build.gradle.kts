@@ -16,8 +16,9 @@ android {
         applicationId = "org.aevora.parent"
         minSdk = 29
         targetSdk = 37
-        versionCode = 2
-        versionName = "0.1.1"
+        // The release workflow passes both from the tag (scripts/android-version.sh): every release is an upgrade.
+        versionCode = providers.gradleProperty("aevora.versionCode").getOrElse("2").toInt()
+        versionName = providers.gradleProperty("aevora.versionName").getOrElse("0.1.1")
     }
 
     // Release signing reads only environment variables (docs/ANDROID_PROVISIONING.md, "Release signing").

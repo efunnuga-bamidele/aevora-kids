@@ -6,6 +6,8 @@
     <!-- Supabase sync (docs/specs/DEVICE_SYNC.md); the network state picks the Wi-Fi or mobile-data rate. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Self-update through PackageInstaller sessions (docs/ANDROID_PROVISIONING.md, "Automatic updates"). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- LOCK suspends launchable apps, so the app must be able to see them (Android 11+ package visibility). -->
     <queries>
@@ -108,6 +110,11 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <!-- Self-update install status. Reached only through the app's own explicit PendingIntent. -->
+        <receiver
+            android:name=".update.InstallResultReceiver"
+            android:exported="false" />
 
         <!-- TODO(slice: WhatsApp inbox): NotificationListenerService for the receive-only inbox (PLAN.md 7.7). -->
         <!-- TODO(slice: VPN data firewall): always-on VpnService for data limits (PLAN.md 7.9). -->

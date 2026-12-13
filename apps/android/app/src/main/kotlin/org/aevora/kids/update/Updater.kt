@@ -1,0 +1,127 @@
+package org.aevora.kids.update
+
+import org.aevora.kids.sync.HttpClient
+import org.aevora.kids.sync.HttpRequest
+import java.io.File
+import java.io.IOException
+import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicBoolean
+
+/** Streams [url] into [dest]. Throws [IOException] on a network failure or a non-2xx response. */
+fun interface Downloader {
+    @Throws(IOException::class)
+    fun download(url: String, dest: File)
+}
+
+/** Hands a verified APK to the system installer. Returns when the install session is committed. */
+fun interface ApkInstaller {
+    @Throws(IOException::class)
+    fun install(apk: File)
+}
+
+/**
+ * One self-update check: latest GitHub release, compare, download, verify SHA-256, install.
+ * Only a Device Owner installs without the child seeing a prompt, so anything else does nothing.
+ * Android itself refuses an APK signed with another key or with a lower versionCode.
+ */
+class Updater(
+    private val http: HttpClient,
+    private val downloader: Downloader,
+    private val installer: ApkInstaller,
+    private val installedVersionName: String,
+    private val cacheDir: File,
+    private val isDeviceOwner: () -> Boolean,
+    private val isUnmetered: () -> Boolean,
+) {
+    enum class Outcome { NOT_DEVICE_OWNER, METERED, BUSY, OFFLINE, NO_RELEASE, UP_TO_DATE, SKIPPED, NO_CHECKSUM, CHECKSUM_MISMATCH, INSTALL_FAILED, INSTALL_COMMITTED }
+
+    fun run(log: (String) -> Unit = {}): Outcome {
+        if (!isDeviceOwner()) return Outcome.NOT_DEVICE_OWNER
+        if (!running.compareAndSet(false, true)) return Outcome.BUSY
+        try {
+            return check(log)
+        } finally {
+            running.set(false)
+        }
+    }
+
+    private fun check(log: (String) -> Unit): Outcome {
+        // Never on mobile data: WorkManager's UNMETERED constraint can be met when the job starts and lost later.
+        if (!isUnmetered()) return Outcome.METERED
+        val response = try {
+            http.send(HttpRequest("GET", LATEST_URL, HEADERS))
+        } catch (e: IOException) {
+            log("release check failed: $e")
+            return Outcome.OFFLINE
+        }
+        if (response.code != 200) {
+            log("release check: HTTP ${response.code}")
+            return Outcome.NO_RELEASE
+        }
+        val release = parseRelease(response.body) ?: return Outcome.NO_RELEASE
+        val update = when (val d = decide(installedVersionName, release)) {
+            Decision.UpToDate -> return Outcome.UP_TO_DATE
+            is Decision.Skip -> { log(d.reason); return Outcome.SKIPPED }
+            is Decision.Update -> d
+        }
+        val sums = try {
+            http.send(HttpRequest("GET", update.sumsUrl, mapOf("User-Agent" to USER_AGENT)))
+        } catch (e: IOException) {
+            log("checksum download failed: $e")
+            return Outcome.OFFLINE
+        }
+        val expected = sums.takeIf { it.code == 200 }?.let { sha256For(it.body, update.apkName) } ?: return Outcome.NO_CHECKSUM
+
+        if (!isUnmetered()) return Outcome.METERED
+        cacheDir.mkdirs()
+        val apk = File(cacheDir, APK_FILE)
+        try {
+            apk.delete()
+            try {
+                downloader.download(update.apkUrl, apk)
+            } catch (e: IOException) {
+                log("download failed: $e")
+                return Outcome.OFFLINE
+            }
+            val actual = sha256Hex(apk)
+            if (actual != expected) {
+                log("checksum mismatch for ${update.apkName}: got $actual, expected $expected")
+                return Outcome.CHECKSUM_MISMATCH
+            }
+            try {
+                installer.install(apk)
+            } catch (e: IOException) {
+                log("install failed: $e")
+                return Outcome.INSTALL_FAILED
+            }
+            log("installing ${update.tag} over $installedVersionName")
+            return Outcome.INSTALL_COMMITTED
+        } finally {
+            // The committed session holds its own copy.
+            apk.delete()
+        }
+    }
+
+    companion object {
+        const val LATEST_URL = "https://api.github.com/repos/efunnuga-bamidele/aevora-kids/releases/latest"
+        const val USER_AGENT = "AevoraKids"
+        const val APK_FILE = "update.apk"
+        private val HEADERS = mapOf("User-Agent" to USER_AGENT, "Accept" to "application/vnd.github+json")
+
+        /** One update at a time per process: the daily job and the after-boot job can start together. */
+        private val running = AtomicBoolean(false)
+
+        fun sha256Hex(file: File): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    digest.update(buffer, 0, n)
+                }
+            }
+            return digest.digest().joinToString("") { "%02x".format(it) }
+        }
+    }
+}

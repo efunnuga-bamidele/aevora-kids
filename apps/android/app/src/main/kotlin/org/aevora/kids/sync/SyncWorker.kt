@@ -22,6 +22,7 @@ import org.aevora.kids.policy.AndroidDevicePolicyGateway
 import org.aevora.kids.policy.PolicyManager
 import org.aevora.kids.store.KeystoreStore
 import org.aevora.kids.store.Settings
+import org.aevora.kids.update.UpdateWorker
 import java.util.concurrent.TimeUnit
 
 /**
@@ -96,6 +97,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 NOW, ExistingWorkPolicy.REPLACE,
                 OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(connected(NetworkType.CONNECTED)).build(),
             )
+            // Boot, provisioning and enrolment all come through here: also check for an app update (Wi-Fi only).
+            UpdateWorker.schedule(context)
         }
 
         /** The Wi-Fi loop. From inside the loop the next run is appended (REPLACE would cancel the running one). */
