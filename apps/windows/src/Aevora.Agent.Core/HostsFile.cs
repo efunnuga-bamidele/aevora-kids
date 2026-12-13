@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Aevora.Agent.Core;
@@ -37,5 +38,51 @@ public static partial class HostsFile
             lines.Add(End);
         }
         return string.Join(newline, lines) + newline;
+    }
+
+    /// <summary>
+    /// Rewrites our block in the hosts file at <paramref name="path"/> if it differs. The new text is written to a
+    /// temporary file in the same folder and swapped in with <see cref="File.Replace(string, string, string?)"/> (which
+    /// keeps the file's ACL and attributes), so the file is never left half-written. Keeps the file's encoding.
+    /// </summary>
+    /// <returns>True if the file was changed.</returns>
+    public static bool Update(string path, IEnumerable<string> domains)
+    {
+        byte[] original = File.Exists(path) ? File.ReadAllBytes(path) : [];
+        var (existing, encoding) = Decode(original);
+        string wanted = Apply(existing, domains);
+        if (wanted == existing) return false;
+
+        string tmp = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, Path.GetFileName(path) + ".aevora-tmp");
+        try
+        {
+            File.WriteAllBytes(tmp, [.. encoding.GetPreamble(), .. encoding.GetBytes(wanted)]);
+            if (File.Exists(path)) File.Replace(tmp, path, destinationBackupFileName: null);
+            else File.Move(tmp, path);
+        }
+        finally
+        {
+            if (File.Exists(tmp)) File.Delete(tmp);
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Decodes hosts-file bytes and returns the encoding to write them back with: the one its byte order mark names
+    /// (UTF-8, UTF-16 LE or BE), else UTF-8 without a mark if the bytes are valid UTF-8, else Latin-1, which gives
+    /// every byte of an ANSI file back unchanged.
+    /// </summary>
+    public static (string Text, Encoding Encoding) Decode(byte[] bytes)
+    {
+        Encoding encoding = bytes switch
+        {
+            [0xEF, 0xBB, 0xBF, ..] => new UTF8Encoding(encoderShouldEmitUTF8Identifier: true),
+            [0xFF, 0xFE, ..] => new UnicodeEncoding(bigEndian: false, byteOrderMark: true),
+            [0xFE, 0xFF, ..] => new UnicodeEncoding(bigEndian: true, byteOrderMark: true),
+            _ => new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true),
+        };
+        int skip = encoding.GetPreamble().Length;
+        try { return (encoding.GetString(bytes, skip, bytes.Length - skip), encoding); }
+        catch (DecoderFallbackException) { return (Encoding.Latin1.GetString(bytes), Encoding.Latin1); }
     }
 }

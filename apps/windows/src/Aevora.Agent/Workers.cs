@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.IO.Pipes;
 using System.Security.AccessControl;
 using System.Security.Principal;
-using System.Text;
 using Aevora.Agent.Core;
 
 namespace Aevora.Agent;
@@ -78,9 +77,20 @@ public sealed class ProcessWatcher(AgentHost host, ILogger<ProcessWatcher> log) 
     }
 }
 
-/// <summary>Named pipe \\.\pipe\AevoraAgent for the tray: status, "ask for more time", offline unlock.</summary>
+/// <summary>
+/// Named pipe \\.\pipe\AevoraAgent for the tray: status, "ask for more time", offline unlock.
+/// The first instance is created with <see cref="PipeOptions.FirstPipeInstance"/>, so a pipe of the same name created
+/// earlier by someone else (a child's program squatting the name to answer the tray itself) is never joined: the
+/// service records a tamper event and tries again every few seconds, while enforcement keeps running. After that a
+/// listening instance always exists: the next one is created before a connected client is served.
+/// </summary>
 public sealed class PipeServer(AgentHost host, ILogger<PipeServer> log) : BackgroundService
 {
+    public static readonly TimeSpan SquatRetryInterval = TimeSpan.FromSeconds(5);
+
+    /// <summary>Instances of ours that are open; while it is zero the name is not ours and must be created as the first instance.</summary>
+    private int _open;
+
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
         var security = new PipeSecurity();
@@ -89,42 +99,102 @@ public sealed class PipeServer(AgentHost host, ILogger<PipeServer> log) : Backgr
         // Interactive users may read and write, but not create server instances (no pipe squatting while the service runs).
         security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.InteractiveSid, null), PipeAccessRights.ReadWrite, AccessControlType.Allow));
 
-        while (!ct.IsCancellationRequested)
+        NamedPipeServerStream? listening = null;
+        bool squatReported = false;
+        try
         {
-            NamedPipeServerStream server;
-            try
+            while (!ct.IsCancellationRequested)
             {
-                server = NamedPipeServerStreamAcl.Create(PipeProtocol.PipeName, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances,
-                    PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, 0, security);
-                await server.WaitForConnectionAsync(ct);
+                bool first = Volatile.Read(ref _open) == 0;
+                try
+                {
+                    listening ??= Create(security, first);
+                    squatReported = false;
+                }
+                catch (Exception ex) when (first && ex is UnauthorizedAccessException or IOException)
+                {
+                    // The name exists although no instance of ours is open: another program created it first.
+                    log.LogWarning(ex, "Pipe {Pipe} is already taken by another program; retrying in {Delay}", PipeProtocol.PipeName, SquatRetryInterval);
+                    if (!squatReported)
+                    {
+                        squatReported = true;
+                        host.Engine.RecordEvent(new AgentEvent(DateTimeOffset.Now, "tamper", $"pipe {PipeProtocol.PipeName} was created by another program; the tray cannot reach the service until it is closed"));
+                    }
+                    await Task.Delay(SquatRetryInterval, ct);
+                    continue;
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    log.LogError(ex, "Could not create a pipe instance; retrying");
+                    await Task.Delay(1000, ct);
+                    continue;
+                }
+
+                try
+                {
+                    await listening.WaitForConnectionAsync(ct);
+                }
+                catch (OperationCanceledException) { break; }
+                catch (Exception ex)
+                {
+                    log.LogError(ex, "Pipe server error");
+                    Close(listening);
+                    listening = null;
+                    await Task.Delay(1000, ct);
+                    continue;
+                }
+
+                var connected = listening;
+                listening = null;
+                // The next listening instance exists before this client is served, so the name is never left free.
+                try { listening = Create(security, first: false); }
+                catch (Exception ex) { log.LogError(ex, "Could not create the next pipe instance; retrying after serving the client"); }
+                _ = Task.Run(() => ServeAsync(connected, ct), CancellationToken.None);
             }
-            catch (OperationCanceledException) { break; }
-            catch (Exception ex)
-            {
-                log.LogError(ex, "Pipe server error");
-                await Task.Delay(1000, ct);
-                continue;
-            }
-            _ = Task.Run(() => ServeAsync(server, ct), ct);
         }
+        catch (OperationCanceledException) { }
+        finally
+        {
+            if (listening is not null) Close(listening);
+        }
+    }
+
+    private NamedPipeServerStream Create(PipeSecurity security, bool first)
+    {
+        var options = PipeOptions.Asynchronous | (first ? PipeOptions.FirstPipeInstance : PipeOptions.None);
+        var server = NamedPipeServerStreamAcl.Create(PipeProtocol.PipeName, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances,
+            PipeTransmissionMode.Byte, options, 0, 0, security);
+        Interlocked.Increment(ref _open);
+        return server;
+    }
+
+    private void Close(NamedPipeServerStream server)
+    {
+        server.Dispose();
+        Interlocked.Decrement(ref _open);
     }
 
     private async Task ServeAsync(NamedPipeServerStream server, CancellationToken ct)
     {
-        await using (server)
+        try
         {
-            try
-            {
-                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                timeout.CancelAfter(TimeSpan.FromSeconds(5));
-                var request = await PipeProtocol.ReadAsync<PipeRequest>(server, timeout.Token);
-                var response = host.Engine.Handle(request, DateTimeOffset.Now);
-                await PipeProtocol.WriteAsync(server, response, timeout.Token);
-            }
-            catch (Exception ex) when (ex is IOException or OperationCanceledException)
-            {
-                log.LogDebug(ex, "Pipe client dropped");
-            }
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(5));
+            var request = await PipeProtocol.ReadAsync<PipeRequest>(server, timeout.Token);
+            var response = host.Engine.Handle(request, DateTimeOffset.Now);
+            await PipeProtocol.WriteAsync(server, response, timeout.Token);
+        }
+        catch (Exception ex) when (ex is IOException or OperationCanceledException)
+        {
+            log.LogDebug(ex, "Pipe client dropped");
+        }
+        catch (Exception ex)
+        {
+            log.LogError(ex, "Pipe request failed");
+        }
+        finally
+        {
+            Close(server);
         }
     }
 }
@@ -140,14 +210,8 @@ public sealed class HostsEnforcer(AgentHost host, ILogger<HostsEnforcer> log) : 
         {
             try
             {
-                string existing = File.Exists(path) ? File.ReadAllText(path) : "";
                 var domains = AgentRules.BuiltInBlockedDomains.Concat(host.Engine.Rules.BlockedDomains);
-                string wanted = HostsFile.Apply(existing, domains);
-                if (wanted != existing)
-                {
-                    File.WriteAllText(path, wanted, new UTF8Encoding(false));
-                    log.LogInformation("Updated blocked domains in {Path}", path);
-                }
+                if (HostsFile.Update(path, domains)) log.LogInformation("Updated blocked domains in {Path}", path);
             }
             catch (Exception ex)
             {

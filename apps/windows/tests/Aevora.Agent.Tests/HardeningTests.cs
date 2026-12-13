@@ -131,6 +131,52 @@ public class HostsRobustnessTests
         Assert.Equal(result, HostsFile.Apply(result, ["example.com"]));
     }
 
+    public static TheoryData<string> Encodings => new() { "utf8-bom", "utf16le", "utf16be", "utf8", "ansi" };
+
+    [Theory]
+    [MemberData(nameof(Encodings))]
+    public void UpdateKeepsTheFileEncodingAndReplacesItWhole(string kind)
+    {
+        // "café" in a comment shows whether the bytes of the user's lines survive.
+        const string text = "# caf\u00e9\r\n127.0.0.1 localhost\r\n";
+        byte[] original = kind switch
+        {
+            "utf8-bom" => [0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes(text)],
+            "utf16le" => [0xFF, 0xFE, .. Encoding.Unicode.GetBytes(text)],
+            "utf16be" => [0xFE, 0xFF, .. Encoding.BigEndianUnicode.GetBytes(text)],
+            "utf8" => Encoding.UTF8.GetBytes(text),
+            _ => Encoding.Latin1.GetBytes(text),   // ANSI (Windows-1252): 0xE9 alone is not valid UTF-8
+        };
+        string dir = Directory.CreateTempSubdirectory("aevora-hosts-").FullName;
+        try
+        {
+            string path = Path.Combine(dir, "hosts");
+            File.WriteAllBytes(path, original);
+
+            Assert.True(HostsFile.Update(path, ["example.com"]));
+            byte[] written = File.ReadAllBytes(path);
+            string expected = HostsFile.Apply(text, ["example.com"]);
+            byte[] expectedBytes = kind switch
+            {
+                "utf8-bom" => [0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes(expected)],
+                "utf16le" => [0xFF, 0xFE, .. Encoding.Unicode.GetBytes(expected)],
+                "utf16be" => [0xFE, 0xFF, .. Encoding.BigEndianUnicode.GetBytes(expected)],
+                "utf8" => Encoding.UTF8.GetBytes(expected),
+                _ => Encoding.Latin1.GetBytes(expected),
+            };
+            Assert.Equal(expectedBytes, written);
+            Assert.Equal(original, written[..original.Length]);
+            Assert.Equal(path, Assert.Single(Directory.GetFiles(dir)));   // no temporary file left
+
+            Assert.False(HostsFile.Update(path, ["example.com"]));
+            Assert.Equal(written, File.ReadAllBytes(path));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     [Fact]
     public void LfLineEndingsAreKept()
     {
