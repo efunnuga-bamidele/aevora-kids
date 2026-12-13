@@ -71,7 +71,7 @@ class PolicyManager(
      * Removes Novrin's control so the phone is a normal phone again (the `release` command): marks [Settings.released],
      * clears every user restriction, allows uninstall and force stop, releases every suspended app, forgets the on-phone
      * setup's notes (its saved account list), hands the SMS
-     * permission back, then gives up Device Owner. Fail-safe: every step runs even when an earlier one throws, and
+     * and location permissions back, then gives up Device Owner. Fail-safe: every step runs even when an earlier one throws, and
      * Device Owner is always cleared last. Returns the steps that failed, for the log.
      */
     fun release(): List<String> {
@@ -101,6 +101,7 @@ class PolicyManager(
         }
         step("forget phone setup") { settings.forgetPhoneSetup() }
         step("hand back SMS permission") { dpm.resetRuntimePermission(Manifest.permission.RECEIVE_SMS) }
+        for (perm in LOCATE_PERMISSIONS) step("hand back $perm") { dpm.resetRuntimePermission(perm) }
         step("clear Device Owner") { dpm.clearDeviceOwner() }
         return failed
     }
@@ -169,5 +170,14 @@ class PolicyManager(
         settings.suspendedPackages = settings.suspendedPackages + (targets - failed)
         dpm.lockNow()
         return true
+    }
+
+    companion object {
+        /** What Locate needs ([org.novrin.kids.sync.AndroidLocator]); background too, as the fix is taken in the sync worker. */
+        val LOCATE_PERMISSIONS = listOf(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+            Manifest.permission.ACCESS_BACKGROUND_LOCATION,
+        )
     }
 }

@@ -84,7 +84,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                     else -> settings.pendingEnrolCode = null
                 }
             }
-            val policy = PolicyManager(AndroidDevicePolicyGateway(applicationContext), settings)
+            val gateway = AndroidDevicePolicyGateway(applicationContext)
+            val policy = PolicyManager(gateway, settings)
             val setupModeChanged = {
                 SetupModeWorker.reapply(applicationContext)
                 SetupModeWorker.scheduleEnd(applicationContext, settings.setupModeUntil)
@@ -104,7 +105,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 Log.w(TAG, "data usage upload not queued", e)
             }
             val outcome = SyncEngine(backend, settings, policy, Clock(System::currentTimeMillis), ::battery, { policy.isUninstallBlocked() },
-                ::isMetered, setupModeChanged, released).cycle()
+                ::isMetered, setupModeChanged, released, AndroidAppSource(applicationContext), AndroidLocator(applicationContext, gateway)).cycle()
             Log.i(TAG, "sync: $outcome")
             // A data command or new rules may change what the firewall blocks.
             if (outcome != SyncEngine.Outcome.RELEASED) DataFirewall.evaluateAsync(applicationContext)
