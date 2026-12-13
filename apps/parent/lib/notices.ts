@@ -3,12 +3,13 @@
 const NOTICES: Record<string, { text: string; error?: boolean }> = {
   approved: { text: "Approved." },
   approved_offline: { text: "Approved — devices will be updated when connected." },
+  send_failed: { text: "Could not send the extra time or data to the devices, so the request is still waiting. Please try again.", error: true },
   denied: { text: "Denied." },
   already: { text: "That request was already decided." },
   saved: { text: "Saved." },
-  saved_offline: { text: "Saved — devices will be updated when connected." },
+  saved_offline: { text: "Saved. Devices will pick up the change at their next check-in." },
   removed: { text: "Removed." },
-  removed_offline: { text: "Removed — devices will be updated when connected." },
+  removed_offline: { text: "Removed. Devices will pick up the change at their next check-in." },
   duplicate: { text: "That number is already on the list.", error: true },
   error: { text: "Something went wrong. Nothing was changed; please try again.", error: true },
 };

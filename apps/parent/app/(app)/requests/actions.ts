@@ -3,11 +3,10 @@ import { redirect } from "next/navigation";
 import { requireParent } from "@/lib/dal";
 import { approvalCommand, parseDecision } from "@/lib/requests";
 import { issueToActiveDevices } from "@/lib/issue-command";
-import { changed } from "@/lib/notices";
 
 /**
  * Approves or denies a pending request. The decision is recorded first; approving more_time / more_data then
- * sends a bonus / data-add command to each active device of the child. If that fails the decision still stands.
+ * sends a bonus / data-add command to each active device of the child. If that fails the request goes back to pending.
  */
 export async function decideRequest(form: FormData): Promise<void> {
   const { supabase, parent } = await requireParent();
@@ -25,5 +24,11 @@ export async function decideRequest(form: FormData): Promise<void> {
 
   const cmd = approvalCommand(row.kind, row.detail);
   const ok = cmd ? await issueToActiveDevices(supabase, [row.child_id], cmd.kind, cmd.input) : true;
-  redirect(`/requests?notice=${changed("approved", ok)}`);
+  if (!ok) {
+    // Nothing (or not everything) was queued: put the request back so the parent can try again.
+    await supabase.from("request").update({ status: "pending", decided_by: null, decided_at: null })
+      .eq("id", d.id).eq("status", "approved");
+    redirect("/requests?notice=send_failed");
+  }
+  redirect("/requests?notice=approved");
 }

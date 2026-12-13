@@ -84,13 +84,14 @@ export async function smsCode(_prev: SmsState, form: FormData): Promise<SmsState
 }
 
 /** The current offline unlock code and when it stops being current (Unix ms). */
-export async function offlineCode(deviceId: string): Promise<{ code?: string; until?: number; error?: string }> {
+export async function offlineCode(deviceId: string): Promise<{ code?: string; msLeft?: number; error?: string }> {
   if (!UUID_RE.test(deviceId)) return { error: "Could not make a code." };
   const { supabase } = await requireParent();
   const { data: secret } = await supabase.from("device_secret").select("totp_secret").eq("device_id", deviceId).maybeSingle();
   if (!secret) return { error: "Could not make a code. Please try again." };
-  const now = Math.floor(Date.now() / 1000);
-  return { code: totp(byteaToBytes(secret.totp_secret), now), until: (Math.floor(now / 30) + 1) * 30 * 1000 };
+  const nowMs = Date.now();
+  const now = Math.floor(nowMs / 1000);
+  return { code: totp(byteaToBytes(secret.totp_secret), now), msLeft: (Math.floor(now / 30) + 1) * 30_000 - nowMs };
 }
 
 /** Marks a device lost or retired. */

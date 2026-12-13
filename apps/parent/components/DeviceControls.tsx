@@ -72,7 +72,7 @@ export function SmsPanel({ deviceId }: { deviceId: string }) {
 /** The current offline unlock code (TOTP), refreshed every 30 seconds while shown. */
 export function OfflineCode({ deviceId }: { deviceId: string }) {
   const [shown, setShown] = useState(false);
-  const [code, setCode] = useState<{ code?: string; until?: number; error?: string }>({});
+  const [code, setCode] = useState<{ code?: string; until?: number; error?: string }>({});  // until: browser-clock time
   const [now, setNow] = useState(0);
 
   useEffect(() => {
@@ -82,8 +82,9 @@ export function OfflineCode({ deviceId }: { deviceId: string }) {
     const load = async () => {
       const r = await offlineCode(deviceId);
       if (cancelled) return;
-      setCode(r);
-      if (r.until) timer = setTimeout(load, Math.max(500, r.until - Date.now() + 250));
+      const until = r.msLeft !== undefined ? Date.now() + r.msLeft : undefined;
+      setCode({ code: r.code, error: r.error, until });
+      if (r.msLeft !== undefined) timer = setTimeout(load, Math.max(500, r.msLeft + 250));
     };
     load();
     const tick = setInterval(() => setNow(Date.now()), 1000);

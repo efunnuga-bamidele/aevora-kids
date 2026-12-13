@@ -38,8 +38,9 @@ export function approvalCommand(kind: string, detail: Detail | null): ApprovalCo
 export function describeDetail(kind: string, detail: Detail | null): string {
   const d = detail ?? {};
   const parts: string[] = [];
-  if (kind === "more_time") parts.push(`${int(d.minutes) ?? DEFAULT_BONUS_MINUTES} minutes`);
-  if (kind === "more_data") parts.push(`${int(d.mb) ?? DEFAULT_BONUS_MB} MB`);
+  const granted = approvalCommand(kind, detail)?.input;
+  if (granted && "minutes" in granted) parts.push(`${granted.minutes} minutes`);
+  if (granted && "mb" in granted) parts.push(`${granted.mb} MB`);
   const app = str(d.app_name) ?? str(d.app);
   if (app) parts.push(app);
   const topic = str(d.topic_title) ?? str(d.topic);

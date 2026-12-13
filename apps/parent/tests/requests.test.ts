@@ -40,6 +40,9 @@ describe("request wording", () => {
   it("describes the detail", () => {
     expect(describeDetail("more_time", { minutes: 20, reason: "Finished my maths" })).toBe("20 minutes · “Finished my maths”");
     expect(describeDetail("more_data", {})).toBe("50 MB");
+    // Shows what the device will actually get, not the raw ask.
+    expect(describeDetail("more_time", { minutes: 500 })).toBe("240 minutes");
+    expect(describeDetail("more_data", { mb: 9000 })).toBe("2048 MB");
     expect(describeDetail("install_app", { app_name: "Duolingo" })).toBe("Duolingo");
     expect(describeDetail("skip_topic", { topic_title: "Fractions" })).toBe("Fractions");
     expect(describeDetail("reply_whatsapp", { contact: "Aunty Bisi" })).toBe("to Aunty Bisi");
