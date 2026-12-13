@@ -87,6 +87,12 @@ jobs:
           Check (-not (Get-Service AevoraAgent -ErrorAction SilentlyContinue)) 'nothing installed after refusal'
           Remove-LocalUser -Name 'aevoraadmin'
 
+          # A junction planted at the data folder before installation is removed (not followed) and replaced.
+          $planted = Join-Path $env:TEMP 'aevora-planted'
+          New-Item -ItemType Directory -Path $planted -Force | Out-Null
+          Set-Content -Path (Join-Path $planted 'keep.txt') -Value 'not ours'
+          New-Item -ItemType Junction -Path $dataDir -Target $planted | Out-Null
+
           # Install twice: first run creates the account, second run must be a clean no-op repair.
           & ./publish/install.ps1 -ChildUser $user -ChildPassword $password -TotpSecretHex $secret
           & ./publish/install.ps1 -ChildUser $user -TotpSecretHex $secret
@@ -112,6 +118,21 @@ jobs:
           $who = @($secretsAcl.Access | ForEach-Object { $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value } | Sort-Object -Unique)
           Check ($secretsAcl.AreAccessRulesProtected -and (($who -join ',') -eq 'S-1-5-18,S-1-5-32-544')) "secrets.json readable by SYSTEM and Administrators only ($($who -join ','))"
           Check ((Get-Content (Join-Path $dataDir 'secrets.json') -Raw | ConvertFrom-Json).totp_secret_hex -eq $secret) 'secret written'
+          Check (-not ((Get-Item $dataDir -Force).Attributes -band [System.IO.FileAttributes]::ReparsePoint)) 'planted junction replaced by a real data folder'
+          Check (Test-Path (Join-Path $planted 'keep.txt')) 'junction target left untouched'
+          function Sids($acl) { @($acl.Access | ForEach-Object { $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value } | Sort-Object -Unique) }
+          $dataAcl = Get-Acl $dataDir
+          Check ($dataAcl.AreAccessRulesProtected -and ((Sids $dataAcl) -join ',') -eq 'S-1-5-18,S-1-5-32-544') "data folder: SYSTEM and Administrators only ($((Sids $dataAcl) -join ','))"
+          $rulesFile = Join-Path $dataDir 'rules.json'
+          $others = @(Get-ChildItem $dataDir -Force -File | Where-Object { $_.FullName -ne $rulesFile })
+          Check ($others.Count -ge 1) "data folder holds other files ($($others.Name -join ', '))"
+          foreach ($f in $others) { Check (((Sids (Get-Acl $f.FullName)) -join ',') -eq 'S-1-5-18,S-1-5-32-544') "$($f.Name): no access for Users ($((Sids (Get-Acl $f.FullName)) -join ','))" }
+          $rulesAcl = Get-Acl $rulesFile
+          Check ($rulesAcl.AreAccessRulesProtected -and ((Sids $rulesAcl) -join ',') -eq 'S-1-5-18,S-1-5-32-544,S-1-5-32-545') "rules.json: SYSTEM, Administrators and Users only ($((Sids $rulesAcl) -join ','))"
+          $usersRules = @($rulesAcl.Access | Where-Object { $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value -eq 'S-1-5-32-545' })
+          $writeBits = [System.Security.AccessControl.FileSystemRights]'Write, Delete, DeleteSubdirectoriesAndFiles, ChangePermissions, TakeOwnership'
+          Check (($usersRules | Where-Object { $_.AccessControlType -eq 'Allow' -and ($_.FileSystemRights -band [System.Security.AccessControl.FileSystemRights]::ReadData) }).Count -ge 1) 'rules.json: Users can read'
+          Check (-not ($usersRules | Where-Object { $_.FileSystemRights -band $writeBits })) "rules.json: Users read-only ($($usersRules.FileSystemRights -join '; '))"
           Check (@((Get-Content (Join-Path $dataDir 'rules.json') -Raw | ConvertFrom-Json).child_accounts) -contains $user) 'child listed in rules.json'
           $usersWrite = (Get-Acl $installDir).Access | Where-Object { $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value -eq 'S-1-5-32-545' -and ($_.FileSystemRights -band [System.Security.AccessControl.FileSystemRights]'Write, Delete, ChangePermissions, TakeOwnership') }
           Check (-not $usersWrite) 'Users cannot write to the install folder'
@@ -127,6 +148,7 @@ jobs:
           Check (-not (Test-Path $dataDir)) 'data folder removed'
           Check (-not (Select-String -Path $hosts -SimpleMatch '# BEGIN Aevora' -Quiet)) 'hosts block removed'
           Check ([bool](Get-LocalUser -Name $user -ErrorAction SilentlyContinue)) 'child account kept'
+          Remove-Item -LiteralPath $planted -Recurse -Force
       - uses: actions/upload-artifact@v7
         with:
           name: aevora-windows-win-x64

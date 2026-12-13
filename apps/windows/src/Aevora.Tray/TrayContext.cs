@@ -6,6 +6,9 @@ namespace Aevora.Tray;
 /// <summary>Talks to the Aevora service over \\.\pipe\AevoraAgent.</summary>
 internal static class AgentClient
 {
+    /// <summary>Error returned without contacting the server when it is not the Aevora service.</summary>
+    public const string NotVerified = "not_verified";
+
     public static async Task<PipeResponse?> SendAsync(PipeRequest request)
     {
         try
@@ -13,6 +16,8 @@ internal static class AgentClient
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             using var pipe = new NamedPipeClientStream(".", PipeProtocol.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
             await pipe.ConnectAsync(2000, cts.Token);
+            // Never send anything (above all the parent's unlock code) to a pipe server that is not the Aevora service.
+            if (!ServerCheck.IsAevoraService(pipe)) return new PipeResponse(false, NotVerified);
             await PipeProtocol.WriteAsync(pipe, request, cts.Token);
             return await PipeProtocol.ReadAsync<PipeResponse>(pipe, cts.Token);
         }
@@ -51,7 +56,12 @@ internal sealed class TrayContext : ApplicationContext
     {
         var response = await AgentClient.SendAsync(new PipeRequest("status"));
         _form.ShowStatus(response?.Status);
-        var text = response?.Status is { } s ? $"Aevora Kids: {s.Balance} min fun time" : "Aevora Kids: service not reachable";
+        var text = response switch
+        {
+            { Status: { } s } => $"Aevora Kids: {s.Balance} min fun time",
+            { Error: AgentClient.NotVerified } => "Aevora Kids: Aevora service not verified",
+            _ => "Aevora Kids: service not reachable",
+        };
         _icon.Text = text.Length > 63 ? text[..63] : text;
     }
 
