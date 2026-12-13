@@ -3,7 +3,11 @@ using Aevora.Rules;
 
 namespace Aevora.Agent.Core;
 
-public sealed record LedgerEntry(DateTimeOffset At, string Kind, int Minutes, string Reason);
+public sealed record LedgerEntry(DateTimeOffset At, string Kind, int Minutes, string Reason)
+{
+    /// <summary>Client-generated id of the reward_ledger row, so a retried upload is ignored by the server.</summary>
+    public Guid Id { get; init; } = Guid.NewGuid();
+}
 
 /// <summary>Local fun-time ledger, persisted as ledger.json.</summary>
 public sealed class FunLedger
@@ -11,11 +15,31 @@ public sealed class FunLedger
     public string Day { get; set; } = "";
     public int Balance { get; set; }
     public int UsedToday { get; set; }
-    // TODO(slice: supabase-sync): upload entries to the server ledger, merge earned/bonus entries, prune uploaded ones.
+    /// <summary>Entries not yet uploaded to reward_ledger; <see cref="AgentEngine.MarkUploaded"/> removes uploaded ones.</summary>
     public List<LedgerEntry> Entries { get; set; } = [];
 }
 
-public sealed record TimeRequest(DateTimeOffset At, int Minutes, string? Note);
+public sealed record TimeRequest(DateTimeOffset At, int Minutes, string? Note)
+{
+    /// <summary>Client-generated id of the request row, so a retried upload is ignored by the server.</summary>
+    public Guid Id { get; init; } = Guid.NewGuid();
+}
+
+/// <summary>Parent commands that stay in force until changed (DEVICE_SYNC.md section 4), saved as control.json.</summary>
+public sealed class ControlState
+{
+    /// <summary>"lock": fun programs are closed until "unlock" (or a later offline unlock code).</summary>
+    public bool Locked { get; set; }
+    /// <summary>"bedtime on": bedtime mode until "bedtime off", whatever the schedule says.</summary>
+    public bool BedtimeOn { get; set; }
+}
+
+/// <summary>Optional part of a store that keeps <see cref="ControlState"/> across restarts (JsonAgentStore does).</summary>
+public interface IControlStore
+{
+    ControlState LoadControl();
+    void SaveControl(ControlState state);
+}
 
 public sealed record AgentEvent(DateTimeOffset At, string Kind, string Detail);
 
@@ -55,6 +79,8 @@ public sealed class AgentEngine
     private bool _requestsDirty;
     private readonly Queue<AgentEvent> _pendingEvents = new();
     private readonly HashSet<string> _reportedStoreErrors = [];
+    private readonly ControlState _control;
+    private bool _controlDirty;
 
     public FunLedger Ledger { get; }
 
@@ -69,6 +95,7 @@ public sealed class AgentEngine
         // A store that also keeps unlock state (JsonAgentStore) makes lockouts and used codes survive a restart.
         _guard = new UnlockGuard(store as IUnlockStore);
         _exeInfo = new CachingExeInfo(exeInfo ?? FileVersionExeInfo.Instance);
+        _control = (store as IControlStore)?.LoadControl() ?? new ControlState();
     }
 
     /// <summary>
@@ -112,7 +139,79 @@ public sealed class AgentEngine
         _ledgerDirty = true;
     }
 
-    public ScheduleMode Mode(DateTimeOffset now) { lock (_lock) return _rules.ModeAt(Local(now)); }
+    public ScheduleMode Mode(DateTimeOffset now) { lock (_lock) return ModeCore(Local(now)); }
+
+    /// <summary>The schedule's mode, or bedtime while a parent's "bedtime on" command is in force. Caller holds the lock.</summary>
+    private ScheduleMode ModeCore(DateTime local) => _control.BedtimeOn ? ScheduleMode.Bedtime : _rules.ModeAt(local);
+
+    public bool Locked { get { lock (_lock) return _control.Locked; } }
+
+    /// <summary>Parent "lock" command: fun programs are closed from the next tick until <see cref="RemoteUnlock"/>.</summary>
+    public void Lock(DateTimeOffset now)
+    {
+        lock (_lock)
+        {
+            _control.Locked = true;
+            _overrideUntil = null;   // the newer parent decision wins over an earlier offline unlock
+            _controlDirty = true;
+            QueueEvent(new(now, "remote_lock", "locked by the parent"));
+            Flush();
+        }
+    }
+
+    /// <summary>Parent "unlock" command.</summary>
+    public void RemoteUnlock(DateTimeOffset now)
+    {
+        lock (_lock)
+        {
+            _control.Locked = false;
+            _controlDirty = true;
+            QueueEvent(new(now, "remote_unlock", "unlocked by the parent"));
+            Flush();
+        }
+    }
+
+    /// <summary>Parent "bedtime" command: bedtime mode on until turned off, or back to the schedule.</summary>
+    public void SetBedtime(bool on, DateTimeOffset now)
+    {
+        lock (_lock)
+        {
+            _control.BedtimeOn = on;
+            _controlDirty = true;
+            QueueEvent(new(now, "remote_bedtime", on ? "bedtime on" : "bedtime off"));
+            Flush();
+        }
+    }
+
+    /// <summary>Parent "bonus" command: adds fun minutes as a ledger "bonus" entry.</summary>
+    public void AddBonus(int minutes, DateTimeOffset now)
+    {
+        lock (_lock)
+        {
+            RollDayCore(now);
+            Ledger.Balance += minutes;
+            Ledger.Entries.Add(new(now, "bonus", minutes, "parent_bonus"));
+            _ledgerDirty = true;
+            Flush();
+        }
+    }
+
+    /// <summary>Ledger entries and "ask for more time" requests not yet uploaded, oldest first.</summary>
+    public (IReadOnlyList<LedgerEntry> Ledger, IReadOnlyList<TimeRequest> Requests) PendingUploads()
+    {
+        lock (_lock) return (Ledger.Entries.ToList(), _requests.ToList());
+    }
+
+    /// <summary>Removes an uploaded ledger entry or request (by its client id) from the local queue.</summary>
+    public void MarkUploaded(Guid id)
+    {
+        lock (_lock)
+        {
+            if (Ledger.Entries.RemoveAll(e => e.Id == id) > 0) _ledgerDirty = true;
+            if (_requests.RemoveAll(r => r.Id == id) > 0) _requestsDirty = true;
+            Flush();
+        }
+    }
 
     /// <summary>Fun apps may run: parent override, or free mode with a minute left to spend under the shared spend rule.</summary>
     public bool FunAllowed(DateTimeOffset now)
@@ -120,8 +219,9 @@ public sealed class AgentEngine
         lock (_lock)
         {
             if (_overrideUntil is { } u && now < u) return true;
+            if (_control.Locked) return false;
             var local = Local(now);
-            if (_rules.ModeAt(local) != ScheduleMode.Free) return false;
+            if (ModeCore(local) != ScheduleMode.Free) return false;
             return Rewards.SpendAllowed(Ledger.UsedToday, _rules.DailyCap(local), 1, Ledger.Balance, bedtime: false) > 0;
         }
     }
@@ -177,7 +277,7 @@ public sealed class AgentEngine
         {
             _funSeconds -= 60;
             var local = Local(now);
-            bool bedtime = _rules.ModeAt(local) == ScheduleMode.Bedtime;
+            bool bedtime = ModeCore(local) == ScheduleMode.Bedtime;
             int spent = Rewards.SpendAllowed(Ledger.UsedToday, _rules.DailyCap(local), 1, Ledger.Balance, bedtime);
             if (spent == 0) { _funSeconds = 0; break; }
             Ledger.Balance -= spent;
@@ -208,6 +308,11 @@ public sealed class AgentEngine
         try
         {
             if (_requestsDirty) { _store.SaveRequests(_requests); _requestsDirty = false; }
+        }
+        catch (Exception ex) { failed = true; ReportStoreError(ex); }
+        try
+        {
+            if (_controlDirty) { (_store as IControlStore)?.SaveControl(_control); _controlDirty = false; }
         }
         catch (Exception ex) { failed = true; ReportStoreError(ex); }
         try
@@ -246,7 +351,7 @@ public sealed class AgentEngine
             var local = Local(now);
             DateTimeOffset? ov = _overrideUntil is { } u && now < u ? u : null;
             // TODO(slice: learning-plan): today's plan comes from the synced daily plan.
-            return new(Ledger.Balance, Ledger.UsedToday, _rules.DailyCap(local), _rules.ModeAt(local).ToString().ToLowerInvariant(), fun, ov, "Today's plan will appear here.");
+            return new(Ledger.Balance, Ledger.UsedToday, _rules.DailyCap(local), ModeCore(local).ToString().ToLowerInvariant(), fun, ov, "Today's plan will appear here.");
         }
     }
 
@@ -267,7 +372,7 @@ public sealed class AgentEngine
                     if (_requests.Count >= MaxPendingRequests) return new(false, "too_many_requests");
                     var note = req.Note is { Length: > 200 } n ? n[..200] : req.Note;
                     _requests.Add(new(now, req.Minutes.Value, note));
-                    // TODO(slice: supabase-sync): send pending requests to the parent app and clear them when answered.
+                    // Uploaded to the request table by SyncEngine, then removed here.
                     _requestsDirty = true;
                     Flush();
                 }

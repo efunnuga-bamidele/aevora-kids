@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace Aevora.Agent.Core;
 
 /// <summary>JSON files in one folder, written atomically (temp file then replace).</summary>
-public sealed class JsonAgentStore(string dir) : IAgentStore, IUnlockStore
+public sealed class JsonAgentStore(string dir) : IAgentStore, IUnlockStore, IControlStore
 {
     public const int MaxEvents = 500;
     private readonly object _lock = new();
@@ -12,6 +12,7 @@ public sealed class JsonAgentStore(string dir) : IAgentStore, IUnlockStore
     public string RequestsPath => Path.Combine(dir, "requests.json");
     public string EventsPath => Path.Combine(dir, "events.json");
     public string UnlockPath => Path.Combine(dir, "unlock.json");
+    public string ControlPath => Path.Combine(dir, "control.json");
 
     public T Load<T>(string path) where T : new()
     {
@@ -26,6 +27,10 @@ public sealed class JsonAgentStore(string dir) : IAgentStore, IUnlockStore
     public UnlockState LoadUnlock() => Load<UnlockState>(UnlockPath);
 
     public void SaveUnlock(UnlockState state) => Write(UnlockPath, state);
+
+    public ControlState LoadControl() => Load<ControlState>(ControlPath);
+
+    public void SaveControl(ControlState state) => Write(ControlPath, state);
 
     public void AppendEvent(AgentEvent e)
     {

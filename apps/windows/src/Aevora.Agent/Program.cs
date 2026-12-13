@@ -7,7 +7,7 @@ builder.Services.AddSingleton<AgentHost>();
 builder.Services.AddHostedService<ProcessWatcher>();
 builder.Services.AddHostedService<PipeServer>();
 builder.Services.AddHostedService<HostsEnforcer>();
-// TODO(slice: supabase-sync): live server connection, check-in every minute, remote commands.
+builder.Services.AddHostedService<SyncWorker>();
 // TODO(slice: data-limits): per-program data counting and Windows Firewall blocks (PLAN.md 7.9).
 // TODO(slice: hotspot-sync): phone hotspot sync.
 builder.Build().Run();
