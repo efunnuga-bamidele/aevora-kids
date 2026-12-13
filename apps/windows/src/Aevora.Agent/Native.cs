@@ -40,6 +40,40 @@ internal static class Native
         finally { CloseHandle(h); }
     }
 
+    [DllImport("netapi32.dll", CharSet = CharSet.Unicode)]
+    private static extern int NetUserGetLocalGroups(string? server, string user, int level, int flags, out IntPtr buffer, int prefMaxLen, out int read, out int total);
+
+    [DllImport("netapi32.dll")]
+    private static extern int NetApiBufferFree(IntPtr buffer);
+
+    /// <summary>
+    /// Whether <paramref name="user"/> is a member (directly or through another group) of the local Administrators
+    /// group, or null if that cannot be found out.
+    /// </summary>
+    public static bool? IsLocalAdmin(string user)
+    {
+        const int LgIncludeIndirect = 1, MaxPreferredLength = -1;
+        string admins;
+        try
+        {
+            var account = (System.Security.Principal.NTAccount)new System.Security.Principal.SecurityIdentifier(
+                System.Security.Principal.WellKnownSidType.BuiltinAdministratorsSid, null).Translate(typeof(System.Security.Principal.NTAccount));
+            admins = account.Value[(account.Value.IndexOf('\\') + 1)..];   // localised name, e.g. "Administrators"
+        }
+        catch (Exception) { return null; }
+        if (NetUserGetLocalGroups(null, user, 0, LgIncludeIndirect, out var buffer, MaxPreferredLength, out int read, out _) != 0) return null;
+        try
+        {
+            for (int i = 0; i < read; i++)
+            {
+                var name = Marshal.PtrToStringUni(Marshal.ReadIntPtr(buffer, i * IntPtr.Size));
+                if (string.Equals(name, admins, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
+        }
+        finally { NetApiBufferFree(buffer); }
+    }
+
     public static string? SessionUser(int sessionId)
     {
         if (!WTSQuerySessionInformation(IntPtr.Zero, sessionId, WtsUserName, out var buffer, out _)) return null;

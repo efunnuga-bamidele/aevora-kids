@@ -138,8 +138,17 @@ public sealed class AgentRules
         return most;
     }
 
-    public bool AppliesToAccount(string? user)
-        => ChildAccounts.Count == 0 || (user is not null && ChildAccounts.Any(a => string.Equals(a, user, StringComparison.OrdinalIgnoreCase)));
+    /// <summary>
+    /// Listed accounts are always enforced. With no list (for example when rules.json is missing or unreadable and the
+    /// defaults apply), every account that is not a local administrator is enforced: children use standard accounts,
+    /// and the parent's (or any admin's) session must never have its programs closed.
+    /// </summary>
+    public bool AppliesToAccount(string? user, bool? userIsAdmin = null)
+    {
+        if (ChildAccounts.Count > 0)
+            return user is not null && ChildAccounts.Any(a => string.Equals(a, user, StringComparison.OrdinalIgnoreCase));
+        return userIsAdmin != true;
+    }
 
     public int DailyCap(DateTime local)
         => local.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ? Fun.DailyCapWeekend : Fun.DailyCapSchoolDay;

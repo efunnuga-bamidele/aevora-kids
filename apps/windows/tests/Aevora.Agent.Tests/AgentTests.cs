@@ -117,6 +117,33 @@ public class ProcessPolicyTests
         Assert.Equal(ProcessAction.Ignore, Decide(P("roblox", user: "parent"), true));
     }
 
+    // With no child_accounts (missing or unreadable rules.json at start), administrators' sessions are never enforced:
+    // closing the parent's programs, or a CI runner's, is worse than a child getting the defaults for a while.
+    [Fact]
+    public void WithoutChildListAdminSessionsAreNeverEnforced()
+    {
+        var defaults = new AgentRules();
+        var admin = new ProcessInfo(100, "worker", 1, @"C:\actions-runner\bin\Runner.Worker.exe", "runneradmin", SessionUserIsAdmin: true);
+        Assert.Equal(ProcessAction.Ignore, Decide(admin, funAllowed: false, rules: defaults));
+    }
+
+    [Fact]
+    public void WithoutChildListStandardAndUnknownSessionsAreEnforced()
+    {
+        var defaults = new AgentRules();
+        var child = new ProcessInfo(100, "game", 1, @"C:\Users\tobi\AppData\Local\game.exe", "tobi", SessionUserIsAdmin: false);
+        var unknown = child with { SessionUserIsAdmin = null };
+        Assert.Equal(ProcessAction.KillFun, Decide(child, funAllowed: false, rules: defaults));
+        Assert.Equal(ProcessAction.KillFun, Decide(unknown, funAllowed: false, rules: defaults));
+    }
+
+    [Fact]
+    public void ListedChildIsEnforcedEvenIfAdmin()
+    {
+        var p = new ProcessInfo(100, "roblox", 1, @"C:\Games\roblox.exe", "tobi", SessionUserIsAdmin: true);
+        Assert.Equal(ProcessAction.KillBlocked, Decide(p, true));
+    }
+
     [Fact]
     public void RenamedGameIsRecognisedByItsVersionResourceNames()
     {

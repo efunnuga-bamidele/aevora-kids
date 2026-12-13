@@ -3,7 +3,8 @@ namespace Aevora.Agent.Core;
 public enum ProcessAction { Ignore, Allow, KillBlocked, KillFun }
 
 /// <param name="ImagePath">Full executable path, or null when it could not be read.</param>
-public sealed record ProcessInfo(int Pid, string Name, int SessionId, string? ImagePath, string? SessionUser);
+/// <param name="SessionUserIsAdmin">Whether the session's user is a local administrator; null if it could not be found out.</param>
+public sealed record ProcessInfo(int Pid, string Name, int SessionId, string? ImagePath, string? SessionUser, bool? SessionUserIsAdmin = null);
 
 public static class ProcessPolicy
 {
@@ -28,7 +29,7 @@ public static class ProcessPolicy
     {
         if (p.Pid <= 4 || p.SessionId == 0 || p.Pid == selfPid) return null;
         if (p.ImagePath is not null && paths.IsProtected(p.ImagePath)) return null;
-        if (!rules.AppliesToAccount(p.SessionUser)) return null;
+        if (!rules.AppliesToAccount(p.SessionUser, p.SessionUserIsAdmin)) return null;
         return CategoryOf(p, rules, paths, exeInfo);
     }
 

@@ -35,6 +35,7 @@ public sealed class ProcessWatcher(AgentHost host, ILogger<ProcessWatcher> log) 
     {
         host.ReloadRulesIfChanged();
         var users = new Dictionary<int, string?>();
+        var admins = new Dictionary<int, bool?>();
         var procs = new List<Process>();
         var infos = new List<ProcessInfo>();
         try
@@ -45,8 +46,12 @@ public sealed class ProcessWatcher(AgentHost host, ILogger<ProcessWatcher> log) 
                 {
                     int session = p.SessionId;
                     if (session == 0 || p.Id <= 4) { p.Dispose(); continue; }
-                    if (!users.TryGetValue(session, out var user)) users[session] = user = Native.SessionUser(session);
-                    infos.Add(new ProcessInfo(p.Id, p.ProcessName, session, Native.ImagePath(p.Id), user));
+                    if (!users.TryGetValue(session, out var user))
+                    {
+                        users[session] = user = Native.SessionUser(session);
+                        admins[session] = user is null ? null : Native.IsLocalAdmin(user);
+                    }
+                    infos.Add(new ProcessInfo(p.Id, p.ProcessName, session, Native.ImagePath(p.Id), user, admins[session]));
                     procs.Add(p);
                 }
                 catch (Exception) { p.Dispose(); }   // exited meanwhile

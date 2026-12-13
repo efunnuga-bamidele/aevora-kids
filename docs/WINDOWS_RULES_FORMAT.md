@@ -26,7 +26,8 @@ Edit them as the parent (administrator) account, for example with Notepad starte
   - If the file cannot be read or is not valid JSON **while the service is running**, the service logs an error and
     keeps the rules it already had.
   - If the file is broken **when the service starts**, the built-in defaults apply. The default `child_accounts` is
-    empty, so those defaults apply to **every** account, the parent's included, until the file is fixed.
+    empty, so those defaults apply to every account that is **not a local administrator** until the file is fixed
+    (the parent's admin account is never affected).
   - If the file does not exist, the built-in defaults apply (same caveat).
 
 ### Top level
@@ -34,7 +35,7 @@ Edit them as the parent (administrator) account, for example with Notepad starte
 | Property | Type | Default | Meaning |
 |---|---|---|---|
 | `version` | integer | `1` | Format version. Write `1`. The agent does not check it yet. |
-| `child_accounts` | list of strings | `[]` | Windows account names the rules apply to (the user name only, without the PC name: `tobi`, not `LAPTOP\tobi`). Matching ignores case. **An empty list means every signed-in account, the parent's included**, so always list the children. The installer adds `-ChildUser` here. |
+| `child_accounts` | list of strings | `[]` | Windows account names the rules apply to (the user name only, without the PC name: `tobi`, not `LAPTOP\tobi`). Matching ignores case. **An empty list means every account that is not a local administrator** (administrators, such as the parent, are never affected), but always list the children. The installer adds `-ChildUser` here. |
 | `apps` | object | all lists empty | App categories, see [`apps`](#apps). |
 | `schedule` | list of objects | `[]` | Study and bedtime windows, see [`schedule`](#schedule). |
 | `blocked_domains` | list of strings | `[]` | Extra websites to block for **every account on the PC** (the hosts file is machine-wide). See [`blocked_domains`](#blocked_domains). |
