@@ -68,7 +68,7 @@ class PolicyManager(
         settings.locked = false
         settings.bedtime = false
         if (!dpm.isDeviceOwner) return
-        val held = dpm.suspendedPackages() + settings.suspendedPackages
+        val held = settings.suspendedPackages
         val failed = dpm.setPackagesSuspended(held, false)
         settings.suspendedPackages = failed
     }
