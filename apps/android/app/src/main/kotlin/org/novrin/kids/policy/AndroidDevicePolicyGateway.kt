@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.location.LocationManager
 import android.os.Build
 import android.provider.AlarmClock
 import android.provider.ContactsContract
@@ -124,6 +125,8 @@ class AndroidDevicePolicyGateway(context: Context) : DevicePolicyGateway, Packag
     override fun setLocationEnabled(enabled: Boolean) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) dpm.setLocationEnabled(admin, enabled)
     }
+
+    override fun isLocationEnabled(): Boolean = app.getSystemService(LocationManager::class.java)?.isLocationEnabled == true
 
     override fun defaultDialer(): String? = app.getSystemService(TelecomManager::class.java)?.defaultDialerPackage
 

@@ -71,6 +71,8 @@ interface DevicePolicyGateway {
     /** Facts for the never-touch rule ([NeverTouch]). */
     fun neverTouchFacts(): NeverTouchFacts
 
-    /** Turns location on (API 30+; a no-op below). */
+    /** Turns location on or off (API 30+; a no-op below). */
     fun setLocationEnabled(enabled: Boolean)
+
+    fun isLocationEnabled(): Boolean
 }

@@ -25,8 +25,11 @@ import java.time.format.DateTimeFormatter
  * Apps are package names, as are the `app` values of `strict_allow` and `per_app` rules. This app's own package is the
  * rules' always-allowed `novrin`. Usage is mobile-data bytes; the week and month totals include today and, like today's
  * per-app usage, must leave out the always-allowed apps.
+ *
+ * Strict mode is on when the child has at least one `strict_allow` rule (SHARED_RULES.md 3.3 step 2); [strict] overrides
+ * that, for the shared vectors.
  */
-class DataDecisions(private val settings: Settings, private val strict: Boolean = true) {
+class DataDecisions(private val settings: Settings, private val strict: Boolean? = null) {
 
     /** The decision for one [app] at [nowMillis]; its `remainingMb` is what is left before the tightest limit. */
     fun decide(app: String, todayBytesByApp: Map<String, Long>, weekBytes: Long, monthBytes: Long, nowMillis: Long): DataDecision =
@@ -49,12 +52,13 @@ class DataDecisions(private val settings: Settings, private val strict: Boolean 
     private fun input(todayBytesByApp: Map<String, Long>, weekBytes: Long, monthBytes: Long, nowMillis: Long): DataInput {
         val local = Instant.ofEpochMilli(nowMillis).atZone(LAGOS)
         val date = local.toLocalDate()
+        val rules = parseRules(settings.cachedRules("data_rule"))
         return DataInput(
-            rules = parseRules(settings.cachedRules("data_rule")),
+            rules = rules,
             app = "",
             date = date.toString(),
             time = local.format(HH_MM),
-            strict = strict,
+            strict = strict ?: rules.any { it.kind == DataRule.Kind.STRICT_ALLOW },
             dataOff = settings.dataOff,
             bonusTodayMb = settings.dataBonusMb(date).toDouble(),
             todayByAppMb = todayBytesByApp.filterKeys { it != OWN_PACKAGE }.mapValues { it.value / BYTES_PER_MB },
@@ -80,7 +84,7 @@ class DataDecisions(private val settings: Settings, private val strict: Boolean 
 
         /**
          * The mobile-network rules from the cached `data_rule` JSON (rows as the server returns them). Absent or
-         * malformed JSON gives no rules, so strict mode blocks every app but the always-allowed ones. Wi-Fi rows and
+         * malformed JSON gives no rules, so strict mode is off (DATA OFF still blocks). Wi-Fi rows and
          * rows of an unknown kind are left out. As in the Windows reference, a missing `limit_mb` counts as 0 and a
          * `window` row without both times is ignored.
          */

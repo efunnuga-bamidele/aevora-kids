@@ -133,7 +133,9 @@ class FakeGateway(override var isDeviceOwner: Boolean) : DevicePolicyGateway {
 
     override fun uninstallBlockedPackages(): Set<String> = blockedPackages.toSet()
 
-    override fun setLocationEnabled(enabled: Boolean) { locationOn = enabled }
+    override fun setLocationEnabled(enabled: Boolean) { call("setLocationEnabled"); locationOn = enabled }
+
+    override fun isLocationEnabled() = locationOn
 
     var systemApps = setOf<String>()
     var roleHolders = setOf<String>()

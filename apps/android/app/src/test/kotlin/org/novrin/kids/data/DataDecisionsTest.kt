@@ -14,6 +14,7 @@ import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.DynamicTest.dynamicTest
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
+import org.novrin.kids.rules.DataDecision
 import org.novrin.kids.rules.DataRule
 import org.novrin.kids.store.Settings
 import org.novrin.kids.testing.MemoryStore
@@ -69,13 +70,33 @@ class DataDecisionsTest {
     }
 
     @Test
-    fun `absent or malformed cached rules give no rules, so strict mode blocks all but this app`() {
+    fun `absent or malformed cached rules give no rules, so strict mode is off`() {
         for (json in listOf(null, "", "not json", "{}", "[1,2]", """{"kind":"daily"}""")) {
             assertEquals(emptyList<DataRule>(), DataDecisions.parseRules(json), json.toString())
         }
         val settings = Settings(MemoryStore()).apply { cacheRules("data_rule", "not json") }
         val blocked = DataDecisions(settings).blockedApps(listOf("com.whatsapp", DataDecisions.OWN_PACKAGE), emptyMap(), 0L, 0L, 0L)
-        assertEquals(setOf("com.whatsapp"), blocked.keys)
+        assertEquals(emptySet<String>(), blocked.keys)
+    }
+
+    @Test
+    fun `strict mode is on only when the child has a strict_allow rule, and DATA OFF blocks either way`() {
+        val apps = listOf("com.game", "com.whatsapp", DataDecisions.OWN_PACKAGE)
+        val settings = Settings(MemoryStore()).apply { cacheRules("data_rule", """[{"kind":"daily","limit_mb":50}]""") }
+        fun blocked() = DataDecisions(settings).blockedApps(apps, emptyMap(), 0L, 0L, 0L)
+
+        assertEquals(emptyMap<String, DataDecision.Reason>(), blocked())
+
+        settings.cacheRules("data_rule", """[{"kind":"daily","limit_mb":50},{"kind":"strict_allow","app":"com.whatsapp"}]""")
+        assertEquals(mapOf("com.game" to DataDecision.Reason.STRICT_NOT_ALLOWED), blocked())
+
+        // A Wi-Fi strict_allow row is left out, so it does not turn strict mode on.
+        settings.cacheRules("data_rule", """[{"kind":"strict_allow","app":"com.whatsapp","network":"wifi"}]""")
+        assertEquals(emptyMap<String, DataDecision.Reason>(), blocked())
+
+        settings.cacheRules("data_rule", "[]")
+        settings.dataOff = true
+        assertEquals(setOf("com.game", "com.whatsapp"), blocked().keys)
     }
 
     @Test

@@ -15,6 +15,9 @@ import org.novrin.kids.testing.FakeGateway
 import org.novrin.kids.testing.MemoryStore
 import java.time.Instant
 import java.time.LocalDate
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 class DataFirewallPlanTest {
     private val settings = Settings(MemoryStore())
@@ -82,6 +85,51 @@ class DataFirewallPlanTest {
         assertEquals(listOf(setOf("com.game")), tunnel.applied)
         FirewallDriver.drive(setOf("com.game"), null, gateway, policy)
         assertTrue(gateway.alwaysOnVpnSet)
+    }
+
+    @Test
+    fun `a release that lands during an evaluation is not undone by it`() {
+        val gateway = FakeGateway(isDeviceOwner = true)
+        val policy = PolicyManager(gateway, settings)
+        val tunnel = RecordingTunnel()
+        // The evaluation decided to block com.game; then the release marked the phone released (still Device Owner).
+        settings.released = true
+        FirewallDriver.drive(setOf("com.game"), tunnel, gateway, policy)
+        FirewallDriver.drive(setOf("com.game"), null, gateway, policy)
+        assertEquals(listOf(emptySet<String>()), tunnel.applied)
+        assertFalse(gateway.alwaysOnVpnSet)
+        assertFalse(UserManager.DISALLOW_CONFIG_VPN in gateway.restrictions)
+
+        // Device Owner given up meanwhile: the same.
+        settings.released = false
+        gateway.isDeviceOwner = false
+        FirewallDriver.drive(setOf("com.game"), tunnel, gateway, policy)
+        assertEquals(listOf(emptySet<String>(), emptySet()), tunnel.applied)
+    }
+
+    @Test
+    fun `release waits for a tunnel being established, then closes it`() {
+        val gateway = FakeGateway(isDeviceOwner = true)
+        val policy = PolicyManager(gateway, settings)
+        val entered = CountDownLatch(1)
+        val proceed = CountDownLatch(1)
+        val applied = java.util.Collections.synchronizedList(mutableListOf<Set<String>>())
+        val tunnel = object : FirewallTunnel {
+            override fun apply(blocked: Set<String>): Set<String> {
+                applied += blocked
+                if (blocked.isNotEmpty()) { entered.countDown(); proceed.await(5, TimeUnit.SECONDS) }
+                return blocked
+            }
+        }
+        val evaluation = thread { FirewallDriver.drive(setOf("com.game"), tunnel, gateway, policy) }
+        assertTrue(entered.await(5, TimeUnit.SECONDS))
+        val release = thread { FirewallDriver.release { tunnel } }
+        release.join(300)
+        assertEquals(listOf(setOf("com.game")), applied.toList()) // still waiting for the evaluation
+        proceed.countDown()
+        evaluation.join(5_000)
+        release.join(5_000)
+        assertEquals(listOf(setOf("com.game"), emptySet()), applied.toList())
     }
 
     @Test

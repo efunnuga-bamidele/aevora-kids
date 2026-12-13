@@ -134,7 +134,7 @@ object DataFirewall {
      * does not stop a VPN that is already established.
      */
     fun release() {
-        NovrinDataFirewall.instance?.apply(emptySet())
+        FirewallDriver.release { NovrinDataFirewall.instance }
     }
 
     private fun evaluate(context: Context) {

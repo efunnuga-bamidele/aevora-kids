@@ -58,18 +58,20 @@ Inputs per study session: `active_minutes` (screen on, lesson or quiz in front),
 
 ### 3.1 Inputs
 - Rules (`data_rule` rows) for one child.
-- Usage so far: bytes per app per day, mobile network only (Wi-Fi is not limited unless a `network = 'wifi'` rule exists). Week and month totals **include today**. Always-allowed apps are not counted in any total.
+- Usage so far: bytes per app per day, mobile network only (Wi-Fi is not limited unless a `network = 'wifi'` rule exists; Android ignores `network = 'wifi'` rules for now). Week and month totals **include today**. Always-allowed apps are not counted in any total.
 - Time windows: `from` is inclusive, `to` is exclusive (16:00–19:00 allows 16:00 up to 18:59).
 - The current local date and time (Africa/Lagos).
 
 ### 3.2 Always allowed
 `novrin` (the child app itself), `whatsapp_approved` (approved-contact WhatsApp), `calls_sms`. They never count against limits and are never blocked.
 
+On Android `whatsapp_approved` is not exempt yet: it needs the approved-contact inbox. Until then WhatsApp is blocked and counted like any app; under strict mode parents allow `com.whatsapp` with a `strict_allow` rule.
+
 ### 3.3 Decision for an app at a moment
 Evaluate in this order; the first rule that blocks wins:
 
 1. **Data switched off** (`DATA OFF` in force) → block.
-2. **Strict mode** (default on): if the app has no `strict_allow` rule → block.
+2. **Strict mode**: if the app has no `strict_allow` rule → block. Strict mode is on when the child has at least one `strict_allow` rule; with none it is off and steps 1 and 3–6 still apply (Android; Windows does not enforce data limits yet).
 3. **Time window:** if any `window` rules exist and now is outside all of them → block.
 4. **Per-app limit:** `per_app` rule for this app and today's usage of this app ≥ `limit_mb` → block.
 5. **Today's limit:** the day's limit is the first that exists of: `date` rule for today, `weekday` rule for today's weekday (1 = Monday), `daily` rule. If today's total (all counted apps) ≥ that limit → block.

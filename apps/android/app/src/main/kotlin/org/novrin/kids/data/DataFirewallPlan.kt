@@ -147,7 +147,12 @@ object FirewallDriver {
      * once started). With nothing to block, tears the tunnel down and clears always-on, so no stale always-on VPN is
      * left disconnected; DISALLOW_CONFIG_VPN keeps every other VPN out meanwhile.
      */
-    fun drive(blocked: Set<String>, tunnel: FirewallTunnel?, gateway: DevicePolicyGateway, policy: PolicyManager) {
+    fun drive(blocked: Set<String>, tunnel: FirewallTunnel?, gateway: DevicePolicyGateway, policy: PolicyManager): Unit = synchronized(lock) {
+        // Checked again under the lock [release] takes: a release that landed while this evaluation ran is never undone.
+        if (!policy.dataFirewallAllowed) {
+            tunnel?.apply(emptySet())
+            return
+        }
         when {
             blocked.isNotEmpty() && tunnel != null -> tunnel.apply(blocked)
             blocked.isNotEmpty() -> policy.startDataFirewall()
@@ -158,6 +163,13 @@ object FirewallDriver {
             }
         }
     }
+
+    /** Closes the running tunnel ([tunnel] is read under the lock), never while [drive] is routing apps into it. */
+    fun release(tunnel: () -> FirewallTunnel?): Unit = synchronized(lock) {
+        tunnel()?.apply(emptySet())
+    }
+
+    private val lock = Any()
 }
 
 /**

@@ -116,7 +116,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 Log.w(TAG, "data usage upload not queued", e)
             }
             val outcome = SyncEngine(backend, settings, policy, Clock(System::currentTimeMillis), ::battery, { policy.isUninstallBlocked() },
-                ::isMetered, setupModeChanged, released, AndroidAppSource(applicationContext), AndroidLocator(applicationContext, gateway)).cycle()
+                ::isMetered, setupModeChanged, released, AndroidAppSource(applicationContext), AndroidLocator(applicationContext, gateway, policy::turnOnLocation)).cycle()
             Log.i(TAG, "sync: $outcome")
             watchSafeBrowsing(outcome, gateway, settings)
             // A data command or new rules may change what the firewall blocks.
