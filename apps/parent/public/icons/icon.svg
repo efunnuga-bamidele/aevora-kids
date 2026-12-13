@@ -1,7 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- Aevora Parent app icon. Everything sits inside the central 80% circle so it also works as a maskable icon. -->
+  <title>Novrin Parent</title>
+  <!-- Novrin Parent app icon: a bold white "N" and a yellow dot on green. Everything sits inside the central 80% circle
+       so it also works as a maskable icon. -->
   <rect width="512" height="512" fill="#12724a"/>
-  <path d="M160 392 L256 128 L352 392" fill="none" stroke="#ffffff" stroke-width="56" stroke-linejoin="round" stroke-linecap="round"/>
-  <path d="M200 300 H312" fill="none" stroke="#ffffff" stroke-width="44" stroke-linecap="round"/>
-  <circle cx="372" cy="150" r="34" fill="#f5c542"/>
+  <path d="M154 372 V148 L298 372 V148" fill="none" stroke="#ffffff" stroke-width="64" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="374" cy="148" r="32" fill="#f5c542"/>
 </svg>
