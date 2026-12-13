@@ -41,5 +41,5 @@ export async function saveChild(childId: string | null, _prev: ChildFormState, f
     p_class_level: v.classLevel, p_session: CURRENT_SESSION, p_subject_ids: v.subjectIds,
   });
   if (error) return fail("Could not save the changes. Nothing was changed; please try again.");
-  redirect("/");
+  redirect("/children");
 }

@@ -38,9 +38,10 @@ describe("saveChild", () => {
     expect(redirect).not.toHaveBeenCalled();
   });
 
-  it("still goes home after editing an existing child", async () => {
+  it("goes back to the children list after editing an existing child", async () => {
     rpc.mockResolvedValue({ data: null, error: null });
-    await expect(saveChild(CHILD, { seq: 0 }, form())).rejects.toThrow("REDIRECT /");
+    await expect(saveChild(CHILD, { seq: 0 }, form())).rejects.toThrow("REDIRECT");
+    expect(redirect).toHaveBeenCalledWith("/children");
     expect(rpc.mock.calls[0][0]).toBe("update_child");
   });
 });
