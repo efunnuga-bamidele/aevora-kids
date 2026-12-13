@@ -51,6 +51,13 @@ describe("buildPayload", () => {
     expect(ok("bonus", { minutes: "240" }).minutes).toBe(240);
     for (const m of ["0", "241", "1.5", "-5", "", "abc"]) bad("bonus", { minutes: m });
   });
+  it("setup_mode is 0-240 whole minutes, 0 ending it", () => {
+    expect(ok("setup_mode", { minutes: "60" })).toStrictEqual({ minutes: 60, expires_at: exp });
+    expect(ok("setup_mode", { minutes: "0" })).toStrictEqual({ minutes: 0, expires_at: exp });
+    expect(ok("setup_mode", { minutes: "240" }).minutes).toBe(240);
+    for (const m of ["241", "-1", "1.5", "", "abc"]) bad("setup_mode", { minutes: m });
+    bad("setup_mode");
+  });
   it("data on/off carries no mb; add needs 1-2048 mb", () => {
     expect(ok("data", { mode: "on", mb: "50" })).toStrictEqual({ mode: "on", expires_at: exp });
     expect(ok("data", { mode: "off" })).toStrictEqual({ mode: "off", expires_at: exp });
@@ -68,6 +75,15 @@ describe("buildPayload", () => {
       payload: buildPayload("bonus", { minutes: "30" }, new Date("2027-03-09T18:00:00Z")) };
     if (!cmd.payload.ok) throw new Error("bad");
     expect(signCommand(key, { ...cmd, payload: cmd.payload.payload })).toBe(vectors.sign[1].signature);
+  });
+});
+
+describe("setup_mode payload", () => {
+  it("built for 60 minutes, signs to the shared vector", () => {
+    const v = vectors.sign.find((s) => s.command.id === "0b9a6f62-1111-4a2b-8c3d-000000000017")!;
+    const built = buildPayload("setup_mode", { minutes: "60" }, new Date("2027-03-09T18:00:00Z"));
+    if (!built.ok) throw new Error(built.error);
+    expect(signCommand(key, { ...v.command, payload: built.payload })).toBe(v.signature);
   });
 });
 

@@ -54,6 +54,30 @@ export function CommandPanel({ deviceId, deviceName }: { deviceId: string; devic
   );
 }
 
+/** Starts or ends setup mode on an Android phone (DEVICE_SYNC.md section 4, kind setup_mode). */
+export function SetupModePanel({ deviceId }: { deviceId: string }) {
+  const [state, action, pending] = useActionState(sendCommand, { seq: 0 });
+  const form = (minutes: number, label: string, secondary: boolean) => (
+    <form action={action} className="inline">
+      <input type="hidden" name="device_id" value={deviceId} />
+      <input type="hidden" name="kind" value="setup_mode" />
+      <input type="hidden" name="minutes" value={String(minutes)} />
+      <button className={secondary ? "btn secondary" : "btn"} disabled={pending}>{label}</button>
+    </form>
+  );
+  return (
+    <div className="panel-section">
+      <h3>Setup mode</h3>
+      <p className="muted">Lets this phone add accounts (Google, Mi) and use USB debugging. Turns itself off after the time you choose.</p>
+      <div className="split">
+        {form(60, "Allow for 1 hour", false)}
+        {form(0, "End setup mode", true)}
+      </div>
+      <p aria-live="polite" className={state.error ? "error" : "muted"}>{state.error ?? state.message ?? ""}</p>
+    </div>
+  );
+}
+
 /** The full SMS text to send from the parent's phone when the device has no internet. */
 export function SmsPanel({ deviceId }: { deviceId: string }) {
   const [state, action, pending] = useActionState(smsCode, {});

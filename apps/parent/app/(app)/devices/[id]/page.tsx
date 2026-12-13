@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { requestTime, requireParent } from "@/lib/dal";
 import { PLATFORM_LABELS, UUID_RE, describeCommand, deviceHealth, relativeTime } from "@/lib/devices";
 import { NewCodeButton } from "@/components/DeviceEnrol";
-import { CommandPanel, OfflineCode, OwnerActions, SmsPanel } from "@/components/DeviceControls";
+import { CommandPanel, OfflineCode, OwnerActions, SetupModePanel, SmsPanel } from "@/components/DeviceControls";
 import { DeviceIcon } from "@/components/icons";
 
 const COMMAND_STATUS: Record<string, { label: string; tone: string }> = {
@@ -66,8 +66,13 @@ async function Device({ params }: { params: PageProps<"/devices/[id]">["params"]
 
       <div className="section-head">
         <h2>Manage device</h2>
-        <p className="muted">For when it is offline, lost or replaced.</p>
+        <p className="muted">For setting it up, or when it is offline, lost or replaced.</p>
       </div>
+      {d.platform === "android" && d.owner_status === "active" && (
+        <section className="card" aria-label="Setup mode">
+          <SetupModePanel deviceId={d.id} />
+        </section>
+      )}
       {controllable && (
         <section className="card" aria-label="When the device is offline">
           <OfflineCode deviceId={d.id} />
