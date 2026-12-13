@@ -62,6 +62,9 @@ interface DevicePolicyGateway {
     /** Uninstall blocking for another package (this app's own is [setUninstallBlocked]). */
     fun setPackageUninstallBlocked(pkg: String, blocked: Boolean)
 
+    /** Facts for the never-touch rule ([NeverTouch]). */
+    fun neverTouchFacts(): NeverTouchFacts
+
     /** Turns location on (API 30+; a no-op below). */
     fun setLocationEnabled(enabled: Boolean)
 }

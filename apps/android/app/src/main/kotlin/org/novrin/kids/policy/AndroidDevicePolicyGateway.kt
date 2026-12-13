@@ -96,6 +96,20 @@ class AndroidDevicePolicyGateway(context: Context) : DevicePolicyGateway, Packag
 
     override fun setPackageUninstallBlocked(pkg: String, blocked: Boolean) = dpm.setUninstallBlocked(admin, pkg, blocked)
 
+    // MATCH_UNINSTALLED_PACKAGES: hidden apps too, both sides alike, so hiding an app never changes how it is judged.
+    override fun neverTouchFacts(): NeverTouchFacts {
+        val hiddenToo = PackageManager.MATCH_UNINSTALLED_PACKAGES or PackageManager.MATCH_DISABLED_COMPONENTS
+        val systemFlags = ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP
+        @Suppress("DEPRECATION") // the flags overload needs API 33; minSdk is 29
+        val system = pm.getInstalledApplications(hiddenToo).filter { (it.flags and systemFlags) != 0 }.map { it.packageName }.toSet()
+        val launchable = handlers(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), PackageManager.MATCH_ALL or hiddenToo)
+        val roles = handlers(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY) +
+            handlers(Intent(android.provider.Settings.ACTION_SETTINGS), PackageManager.MATCH_DEFAULT_ONLY) +
+            handlers(Intent(Intent.ACTION_VIEW).setDataAndType(android.net.Uri.parse("content://x/a.apk"), "application/vnd.android.package-archive"), PackageManager.MATCH_DEFAULT_ONLY) +
+            handlers(Intent("android.intent.action.MANAGE_PERMISSIONS"), PackageManager.MATCH_DEFAULT_ONLY)
+        return NeverTouchFacts(system, launchable, roles)
+    }
+
     override fun setLocationEnabled(enabled: Boolean) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) dpm.setLocationEnabled(admin, enabled)
     }

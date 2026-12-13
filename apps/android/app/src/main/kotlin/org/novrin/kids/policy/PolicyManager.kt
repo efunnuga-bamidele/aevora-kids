@@ -23,6 +23,8 @@ class PolicyManager(
     private val dpm: DevicePolicyGateway,
     private val settings: Settings,
     private val clock: Clock = Clock(System::currentTimeMillis),
+    /** Runs the blocking Private DNS step: off the main thread when called on it ([PrivateDnsThread]). */
+    private val runPrivateDns: (() -> Unit) -> Unit = PrivateDnsThread::run,
 ) : DeviceActions {
 
     val isDeviceOwner: Boolean get() = dpm.isDeviceOwner
@@ -52,13 +54,15 @@ class PolicyManager(
         return true
     }
 
-    /** The parent's app and device controls from the cached rules; skipped while the store cannot be read. */
-    private fun applyDeviceControls() {
-        try {
-            DeviceControlsApplier(dpm, settings).apply(DeviceControls.parse(settings.cachedRules("rule_set")))
-        } catch (e: StoreUnreadableException) {
-            // Nothing is known of the controls; the restrictions above already fail closed.
-        }
+    /**
+     * The parent's app and device controls from the cached rules; skipped while the store cannot be read. Never throws,
+     * so the caller's next steps (sync, SMS grant) always run.
+     */
+    private fun applyDeviceControls(): List<String> = try {
+        DeviceControlsApplier(dpm, settings, runPrivateDns).apply(DeviceControls.parse(settings.cachedRules("rule_set")))
+    } catch (e: RuntimeException) {
+        // Unreadable store: nothing is known of the controls; the restrictions above already fail closed.
+        listOf("device controls: $e")
     }
 
     private fun isReleased(): Boolean = try {
@@ -169,5 +173,19 @@ class PolicyManager(
         settings.suspendedPackages = settings.suspendedPackages + (targets - failed)
         dpm.lockNow()
         return true
+    }
+}
+
+/** setGlobalPrivateDnsMode* is @WorkerThread: on the main thread it would throw (API 29) or stall for seconds (ANR). */
+object PrivateDnsThread {
+    private val executor = java.util.concurrent.Executors.newSingleThreadExecutor()
+
+    /** Runs [block] here unless this is the main thread; then on a background thread, its failure logged. */
+    fun run(block: () -> Unit) {
+        val onMain = try { android.os.Looper.getMainLooper().isCurrentThread } catch (e: RuntimeException) { false } // JVM tests: stub
+        if (!onMain) return block()
+        executor.execute {
+            try { block() } catch (e: RuntimeException) { android.util.Log.w("NovrinPolicy", "private DNS step failed", e) }
+        }
     }
 }

@@ -174,4 +174,50 @@ class DeviceControlsTest {
         assertEquals(emptySet<String>(), settings.controlsHidden + settings.controlsSuspended + settings.controlsUninstallBlocked)
         assertTrue(dpm.deviceOwnerCleared)
     }
+
+    @Test
+    fun `a throwing Private DNS call skips no other control, and restore clears its record even when re-applying throws`() {
+        dpm.failing += "setPrivateDnsHost"
+        rules("""{"safe_browsing":true,"camera":false,"apps":{"com.game":"off","com.video":"banned"},"protected_apps":["com.game"]}""")
+        assertTrue(policy.applyProtections())
+        assertTrue(dpm.cameraOff)
+        assertEquals(setOf("com.game"), dpm.suspended)
+        assertEquals(setOf("com.video"), dpm.hidden)
+        assertEquals(setOf("com.game"), dpm.blockedPackages)
+
+        val restriction = InstallRestriction(dpm, settings, { now }) { false }
+        restriction.lift()
+        dpm.failing += "setUninstallBlocked"
+        org.junit.jupiter.api.assertThrows<SecurityException> { restriction.restore() }
+        assertEquals(0L, settings.installRestrictionLiftedAt)
+    }
+
+    @Test
+    fun `the never-touch rule refuses Novrin, exempt and role apps, named essentials and system apps with no launcher`() {
+        val facts = NeverTouchFacts(
+            systemApps = setOf("com.oem.service", "com.oem.gallery", "com.android.phone"),
+            launchable = setOf("com.oem.gallery", "com.game"),
+            roleHolders = setOf("com.oem.home", "com.oem.settings"),
+        )
+        val rule = NeverTouch("org.novrin.kids", setOf("com.dialer"), facts)
+        for (pkg in listOf(
+            "org.novrin.kids", "com.dialer", "com.oem.home", "com.oem.settings", "com.android.systemui", "com.android.settings",
+            "com.google.android.packageinstaller", "com.android.permissioncontroller", "com.google.android.gms",
+            "com.google.android.gsf", "com.android.vending", "com.android.providers.telephony", "com.android.phone",
+            "com.google.android.networkstack", "com.android.ims", "com.oem.service",
+        )) assertFalse(rule.allows(pkg), pkg)
+        for (pkg in listOf("com.game", "com.oem.gallery", "com.not.installed")) assertTrue(rule.allows(pkg), pkg)
+    }
+
+    @Test
+    fun `controls on the home app, Play Store, GMS or a system app with no launcher are ignored`() {
+        dpm.systemApps = setOf("com.oem.service")
+        dpm.roleHolders = setOf("com.oem.home")
+        rules("""{"apps":{"com.oem.service":"banned","com.oem.home":"off","com.android.vending":"banned","com.video":"banned"},
+            "protected_apps":["com.google.android.gms","com.oem.service"]}""")
+        policy.applyProtections()
+        assertEquals(setOf("com.video"), dpm.hidden)
+        assertEquals(emptySet<String>(), dpm.suspended)
+        assertEquals(emptySet<String>(), dpm.blockedPackages)
+    }
 }

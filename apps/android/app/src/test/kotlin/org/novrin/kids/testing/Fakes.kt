@@ -123,6 +123,11 @@ class FakeGateway(override var isDeviceOwner: Boolean) : DevicePolicyGateway {
     }
 
     override fun setLocationEnabled(enabled: Boolean) { locationOn = enabled }
+
+    var systemApps = setOf<String>()
+    var roleHolders = setOf<String>()
+
+    override fun neverTouchFacts() = org.novrin.kids.policy.NeverTouchFacts(systemApps, launchable, roleHolders)
 }
 
 /** Scripted Supabase: answers by "METHOD path-prefix" (longest match wins); records every request. */
