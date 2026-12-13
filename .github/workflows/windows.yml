@@ -187,6 +187,31 @@ jobs:
           Check (-not (Select-String -Path $hosts -SimpleMatch '# BEGIN Aevora' -Quiet)) 'hosts block removed'
           Check ([bool](Get-LocalUser -Name $user -ErrorAction SilentlyContinue)) 'child account kept'
 
+          # An install that fails after enrolment (a program file held open, so copying the programs throws) has already
+          # stored its keys: secrets.json is there with the protected ACL, and running the installer again without a code
+          # succeeds and keeps the same device_id. A different secrets file stands in for a second enrolment.
+          $deviceId2 = [guid]::NewGuid().ToString()
+          $secretsFile2 = Join-Path $env:RUNNER_TEMP 'aevora-secrets2.json'
+          @{ device_id = $deviceId2; child_id = [guid]::NewGuid().ToString(); email = "device-$deviceId2@devices.aevora.invalid"
+             password = New-Hex 43; hotp_secret_hex = New-Hex 40; totp_secret_hex = (New-Hex 40); command_key_hex = (New-Hex 64)
+             parent_numbers = @('+2348031234567'); time_zone = 'Africa/Lagos' } | ConvertTo-Json | Set-Content -Path $secretsFile2 -Encoding ASCII
+          New-Item -ItemType Directory -Path (Join-Path $installDir 'Agent') -Force | Out-Null
+          $held = [System.IO.File]::Open((Join-Path $installDir 'Agent\Aevora.Agent.exe'), 'Create', 'ReadWrite', 'None')
+          $failedLate = $false
+          try { & ./publish/install.ps1 -ChildUser $user -SecretsFile $secretsFile2 } catch { $failedLate = $true; Write-Host "failed as planned: $($_.Exception.Message)" }
+          finally { $held.Dispose() }
+          Check $failedLate 'install with a program file held open fails after enrolment'
+          Check (-not (Get-Service AevoraAgent -ErrorAction SilentlyContinue)) 'failed install: no service created'
+          $keptAcl = Get-Acl (Join-Path $dataDir 'secrets.json')
+          Check ((Get-Content (Join-Path $dataDir 'secrets.json') -Raw | ConvertFrom-Json).device_id -eq $deviceId2) 'failed install: secrets.json already written'
+          Check ($keptAcl.AreAccessRulesProtected -and ((Sids $keptAcl) -join ',') -eq 'S-1-5-18,S-1-5-32-544') 'failed install: secrets.json has the protected ACL'
+          & ./publish/install.ps1 -ChildUser $user
+          Check ((Get-Content (Join-Path $dataDir 'secrets.json') -Raw | ConvertFrom-Json).device_id -eq $deviceId2) 'rerun without a code keeps the same device_id'
+          Check ((Get-Service AevoraAgent).Status -eq 'Running') 'rerun without a code: service running'
+          & ./publish/uninstall.ps1
+          Check (-not (Test-Path $dataDir) -and -not (Test-Path $installDir)) 'rerun case cleaned up'
+          Remove-Item -LiteralPath $secretsFile2 -Force
+
           # A folder outside the data folder that a planted junction points to: it must never be changed or emptied.
           $marker = Join-Path $env:TEMP 'aevora-marker'
           New-Item -ItemType Directory -Path $marker -Force | Out-Null

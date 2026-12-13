@@ -384,9 +384,11 @@ if ($null -ne $childAccount) {
     }
 }
 
-# Enrolment, last of the checks so a refused install does not use up the setup code. A laptop that is already
-# enrolled keeps its secrets.json (setup codes work once), but only from a data folder that is ours: one a child made
-# or planted (see Get-UntrustedReason) is never read here, and section 5 moves it aside.
+# Where the laptop's keys come from. Decided here, but the setup code is not spent until section 3: it works once, so
+# every check that a parent's input or this PC can fail (sections 1 and 2: account and password policy, install folder
+# writable) must pass first. A laptop that is already enrolled keeps its secrets.json (setup codes work once), but only
+# from a data folder that is ours: one a child made or planted (see Get-UntrustedReason) is never read here, and
+# section 4 moves it aside.
 $code = $null
 if ($PSBoundParameters.ContainsKey('EnrolCode')) {
     $code = $EnrolCode -replace '\s', ''
@@ -406,16 +408,15 @@ elseif ($SecretsFile) {
     if ($null -eq (Get-SecretsDeviceId $secretsText)) { throw "$SecretsFile is not a secrets.json with a device_id." }
 }
 elseif ($null -ne $code) {
-    Write-Step 'Enrolling this laptop with the setup code'
-    $secretsText = Invoke-Enrolment $code
+    Write-Verbose 'The setup code is used in section 3, after the account and the install folder are ready.'
 }
 else {
     throw 'This laptop is not enrolled yet. In Aevora Parent, open Devices, Add device, Windows, and add the code it shows: -EnrolCode "1234 5678".'
 }
-$deviceId = if ($null -ne $keptDeviceId) { $keptDeviceId } else { Get-SecretsDeviceId $secretsText }
 
 # ---------------------------------------------------------------------------------------------------------------
-# 2. Child account: a STANDARD user (member of Users only). Never added to Administrators.
+# 2. Child account: a STANDARD user (member of Users only). Never added to Administrators. Created before the
+#    setup code is used, so a password that fails the PC's password policy is refused while the code is still unspent.
 # ---------------------------------------------------------------------------------------------------------------
 if ($null -eq $childAccount) {
     Write-Step "Creating standard user account '$ChildUser'"
@@ -429,8 +430,18 @@ if ((Get-GroupMemberSid $SidUsers) -notcontains $childAccount.SID.Value) {
     Add-LocalGroupMember -SID $SidUsers.Value -Member $childAccount.SID.Value
 }
 
+# The install folder must be writable too (a read-only or full disk is found now, not after the code is spent).
+Assert-NotLink $InstallDir
+if (-not (Test-Path -LiteralPath $InstallDir)) { New-Item -ItemType Directory -Path $InstallDir | Out-Null }
+$probe = Join-Path $InstallDir ('.write-test-' + [guid]::NewGuid().ToString('N'))
+try { [System.IO.File]::WriteAllText($probe, 'x') }
+catch { throw "Cannot write to the install folder $InstallDir ($($_.Exception.Message)). Nothing was installed and no setup code was used." }
+Remove-Item -LiteralPath $probe -Force
+
 # ---------------------------------------------------------------------------------------------------------------
-# 3. Stop what is running from a previous installation, so its files can be replaced.
+# 3. Stop what is running from a previous installation, so its files can be replaced; then enrol and, as soon as the
+#    keys exist, store them (data folder + secrets.json) before anything else that can fail. If a later step throws,
+#    running the script again finds this secrets.json (the kept-enrolment path) and needs no new setup code.
 # ---------------------------------------------------------------------------------------------------------------
 if (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) {
     Write-Step "Stopping the $ServiceName service"
@@ -439,26 +450,15 @@ if (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) {
 }
 Get-Process -Name 'Aevora.Tray' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 
-# ---------------------------------------------------------------------------------------------------------------
-# 4. Programs: InstallDir\Agent and InstallDir\Tray. Administrators + SYSTEM full control, Users read & execute.
-# ---------------------------------------------------------------------------------------------------------------
-Write-Step "Copying the programs to $InstallDir"
-Assert-NotLink $InstallDir
-if (-not (Test-Path -LiteralPath $InstallDir)) { New-Item -ItemType Directory -Path $InstallDir | Out-Null }
-Set-ProtectedAcl -Path $InstallDir -UsersReadExecute
-foreach ($pair in @(@($agentSource, 'Agent'), @($traySource, 'Tray'))) {
-    $target = Join-Path $InstallDir $pair[1]
-    Assert-NotLink $target
-    if (-not (Test-Path -LiteralPath $target)) { New-Item -ItemType Directory -Path $target | Out-Null }
-    Copy-Item -Path (Join-Path $pair[0] '*') -Destination $target -Recurse -Force
+if ($null -ne $code -and $null -eq $keptDeviceId -and $null -eq $secretsText) {
+    Write-Step 'Enrolling this laptop with the setup code'
+    $secretsText = Invoke-Enrolment $code
 }
-Get-ChildItem -LiteralPath $InstallDir -Recurse -Force | ForEach-Object { Reset-ToInheritedAcl $_ }
-# Drop the "downloaded from the internet" mark that unzipping copies onto every file.
-Get-ChildItem -LiteralPath $InstallDir -Recurse -File | Unblock-File
+$deviceId = if ($null -ne $keptDeviceId) { $keptDeviceId } else { Get-SecretsDeviceId $secretsText }
 
 # ---------------------------------------------------------------------------------------------------------------
-# 5. Data folder %ProgramData%\Aevora (same checks and ACL the service applies at every start): SYSTEM +
-#    Administrators only, except rules.json, which Users may read. secrets.json, rules.json.
+# 3 (continued). Data folder %ProgramData%\Aevora (same checks and ACL the service applies at every start): SYSTEM +
+#    Administrators only, except rules.json, which Users may read. secrets.json is written now; rules.json later.
 # ---------------------------------------------------------------------------------------------------------------
 Write-Step "Preparing $DataDir"
 $untrusted = Get-UntrustedReason $DataDir
@@ -486,6 +486,24 @@ else {
 }
 Set-ProtectedAcl -Path $secretsPath
 
+# ---------------------------------------------------------------------------------------------------------------
+# 4. Programs: InstallDir\Agent and InstallDir\Tray. Administrators + SYSTEM full control, Users read & execute.
+# ---------------------------------------------------------------------------------------------------------------
+Write-Step "Copying the programs to $InstallDir"
+Set-ProtectedAcl -Path $InstallDir -UsersReadExecute
+foreach ($pair in @(@($agentSource, 'Agent'), @($traySource, 'Tray'))) {
+    $target = Join-Path $InstallDir $pair[1]
+    Assert-NotLink $target
+    if (-not (Test-Path -LiteralPath $target)) { New-Item -ItemType Directory -Path $target | Out-Null }
+    Copy-Item -Path (Join-Path $pair[0] '*') -Destination $target -Recurse -Force
+}
+Get-ChildItem -LiteralPath $InstallDir -Recurse -Force | ForEach-Object { Reset-ToInheritedAcl $_ }
+# Drop the "downloaded from the internet" mark that unzipping copies onto every file.
+Get-ChildItem -LiteralPath $InstallDir -Recurse -File | Unblock-File
+
+# ---------------------------------------------------------------------------------------------------------------
+# 5. rules.json (the data folder and secrets.json are already in place, see section 3).
+# ---------------------------------------------------------------------------------------------------------------
 # rules.json: format in docs/WINDOWS_RULES_FORMAT.md.
 Assert-NotLink $rulesPath
 $childJson = ConvertTo-Json -InputObject $ChildUser
