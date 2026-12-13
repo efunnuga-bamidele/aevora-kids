@@ -7,13 +7,15 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import android.util.Log
+import org.novrin.kids.data.DataFirewall
+import org.novrin.kids.policy.PackageChange
 import org.novrin.kids.policy.SetupModeWorker
 import kotlin.concurrent.thread
 
 /**
  * Registers the package receiver: manifest receivers no longer get PACKAGE_ADDED on API 26+. A newly installed or
- * updated app gets the controls re-applied at once, so a banned package is hidden before the child opens it. Works while
- * the process lives; every sync's re-apply is the backstop.
+ * updated app gets the controls re-applied at once, so a banned package is hidden before the child opens it, and the
+ * data firewall evaluated ([PackageChange]). Works while the process lives; every sync's re-apply is the backstop.
  */
 class NovrinApp : Application() {
     override fun onCreate() {
@@ -33,10 +35,13 @@ class NovrinApp : Application() {
             val pending = goAsync()
             // Off the main thread: setting Private DNS can take seconds.
             thread(name = "novrin-package-reapply") {
+                val app = context.applicationContext
                 try {
-                    SetupModeWorker.reapply(context.applicationContext)
-                } catch (e: RuntimeException) {
-                    Log.w("NovrinPolicy", "re-apply after ${intent.action} failed", e)
+                    PackageChange.handle(
+                        evaluateFirewall = { DataFirewall.evaluateAsync(app) },
+                        reapply = { SetupModeWorker.reapplyHoldingUpdateLock(app) },
+                        onError = { step, e -> Log.w("NovrinPolicy", "$step after ${intent.action} failed", e) },
+                    )
                 } finally {
                     pending.finish()
                 }

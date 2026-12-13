@@ -5,7 +5,6 @@ import org.novrin.kids.sync.HttpRequest
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
-import java.util.concurrent.atomic.AtomicBoolean
 
 /** Streams [url] into [dest]. Throws [IOException] on a network failure or a non-2xx response. */
 fun interface Downloader {
@@ -41,14 +40,14 @@ class Updater(
 
     fun run(log: (String) -> Unit = {}): Outcome {
         if (!isDeviceOwner()) return Outcome.NOT_DEVICE_OWNER
-        if (!running.compareAndSet(false, true)) return Outcome.BUSY
+        if (!tryLock()) return Outcome.BUSY
         try {
             if (restriction.recoverIfAbandoned()) log("put back the install restriction of an abandoned install")
             // The lock ends at commit, but the install and its status broadcast come later: one install at a time.
             if (restriction.installInProgress()) return Outcome.BUSY
             return check(log)
         } finally {
-            running.set(false)
+            unlock()
         }
     }
 
@@ -118,8 +117,24 @@ class Updater(
         const val APK_FILE = "update.apk"
         private val HEADERS = mapOf("User-Agent" to USER_AGENT, "Accept" to "application/vnd.github+json")
 
-        /** One update at a time per process: the daily job and the after-boot job can start together. */
-        private val running = AtomicBoolean(false)
+        /** One update at a time per process: the daily job and the after-boot job can start together. Guards the two below. */
+        private val lock = Any()
+        private var running = false
+
+        /** A block that found the lock held ([nowOrAfterUpdate]): handed the lock as soon as it is let go. */
+        private var deferred: (() -> Unit)? = null
+
+        private fun tryLock(): Boolean = synchronized(lock) {
+            if (running) false else { running = true; true }
+        }
+
+        /** Lets go of the lock, handing it first to a deferred block, which runs here. */
+        private fun unlock() {
+            while (true) {
+                val next = synchronized(lock) { deferred.also { deferred = null; if (it == null) running = false } } ?: return
+                try { next() } catch (e: RuntimeException) { /* the block reports its own failures */ }
+            }
+        }
 
         /**
          * [InstallRestriction.recoverIfAbandoned] for other workers (sync). Skipped while an update runs in this
@@ -132,12 +147,32 @@ class Updater(
          * update runs in this process. For other workers that touch the install restriction.
          */
         fun unlessUpdating(block: () -> Boolean): Boolean {
-            if (!running.compareAndSet(false, true)) return false
+            if (!tryLock()) return false
             try {
                 return block()
             } finally {
-                running.set(false)
+                unlock()
             }
+        }
+
+        /**
+         * Runs [block] holding the update lock: now if it is free, else once right after the holder lets go (on its
+         * thread). Only the latest deferred block is kept. Returns true when it ran now.
+         */
+        fun nowOrAfterUpdate(block: () -> Unit): Boolean {
+            synchronized(lock) {
+                if (running) {
+                    deferred = block
+                    return false
+                }
+                running = true
+            }
+            try {
+                block()
+            } finally {
+                unlock()
+            }
+            return true
         }
 
         fun sha256Hex(file: File): String {

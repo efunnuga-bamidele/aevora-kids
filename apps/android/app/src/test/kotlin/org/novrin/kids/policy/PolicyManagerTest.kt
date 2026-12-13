@@ -269,6 +269,27 @@ class PolicyManagerTest {
     }
 
     @Test
+    fun `release turns location back off only when Novrin turned it on`() {
+        val dpm = FakeGateway(isDeviceOwner = true)
+        val policy = PolicyManager(dpm, settings)
+        policy.turnOnLocation()
+        assertTrue(dpm.locationOn)
+        policy.turnOnLocation() // already on: still ours to turn off
+        policy.release()
+        assertFalse(dpm.locationOn)
+        assertTrue(dpm.log.lastIndexOf("setLocationEnabled") < dpm.log.indexOf("clearDeviceOwner"))
+        assertFalse(settings.locationTurnedOn)
+
+        val childsOwn = Settings(MemoryStore()).apply { hotpSecret = ByteArray(20) }
+        val dpm2 = FakeGateway(isDeviceOwner = true).apply { locationOn = true }
+        val policy2 = PolicyManager(dpm2, childsOwn)
+        policy2.turnOnLocation()
+        policy2.release()
+        assertTrue(dpm2.locationOn)
+        assertFalse("setLocationEnabled" in dpm2.log)
+    }
+
+    @Test
     fun `the data firewall is not started when not Device Owner`() {
         val dpm = FakeGateway(isDeviceOwner = false)
         assertFalse(PolicyManager(dpm, settings).startDataFirewall())

@@ -41,9 +41,11 @@ class SetupModeWorker(context: Context, params: WorkerParameters) : CoroutineWor
          * Re-applies the protections (a no-op unless Device Owner). Skipped while a self-update runs in this process or
          * holds the install restriction lifted: the update's own restore re-applies them all when the install ends.
          */
-        fun reapply(context: Context): Boolean = Updater.unlessUpdating {
+        fun reapply(context: Context): Boolean = Updater.unlessUpdating { reapplyHoldingUpdateLock(context) }
+
+        /** [reapply]'s work, for a caller already holding the update lock ([Updater.nowOrAfterUpdate]). */
+        fun reapplyHoldingUpdateLock(context: Context): Boolean =
             deviceInstallRestriction(context, Settings(KeystoreStore(context))).reapplyUnlessInstalling()
-        }
 
         fun cancelEnd(context: Context) {
             WorkManager.getInstance(context).cancelUniqueWork(END)

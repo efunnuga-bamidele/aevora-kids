@@ -105,6 +105,12 @@ class PolicyManager(
             settings.controlsSuspended = emptySet()
         }
         step("forget phone setup") { settings.forgetPhoneSetup() }
+        step("turn location back off") {
+            if (settings.locationTurnedOn) {
+                dpm.setLocationEnabled(false)
+                settings.locationTurnedOn = false
+            }
+        }
         step("hand back SMS permission") { dpm.resetRuntimePermission(Manifest.permission.RECEIVE_SMS) }
         for (perm in LOCATE_PERMISSIONS) step("hand back $perm") { dpm.resetRuntimePermission(perm) }
         step("clear Device Owner") { dpm.clearDeviceOwner() }
@@ -116,10 +122,23 @@ class PolicyManager(
      * also (re)starts its service. False, changing nothing, when not Device Owner or released.
      */
     fun startDataFirewall(): Boolean {
-        if (!dpm.isDeviceOwner || isReleased()) return false
+        if (!dataFirewallAllowed) return false
         dpm.addUserRestriction(UserManager.DISALLOW_CONFIG_VPN)
         dpm.setAlwaysOnVpn(true)
         return true
+    }
+
+    /** Device Owner and not released: the data firewall may run. */
+    val dataFirewallAllowed: Boolean get() = dpm.isDeviceOwner && !isReleased()
+
+    /**
+     * Turns location on for Locate; when it was off, records that Novrin turned it on ([Settings.locationTurnedOn]) so
+     * [release] turns it back off, and only then.
+     */
+    fun turnOnLocation() {
+        if (dpm.isLocationEnabled()) return
+        settings.locationTurnedOn = true
+        dpm.setLocationEnabled(true)
     }
 
     /** Lets the SMS receiver work without asking the child. */

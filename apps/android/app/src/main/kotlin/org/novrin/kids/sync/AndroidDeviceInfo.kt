@@ -41,17 +41,23 @@ class AndroidAppSource(context: Context) : AppSource {
 }
 
 /**
- * [Locator] on LocationManager. As Device Owner it grants itself the location permissions and turns location on first.
+ * [Locator] on LocationManager. As Device Owner it grants itself the location permissions and turns location on first
+ * (off again on release, if it was off).
  * The sync worker runs with no activity or foreground service, so on API 29+ that is background access and needs
  * ACCESS_BACKGROUND_LOCATION as well. Coordinates are never logged.
  */
-class AndroidLocator(context: Context, private val dpm: DevicePolicyGateway) : Locator {
+class AndroidLocator(
+    context: Context,
+    private val dpm: DevicePolicyGateway,
+    /** [PolicyManager.turnOnLocation]: records whether Novrin turned it on, so the release turns it back off. */
+    private val turnOnLocation: () -> Unit,
+) : Locator {
     private val lm = context.applicationContext.getSystemService(LocationManager::class.java)
 
     @Suppress("MissingPermission") // granted just above through setPermissionGrantState
     override fun currentFix(): Fix? {
         if (!dpm.isDeviceOwner || !LOCATE_PERMISSIONS.all { dpm.grantRuntimePermission(it) }) return null
-        dpm.setLocationEnabled(true)
+        turnOnLocation()
         val providers = lm.getProviders(true)
         var best: Location? = null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {

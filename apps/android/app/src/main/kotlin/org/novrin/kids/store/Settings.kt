@@ -236,6 +236,11 @@ class Settings(private val store: KeyValueStore) {
         get() = store.get(RELEASED)?.toBooleanStrict() ?: false
         set(value) = store.put(RELEASED, value.toString())
 
+    /** Novrin turned location on for Locate (it was off), so the release turns it back off. */
+    var locationTurnedOn: Boolean
+        get() = store.get(LOCATION_TURNED_ON)?.toBooleanStrict() ?: false
+        set(value) = store.put(LOCATION_TURNED_ON, value.takeIf { it }?.toString())
+
     /** Packages suspended for the parent's `off` app control, so only those are released when it is lifted. */
     var controlsSuspended: Set<String>
         get() = packageSet(CONTROLS_SUSPENDED)
@@ -301,6 +306,7 @@ class Settings(private val store: KeyValueStore) {
 
     private companion object {
         const val RELEASED = "released"
+        const val LOCATION_TURNED_ON = "location_turned_on"
         const val PARENT_NUMBERS = "parent_numbers"
         const val PARENT_NUMBERS_MISSING = "parent_numbers_missing"
         const val HOTP_SECRET = "hotp_secret"
