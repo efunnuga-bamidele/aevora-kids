@@ -10,7 +10,7 @@ object Codes {
     const val DIGITS = 6
 
     /** Look-ahead window for SMS command codes: last_used + 1 .. last_used + 20. */
-    const val HOTP_WINDOW = 19
+    const val HOTP_WINDOW = 20
 
     const val TOTP_STEP_SECONDS = 30L
 
