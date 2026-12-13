@@ -31,10 +31,10 @@ import org.novrin.kids.ui.MainActivity
  * kills Novrin in the background. The code reaches only this app ([PairingCodeReceiver], not exported, through an
  * explicit PendingIntent) and is never logged.
  */
-class PairingCodeNotification private constructor(context: Context) : PairingNoticeShade {
-    private val context = context.applicationContext
+class PairingCodeNotification private constructor(app: Context) : PairingNoticeShade {
+    private val context = app.applicationContext
     private val manager = NotificationManagerCompat.from(this.context)
-    private val box = PairingCodeBox(this) { code -> withContext(Dispatchers.IO) { setupChecklist(this.context).pair(code) } }
+    private val box = PairingCodeBox(this) { code -> withContext(Dispatchers.IO) { setupChecklist(context).pair(code) } }
 
     /** Shows the code box; false when notifications are off for Novrin (the in-app field is the fallback). */
     fun show(): Boolean {
