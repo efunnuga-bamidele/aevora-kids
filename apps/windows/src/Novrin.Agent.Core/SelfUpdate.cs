@@ -1,0 +1,148 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace Novrin.Agent.Core;
+
+/// <summary>
+/// Pure decision rules for the agent's self-update (docs/WINDOWS_INSTALL.md, "Automatic updates"), mirroring the
+/// Android app's UpdateCheck.kt: the latest published release only, plain vMAJOR.MINOR.PATCH tags, only when newer,
+/// the zip checked against the same release's SHA256SUMS.txt. Platform-neutral so it runs in the Linux unit tests.
+/// </summary>
+public static partial class SelfUpdate
+{
+    public const string LatestUrl = "https://api.github.com/repos/efunnuga-bamidele/novrin-kids/releases/latest";
+    public const string UserAgent = "NovrinKids";
+    public const string SumsAsset = "SHA256SUMS.txt";
+    /// <summary>At most one check a day.</summary>
+    public static readonly TimeSpan CheckInterval = TimeSpan.FromDays(1);
+
+    public static string ZipAssetName(string tag) => $"NovrinKids-Windows-{tag}.zip";
+
+    [GeneratedRegex(@"^v(\d{1,9})\.(\d{1,9})\.(\d{1,9})(-[0-9A-Za-z._+-]+)?$")]
+    private static partial Regex TagPattern();
+
+    [GeneratedRegex(@"^([0-9a-fA-F]{64}) [ *](.+)$")]
+    private static partial Regex SumsLine();
+
+    /// <summary>MAJOR.MINOR.PATCH of a tag such as "v0.2.3" or "v0.2.3-rc1"; null when malformed.</summary>
+    public static Version? ParseTag(string tag)
+    {
+        var m = TagPattern().Match(tag);
+        return m.Success ? new Version(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value), int.Parse(m.Groups[3].Value)) : null;
+    }
+
+    /// <summary>The running agent's MAJOR.MINOR.PATCH from its assembly version (release builds carry the tag's).</summary>
+    public static Version Installed(Version? assemblyVersion)
+        => assemblyVersion is null ? new Version(0, 0, 0) : new Version(assemblyVersion.Major, assemblyVersion.Minor, Math.Max(assemblyVersion.Build, 0));
+
+    /// <summary>The fields of GitHub's "latest release" response that the updater uses: asset name to download URL.</summary>
+    public sealed record Release(string Tag, bool Draft, bool Prerelease, IReadOnlyDictionary<string, string> Assets);
+
+    /// <summary>Parses GET /repos/{owner}/{repo}/releases/latest. Null when the body is not a release.</summary>
+    public static Release? ParseRelease(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var o = doc.RootElement;
+            if (o.ValueKind != JsonValueKind.Object || !o.TryGetProperty("tag_name", out var tag) || tag.ValueKind != JsonValueKind.String) return null;
+            var assets = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (o.TryGetProperty("assets", out var list) && list.ValueKind == JsonValueKind.Array)
+                foreach (var a in list.EnumerateArray())
+                    if (a.ValueKind == JsonValueKind.Object
+                        && a.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String
+                        && a.TryGetProperty("browser_download_url", out var u) && u.ValueKind == JsonValueKind.String)
+                        assets[n.GetString()!] = u.GetString()!;
+            return new Release(tag.GetString()!, Flag(o, "draft"), Flag(o, "prerelease"), assets);
+        }
+        catch (JsonException) { return null; }
+    }
+
+    private static bool Flag(JsonElement o, string name) => o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
+
+    public enum Kind { UpToDate, Skip, Update }
+
+    /// <param name="Reason">For the log.</param>
+    public sealed record Decision(Kind Kind, string Reason, string? Tag = null, string? ZipName = null, string? ZipUrl = null, string? SumsUrl = null);
+
+    /// <summary>
+    /// Whether to install <paramref name="release"/> over the running <paramref name="installed"/> version. A dev build
+    /// (0.0.0) never updates unless <paramref name="force"/>. A tag that already failed to apply on this PC
+    /// (<paramref name="failedTag"/>) is not downloaded again.
+    /// </summary>
+    public static Decision Decide(Version installed, Release release, string? failedTag = null, bool force = false)
+    {
+        if (release.Draft || release.Prerelease) return new(Kind.Skip, $"release {release.Tag} is a draft or prerelease");
+        var offered = ParseTag(release.Tag);
+        if (offered is null) return new(Kind.Skip, $"release tag '{release.Tag}' is not vMAJOR.MINOR.PATCH");
+        // v0.2.0-rc1 builds as 0.2.0, so a PC that installed it would never take the final v0.2.0.
+        if (release.Tag.Contains('-')) return new(Kind.Skip, $"release tag '{release.Tag}' is a prerelease");
+        if (installed == new Version(0, 0, 0) && !force) return new(Kind.Skip, "development build (0.0.0); not updated unless forced");
+        if (offered <= installed) return new(Kind.UpToDate, $"{release.Tag} is not newer than {installed}");
+        if (release.Tag == failedTag) return new(Kind.Skip, $"{release.Tag} already failed to apply on this PC");
+        var zip = ZipAssetName(release.Tag);
+        if (!release.Assets.TryGetValue(zip, out var zipUrl)) return new(Kind.Skip, $"release {release.Tag} has no {zip}");
+        if (!release.Assets.TryGetValue(SumsAsset, out var sumsUrl)) return new(Kind.Skip, $"release {release.Tag} has no {SumsAsset}");
+        return new(Kind.Update, $"{release.Tag} is newer than {installed}", release.Tag, zip, zipUrl, sumsUrl);
+    }
+
+    /// <summary>
+    /// The SHA-256 (lowercase hex) that a sha256sum-style file lists for <paramref name="fileName"/>, or null when it is
+    /// missing, malformed or listed twice with different values.
+    /// </summary>
+    public static string? Sha256For(string sums, string fileName)
+    {
+        var found = sums.Split('\n')
+            .Select(l => SumsLine().Match(l.TrimEnd('\r')))
+            .Where(m => m.Success && m.Groups[2].Value == fileName)
+            .Select(m => m.Groups[1].Value.ToLowerInvariant())
+            .Distinct()
+            .ToList();
+        return found.Count == 1 ? found[0] : null;
+    }
+
+    /// <summary>True only when the file's SHA-256 is the one the sums file lists for <paramref name="fileName"/>.</summary>
+    public static bool Verify(string path, string sums, string fileName)
+    {
+        var expected = Sha256For(sums, fileName);
+        if (expected is null) return false;
+        using var f = File.OpenRead(path);
+        return Convert.ToHexStringLower(SHA256.HashData(f)) == expected;
+    }
+
+    /// <summary>Connection cost as Windows reports it; unknown counts as metered.</summary>
+    public enum NetworkCost { Unknown, Unmetered, Metered }
+
+    /// <summary>Downloads only on a connection Windows reports as unmetered.</summary>
+    public static bool MayDownload(NetworkCost cost) => cost == NetworkCost.Unmetered;
+
+    /// <summary>Due when never checked, a day has passed, or the last check is in the future (the clock moved back).</summary>
+    public static bool CheckDue(DateTimeOffset now, DateTimeOffset? lastCheck)
+        => lastCheck is not { } last || last > now || now - last >= CheckInterval;
+
+    public enum Verdict { Healthy, Wait, RollBack }
+
+    /// <summary>
+    /// After switching to the new version: healthy once the new service is running and has written a health report for
+    /// <paramref name="expectedVersion"/> since the switch; roll back when that has not happened within
+    /// <paramref name="timeout"/> of the switch; otherwise keep waiting.
+    /// </summary>
+    public static Verdict AfterSwitch(string expectedVersion, bool serviceRunning, string? healthVersion, DateTimeOffset? healthAt,
+        DateTimeOffset switchedAt, DateTimeOffset now, TimeSpan timeout)
+    {
+        if (serviceRunning && healthVersion == expectedVersion && healthAt is { } at && at >= switchedAt) return Verdict.Healthy;
+        return now - switchedAt >= timeout ? Verdict.RollBack : Verdict.Wait;
+    }
+
+    /// <summary>
+    /// The folder that holds the version folders: the parent of the agent's folder (&lt;InstallDir&gt;\Agent), or its
+    /// grandparent when the agent already runs from a version folder (&lt;InstallDir&gt;\v1.2.3\Agent).
+    /// </summary>
+    public static string InstallRoot(string agentDir)
+    {
+        var parent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(agentDir)) ?? "";
+        var name = Path.GetFileName(parent);
+        return ParseTag(name) is not null && !name.Contains('-') ? Path.GetDirectoryName(parent) ?? parent : parent;
+    }
+}

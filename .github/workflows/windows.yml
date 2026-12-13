@@ -73,6 +73,15 @@ jobs:
           dotnet publish apps/windows/src/Novrin.Agent/Novrin.Agent.csproj -c Release -r win-x64 --self-contained true -o publish/agent
           dotnet publish apps/windows/src/Novrin.Tray/Novrin.Tray.csproj -c Release -r win-x64 --self-contained true -o publish/tray
           Copy-Item apps/windows/install/*.ps1 publish/
+      - name: Size report of the publish folder (largest files, per folder totals)
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem publish -Recurse -File
+          Write-Host ("Total: {0:N1} MB in {1} files" -f (($files | Measure-Object Length -Sum).Sum / 1MB), $files.Count)
+          foreach ($d in 'agent', 'tray') { $f = @($files | Where-Object { $_.FullName -like "*\publish\$d\*" }); Write-Host ("{0}: {1:N1} MB in {2} files" -f $d, (($f | Measure-Object Length -Sum).Sum / 1MB), $f.Count) }
+          $files | Sort-Object Length -Descending | Select-Object -First 30 | ForEach-Object { Write-Host ("{0,8:N2} MB  {1}" -f ($_.Length / 1MB), $_.FullName.Substring((Resolve-Path publish).Path.Length + 1)) }
+          Compress-Archive -Path publish/* -DestinationPath "$env:RUNNER_TEMP/size-check.zip"
+          Write-Host ("Zipped: {0:N1} MB" -f ((Get-Item "$env:RUNNER_TEMP/size-check.zip").Length / 1MB))
       - name: Install and uninstall on the runner (smoke test, Windows PowerShell 5.1)
         shell: powershell
         timeout-minutes: 15
