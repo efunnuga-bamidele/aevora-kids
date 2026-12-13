@@ -83,7 +83,8 @@ public sealed class AgentHost
 /// %ProgramData%\Aevora: owner Administrators, inheritance off, SYSTEM + Administrators full control only (inherited by
 /// the files). rules.json: its own protected ACL adding Users read. secrets.json: protected, SYSTEM + Administrators.
 /// Checked and re-applied at every start: a folder a child created before installation, or planted as a link, is
-/// deleted and recreated. If the folder cannot be made safe the service does not start.
+/// deleted and recreated (after taking ownership and resetting the ACLs inside it, which may deny SYSTEM). If the
+/// folder cannot be made safe the service does not start.
 /// </summary>
 public static class FolderSecurity
 {
@@ -151,12 +152,16 @@ public static class FolderSecurity
         if (attributes.HasFlag(FileAttributes.ReparsePoint)) return "it is a link (junction or symbolic link)";
         if (!attributes.HasFlag(FileAttributes.Directory)) return "it is a file, not a folder";
         var info = new DirectoryInfo(dir);
-        var owner = info.GetAccessControl(AccessControlSections.Owner).GetOwner(typeof(SecurityIdentifier));
-        if (owner != System && owner != Admins) return $"its owner is {owner}, not Administrators or SYSTEM";
-        foreach (var entry in info.EnumerateFileSystemInfos("*", new EnumerationOptions { AttributesToSkip = 0 }))
+        try
         {
-            if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint)) return $"{entry.Name} inside it is a link";
+            var owner = info.GetAccessControl(AccessControlSections.Owner).GetOwner(typeof(SecurityIdentifier));
+            if (owner != System && owner != Admins) return $"its owner is {owner}, not Administrators or SYSTEM";
+            foreach (var entry in info.EnumerateFileSystemInfos("*", new EnumerationOptions { AttributesToSkip = 0 }))
+            {
+                if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint)) return $"{entry.Name} inside it is a link";
+            }
         }
+        catch (UnauthorizedAccessException) { return "its permissions deny access to SYSTEM"; }
         return null;
     }
 
@@ -165,7 +170,43 @@ public static class FolderSecurity
     {
         var attributes = File.GetAttributes(dir);
         if (!attributes.HasFlag(FileAttributes.Directory)) File.Delete(dir);
-        else Directory.Delete(dir, recursive: !attributes.HasFlag(FileAttributes.ReparsePoint));
+        else if (attributes.HasFlag(FileAttributes.ReparsePoint)) Directory.Delete(dir, recursive: false);
+        else
+        {
+            // A folder a child created can deny SYSTEM and Administrators everything. Take ownership (allowed by
+            // SeTakeOwnershipPrivilege whatever the ACL says) and, as owner, replace each ACL so it can be deleted.
+            string[] privileges = ["SeTakeOwnershipPrivilege", "SeRestorePrivilege"];
+            foreach (var p in privileges) Native.SetPrivilege(p, enable: true);
+            try { TakeOwnershipAndReset(dir, isDirectory: true); }
+            finally { foreach (var p in privileges) Native.SetPrivilege(p, enable: false); }
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Makes Administrators the owner of <paramref name="path"/> and gives it a protected ACL of SYSTEM + Administrators
+    /// full control, then does the same for everything inside it, top down. Links inside are skipped, never followed:
+    /// the folder's new ACL lets <see cref="Directory.Delete(string, bool)"/> remove them as links.
+    /// </summary>
+    private static void TakeOwnershipAndReset(string path, bool isDirectory)
+    {
+        var owner = new DirectorySecurity();
+        owner.SetOwner(Admins);
+        Native.SetFileSecurity(path, Native.OwnerSecurityInformation, owner.GetSecurityDescriptorBinaryForm());
+
+        FileSystemSecurity acl = isDirectory ? new DirectorySecurity() : new FileSecurity();
+        acl.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        acl.AddAccessRule(new FileSystemAccessRule(System, FileSystemRights.FullControl, AccessControlType.Allow));
+        acl.AddAccessRule(new FileSystemAccessRule(Admins, FileSystemRights.FullControl, AccessControlType.Allow));
+        Native.SetFileSecurity(path, Native.DaclSecurityInformation, acl.GetSecurityDescriptorBinaryForm());
+
+        File.SetAttributes(path, FileAttributes.Normal);   // a read-only item would stop the delete
+        if (!isDirectory) return;
+        foreach (var entry in new DirectoryInfo(path).EnumerateFileSystemInfos("*", new EnumerationOptions { AttributesToSkip = 0 }))
+        {
+            if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint)) continue;
+            TakeOwnershipAndReset(entry.FullName, entry.Attributes.HasFlag(FileAttributes.Directory));
+        }
     }
 
     private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);

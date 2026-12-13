@@ -144,12 +144,35 @@ function Get-UntrustedReason {
     $item = Get-Item -LiteralPath $Path -Force
     if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) { return 'it is a link (junction or symbolic link)' }
     if (-not $item.PSIsContainer) { return 'it is a file, not a folder' }
-    $owner = $item.GetAccessControl([System.Security.AccessControl.AccessControlSections]::Owner).GetOwner([System.Security.Principal.SecurityIdentifier])
-    if ($owner -ne $SidSystem -and $owner -ne $SidAdmins) { return "its owner is $owner, not Administrators or SYSTEM" }
-    foreach ($child in @(Get-ChildItem -LiteralPath $Path -Force)) {
-        if ($child.Attributes -band [System.IO.FileAttributes]::ReparsePoint) { return "$($child.Name) inside it is a link" }
+    try {
+        $owner = $item.GetAccessControl([System.Security.AccessControl.AccessControlSections]::Owner).GetOwner([System.Security.Principal.SecurityIdentifier])
+        if ($owner -ne $SidSystem -and $owner -ne $SidAdmins) { return "its owner is $owner, not Administrators or SYSTEM" }
+        foreach ($child in @(Get-ChildItem -LiteralPath $Path -Force)) {
+            if ($child.Attributes -band [System.IO.FileAttributes]::ReparsePoint) { return "$($child.Name) inside it is a link" }
+        }
+    }
+    catch {
+        # Typically an ACL that denies Administrators; a folder whose security cannot be read is not kept.
+        return "its permissions could not be read ($($_.Exception.Message))"
     }
     return $null
+}
+
+# A folder a child created may deny Administrators everything, so it could not be deleted. Make Administrators its
+# owner (takeown /a) and reset its ACL to the inherited one (icacls /reset), then do the same inside it, top down.
+# Links inside are deleted as links, never followed: "takeown /r" and "icacls /t" could follow a planted junction
+# out of the folder and change the ownership of system files.
+function Reset-OwnershipForDelete {
+    param([string] $Path)
+    $output = & takeown.exe /f $Path /a
+    if ($LASTEXITCODE -ne 0) { throw "takeown /f $Path /a failed with exit code ${LASTEXITCODE}: $output" }
+    $output = & icacls.exe $Path /reset /q
+    if ($LASTEXITCODE -ne 0) { throw "icacls $Path /reset failed with exit code ${LASTEXITCODE}: $output" }
+    if (-not (Get-Item -LiteralPath $Path -Force).PSIsContainer) { return }
+    foreach ($child in @(Get-ChildItem -LiteralPath $Path -Force)) {
+        if ($child.Attributes -band [System.IO.FileAttributes]::ReparsePoint) { $child.Delete() }
+        else { Reset-OwnershipForDelete $child.FullName }
+    }
 }
 
 function Write-Utf8File {
@@ -261,7 +284,10 @@ if ($null -ne $untrusted) {
     $dataItem = Get-Item -LiteralPath $DataDir -Force
     # A link is removed without following it; a real folder is removed with everything in it.
     if ($dataItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint) { $dataItem.Delete() }
-    else { Remove-Item -LiteralPath $DataDir -Recurse -Force }
+    else {
+        Reset-OwnershipForDelete $DataDir
+        Remove-Item -LiteralPath $DataDir -Recurse -Force
+    }
 }
 if (-not (Test-Path -LiteralPath $DataDir)) { New-Item -ItemType Directory -Path $DataDir | Out-Null }
 $untrusted = Get-UntrustedReason $DataDir
@@ -292,7 +318,8 @@ if (-not (Test-Path -LiteralPath $rulesPath)) {
   "schedule": [],
   "blocked_domains": [],
   "fun": { "daily_cap_school_day": 120, "daily_cap_weekend": 180, "rollover_cap": 60 },
-  "offline_unlock_minutes": 30
+  "offline_unlock_minutes": 30,
+  "time_zone": "Africa/Lagos"
 }
 "@
     Write-Utf8File -Path $rulesPath -Text ($defaultRules + "`r`n")

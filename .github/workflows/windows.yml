@@ -148,6 +148,51 @@ jobs:
           Check (-not (Test-Path $dataDir)) 'data folder removed'
           Check (-not (Select-String -Path $hosts -SimpleMatch '# BEGIN Aevora' -Quiet)) 'hosts block removed'
           Check ([bool](Get-LocalUser -Name $user -ErrorAction SilentlyContinue)) 'child account kept'
+
+          # A data folder a child made before installation: owned by the child, every item denying Everyone (so
+          # Administrators and SYSTEM too). Built bottom-up so each step can still reach the next item.
+          function New-DenyFolder {
+            $sub = Join-Path $dataDir 'sub'; $file = Join-Path $sub 'planted.txt'
+            New-Item -ItemType Directory -Path $sub -Force | Out-Null
+            Set-Content -Path $file -Value 'child'
+            foreach ($p in @($file, $sub, $dataDir)) {
+              & icacls.exe $p /setowner $user /q | Out-Null
+              Check ($LASTEXITCODE -eq 0) "planted $p owned by $user"
+              & icacls.exe $p /inheritance:r /deny '*S-1-1-0:(F)' /q | Out-Null   # exit code ignored; the result is checked below
+            }
+            $denied = $false
+            try { Get-ChildItem -LiteralPath $dataDir -Force -ErrorAction Stop | Out-Null } catch { $denied = $true }
+            Check $denied 'planted data folder denies Administrators'
+          }
+          function Check-SecureDataFolder([string] $when) {
+            Check (-not (Test-Path (Join-Path $dataDir 'sub'))) "$when`: planted contents removed"
+            $acl = Get-Acl $dataDir
+            $owner = (New-Object System.Security.Principal.NTAccount($acl.Owner)).Translate([System.Security.Principal.SecurityIdentifier]).Value
+            Check ($owner -eq 'S-1-5-32-544') "$when`: data folder owned by Administrators ($owner)"
+            Check ($acl.AreAccessRulesProtected -and ((Sids $acl) -join ',') -eq 'S-1-5-18,S-1-5-32-544') "$when`: data folder SYSTEM and Administrators only ($((Sids $acl) -join ','))"
+            Check (-not ($acl.Access | Where-Object { $_.AccessControlType -eq 'Deny' })) "$when`: no Deny entries left"
+          }
+
+          # The installer takes the folder over (takeown + icacls /reset), deletes and recreates it.
+          New-DenyFolder
+          & ./publish/install.ps1 -ChildUser $user -TotpSecretHex $secret
+          Check-SecureDataFolder 'installer'
+          Check ((Get-Service AevoraAgent).Status -eq 'Running') 'installer: service running after replacing a deny-ACL folder'
+
+          # The service does the same at start (SetOwner with SeTakeOwnershipPrivilege), with the installer not involved.
+          Stop-Service AevoraAgent -Force
+          Get-Process -Name 'Aevora.Agent' -ErrorAction SilentlyContinue | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue
+          Remove-Item -LiteralPath $dataDir -Recurse -Force
+          New-DenyFolder
+          Start-Service AevoraAgent
+          for ($i = 0; $i -lt 30 -and (Test-Path (Join-Path $dataDir 'sub')); $i++) { Start-Sleep 1 }
+          Start-Sleep 3
+          Check ((Get-Service AevoraAgent).Status -eq 'Running') 'service: still running after replacing a deny-ACL folder'
+          Check-SecureDataFolder 'service'
+
+          & ./publish/uninstall.ps1
+          Check (-not (Get-Service AevoraAgent -ErrorAction SilentlyContinue)) 'service removed again'
+          Check (-not (Test-Path $dataDir)) 'data folder removed again'
           Remove-Item -LiteralPath $planted -Recurse -Force
       - uses: actions/upload-artifact@v7
         with:

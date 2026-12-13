@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Runtime.InteropServices;
 
 namespace Aevora.Agent;
@@ -44,5 +45,49 @@ internal static class Native
         if (!WTSQuerySessionInformation(IntPtr.Zero, sessionId, WtsUserName, out var buffer, out _)) return null;
         try { return Marshal.PtrToStringUni(buffer); }
         finally { WTSFreeMemory(buffer); }
+    }
+
+    private const uint TokenAdjustPrivileges = 0x20, TokenQuery = 0x8, PrivilegeEnabled = 0x2;
+    private const int ErrorNotAllAssigned = 1300;
+    public const uint OwnerSecurityInformation = 0x1, DaclSecurityInformation = 0x4;
+
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    private struct TokenPrivileges { public int Count; public long Luid; public uint Attributes; }
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GetCurrentProcess();
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "LookupPrivilegeValueW")]
+    private static extern bool LookupPrivilegeValue(string? systemName, string name, out long luid);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool AdjustTokenPrivileges(IntPtr token, bool disableAll, ref TokenPrivileges newState, int length, IntPtr previous, IntPtr returnLength);
+
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "SetFileSecurityW")]
+    private static extern bool SetFileSecurityNative(string fileName, uint securityInformation, byte[] securityDescriptor);
+
+    /// <summary>Enables or disables a privilege the process token holds (LocalSystem holds SeTakeOwnership and SeRestore).</summary>
+    /// <exception cref="Win32Exception">The token does not hold it, or it could not be changed.</exception>
+    public static void SetPrivilege(string name, bool enable)
+    {
+        if (!OpenProcessToken(GetCurrentProcess(), TokenAdjustPrivileges | TokenQuery, out var token)) throw new Win32Exception(Marshal.GetLastWin32Error());
+        try
+        {
+            if (!LookupPrivilegeValue(null, name, out long luid)) throw new Win32Exception(Marshal.GetLastWin32Error(), name);
+            var tp = new TokenPrivileges { Count = 1, Luid = luid, Attributes = enable ? PrivilegeEnabled : 0 };
+            if (!AdjustTokenPrivileges(token, false, ref tp, 0, IntPtr.Zero, IntPtr.Zero)) throw new Win32Exception(Marshal.GetLastWin32Error(), name);
+            int error = Marshal.GetLastWin32Error();
+            if (error == ErrorNotAllAssigned) throw new Win32Exception(error, $"{name} is not held by this process");
+        }
+        finally { CloseHandle(token); }
+    }
+
+    /// <summary>Sets one part of a file's or folder's security descriptor, without propagating anything to its children.</summary>
+    public static void SetFileSecurity(string path, uint securityInformation, byte[] securityDescriptor)
+    {
+        if (!SetFileSecurityNative(path, securityInformation, securityDescriptor)) throw new Win32Exception(Marshal.GetLastWin32Error(), $"Could not change the security of {path}");
     }
 }
