@@ -4,5 +4,5 @@ import { noticeFor } from "@/lib/notices";
 export function Notice({ code }: { code: string | string[] | undefined }) {
   const n = noticeFor(code);
   if (!n) return null;
-  return <p className={n.error ? "error" : "notice"} role="status">{n.text}</p>;
+  return <p className={n.error ? "notice danger" : "notice"} role="status">{n.text}</p>;
 }

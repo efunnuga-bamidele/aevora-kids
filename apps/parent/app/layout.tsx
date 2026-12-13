@@ -9,7 +9,8 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "Aevora Parent", statusBarStyle: "default" },
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#ffffff" };
+// viewportFit "cover" lets the CSS read env(safe-area-inset-*) in the Android app WebView and installed PWA.
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#ffffff" };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (

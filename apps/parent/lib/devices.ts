@@ -102,3 +102,14 @@ export function protectionNote(d: { owner_status: string; protected: boolean | n
     text: "Not protected: this phone was not set up with a factory reset and the QR code, so the app can be uninstalled and the controls do not work. Set it up again from Add a device.",
   };
 }
+
+export type Tone = "ok" | "warn" | "danger" | "muted";
+
+/** A one-word health line for a device at a glance (home page): its status, and for an active device whether it checked in during the last day. */
+export function deviceHealth(d: { owner_status: string; last_seen: string | null }, nowMs: number): { tone: Tone; label: string } {
+  if (d.owner_status === "lost") return { tone: "danger", label: "Lost" };
+  if (d.owner_status === "retired") return { tone: "muted", label: "Retired" };
+  if (d.owner_status !== "active") return { tone: "warn", label: STATUS_LABELS[d.owner_status] ?? d.owner_status };
+  if (!d.last_seen) return { tone: "warn", label: "Not connected yet" };
+  return nowMs - Date.parse(d.last_seen) < 86_400_000 ? { tone: "ok", label: "Active" } : { tone: "warn", label: "Not seen recently" };
+}
