@@ -2,6 +2,7 @@ package org.novrin.kids.sync
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -434,7 +435,8 @@ class SyncEngineTest {
 
         val failed = policy.release()
 
-        assertEquals(3, failed.size, failed.toString())
+        // SMS plus the three location permissions are handed back in separate steps (Locate): 1 + 1 + 4.
+        assertEquals(6, failed.size, failed.toString())
         assertEquals(emptySet<String>(), dpm.restrictions)
         assertFalse(dpm.userControlDisabledFlag)
         assertTrue(dpm.deviceOwnerCleared)
@@ -511,5 +513,115 @@ class SyncEngineTest {
         assertEquals(emptySet<String>(), dpm.restrictions)
         assertFalse(dpm.uninstallBlockedFlag)
         assertTrue(dpm.deviceOwnerCleared)
+    }
+
+    // ---------- locate ----------
+
+    private fun locateEngine(fix: Fix?) =
+        SyncEngine(Backend(FakeHttp.BASE, "pk", http, { now }, settings), settings, actions, { now }, locator = { fix })
+
+    @Test
+    fun `locate uploads one device_location row with only the contract fields and acks done`() {
+        http.on("POST", "/rest/v1/device_location", 201, "")
+        queue(json(signed(id(60), "locate")))
+
+        locateEngine(Fix(6.5244, 3.3792, 12.5, now - 5_000)).cycle()
+
+        val ups = http.requests.filter { it.url.contains("/rest/v1/device_location") }
+        assertEquals(1, ups.size)
+        assertEquals("${FakeHttp.BASE}/rest/v1/device_location?on_conflict=device_id", ups[0].url)
+        assertEquals("resolution=merge-duplicates", ups[0].headers["Prefer"])
+        val row = Json.parseToJsonElement(ups[0].body!!).jsonObject
+        assertEquals(setOf("device_id", "lat", "lng", "accuracy_m", "at"), row.keys)
+        assertEquals(deviceId, row.getValue("device_id").jsonPrimitive.content)
+        assertEquals("2027-03-10T11:59:55Z", row.getValue("at").jsonPrimitive.content)
+        assertEquals(listOf(id(60) to "done"), acks())
+    }
+
+    @Test
+    fun `locate with no fix uploads nothing and acks failed`() {
+        queue(json(signed(id(61), "locate")))
+
+        locateEngine(null).cycle()
+
+        assertTrue(http.requests.none { it.url.contains("device_location") })
+        assertEquals(listOf(id(61) to "failed"), acks())
+    }
+
+    // ---------- installed apps ----------
+
+    private class FakeApps(var launchable: List<InstalledApp>, val all: Map<String, InstalledApp>) : AppSource {
+        override fun launchable() = launchable
+        override fun app(pkg: String) = all[pkg]
+    }
+
+    private val game = InstalledApp("com.game", "Game", false)
+    private val dialer = InstalledApp("com.dialer", "Phone", true)
+    private val self = InstalledApp("org.novrin.kids", "Novrin Kids", false)
+    private val banned = InstalledApp("com.banned", "Banned", false)
+    private val appSource = FakeApps(listOf(game, dialer, self), mapOf("com.banned" to banned))
+    private var clockNow = now
+    private var onMobile = false
+
+    private fun appsEngine() = SyncEngine(Backend(FakeHttp.BASE, "pk", http, { clockNow }, settings), settings, actions, { clockNow },
+        metered = { onMobile }, apps = appSource)
+
+    private fun appPosts() = http.requests.filter { it.method == "POST" && it.url.contains("/rest/v1/device_app") }
+
+    private fun appDeletes() = http.requests.filter { it.method == "DELETE" && it.url.contains("/rest/v1/device_app") }
+
+    @BeforeEach
+    fun appRoutes() {
+        http.on("POST", "/rest/v1/device_app", 201, "")
+        http.on("DELETE", "/rest/v1/device_app", 204, "")
+    }
+
+    @Test
+    fun `the app list includes apps Novrin hid for a ban, never Novrin itself, and deletes packages gone`() {
+        settings.controlsHidden = setOf("com.banned")
+
+        appsEngine().cycle()
+
+        val post = appPosts().single()
+        assertEquals("${FakeHttp.BASE}/rest/v1/device_app?on_conflict=device_id,package", post.url)
+        assertEquals("resolution=merge-duplicates", post.headers["Prefer"])
+        val rows = Json.parseToJsonElement(post.body!!).jsonArray.map { it.jsonObject }
+        assertEquals(listOf("com.banned", "com.dialer", "com.game"), rows.map { it.getValue("package").jsonPrimitive.content })
+        assertEquals(setOf("device_id", "package", "label", "system"), rows[0].keys)
+        assertEquals("true", rows[1].getValue("system").jsonPrimitive.content)
+        assertEquals("${FakeHttp.BASE}/rest/v1/device_app?device_id=eq.$deviceId&package=not.in.(com.banned,com.dialer,com.game)",
+            appDeletes().single().url)
+    }
+
+    @Test
+    fun `the app list is uploaded once a day unless it changes`() {
+        appsEngine().cycle()
+        clockNow = now + 60 * 60_000L
+        appsEngine().cycle()
+        assertEquals(1, appPosts().size)
+
+        appSource.launchable = appSource.launchable + banned
+        appsEngine().cycle()
+        assertEquals(2, appPosts().size)
+
+        clockNow += SyncEngine.APPS_INTERVAL_MS
+        appsEngine().cycle()
+        assertEquals(3, appPosts().size)
+    }
+
+    @Test
+    fun `on mobile data the app list is uploaded only if never uploaded`() {
+        onMobile = true
+        appsEngine().cycle()
+        assertEquals(1, appPosts().size)
+
+        appSource.launchable = appSource.launchable + banned
+        clockNow += SyncEngine.APPS_INTERVAL_MS
+        appsEngine().cycle()
+        assertEquals(1, appPosts().size)
+
+        onMobile = false
+        appsEngine().cycle()
+        assertEquals(2, appPosts().size)
     }
 }
