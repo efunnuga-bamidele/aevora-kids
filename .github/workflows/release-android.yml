@@ -6,6 +6,8 @@ name: android-release
 on:
   push:
     tags: ['v*']
+    # TEMPORARY: registers the workflow so it can be dispatched before it reaches main. Removed in the next commit.
+    branches: ['release/android']
   workflow_dispatch:
     inputs:
       tag:
