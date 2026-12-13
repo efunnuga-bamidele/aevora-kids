@@ -5,15 +5,32 @@ import { SMS_CHOICES, SMS_LABELS } from "@/lib/devices";
 
 export function CommandPanel({ deviceId, deviceName }: { deviceId: string; deviceName: string }) {
   const [state, action, pending] = useActionState(sendCommand, { seq: 0 });
-  const form = (kind: string, label: string, opts: { fields?: Record<string, string>; confirmText?: string; input?: React.ReactNode; secondary?: boolean } = {}) => (
-    <form action={action} className="inline" onSubmit={(e) => { if (opts.confirmText && !window.confirm(opts.confirmText)) e.preventDefault(); }}>
-      <input type="hidden" name="device_id" value={deviceId} />
-      <input type="hidden" name="kind" value={kind} />
-      {Object.entries(opts.fields ?? {}).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
-      {opts.input}
-      <button className={opts.secondary ? "btn secondary" : "btn"} disabled={pending}>{label}</button>
-    </form>
-  );
+  // In-page confirmation: Novrin Parent's WebView shows no window.confirm dialogs, so a
+  // window.confirm there returns false and the command was silently never sent.
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const form = (kind: string, label: string, opts: { fields?: Record<string, string>; confirmText?: string; input?: React.ReactNode; secondary?: boolean } = {}) => {
+    const btnClass = opts.secondary ? "btn secondary" : "btn";
+    if (opts.confirmText && confirming !== kind) {
+      return <button type="button" className={btnClass} disabled={pending} onClick={() => setConfirming(kind)}>{label}</button>;
+    }
+    return (
+      <form action={action} className="inline" onSubmit={() => setConfirming(null)}>
+        <input type="hidden" name="device_id" value={deviceId} />
+        <input type="hidden" name="kind" value={kind} />
+        {Object.entries(opts.fields ?? {}).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+        {opts.input}
+        {opts.confirmText ? (
+          <>
+            <p>{opts.confirmText}</p>
+            <button className={btnClass} disabled={pending}>Yes, {label.toLowerCase()}</button>
+            <button type="button" className="btn secondary" disabled={pending} onClick={() => setConfirming(null)}>Cancel</button>
+          </>
+        ) : (
+          <button className={btnClass} disabled={pending}>{label}</button>
+        )}
+      </form>
+    );
+  };
   return (
     <section className="card" aria-labelledby="controls-title">
       <h2 id="controls-title">Controls</h2>
@@ -177,8 +194,11 @@ export function OwnerActions({ deviceId, status, canRelease = false }: { deviceI
   const [pending, start] = useTransition();
   const [error, setError] = useState<string>();
   const [removing, setRemoving] = useState(false);
-  const act = (to: "lost" | "retired", question: string) => {
-    if (!window.confirm(question)) return;
+  // In-page confirmation (window.confirm is not shown in Novrin Parent's WebView).
+  const [asking, setAsking] = useState<{ to: "lost" | "retired"; question: string } | null>(null);
+  const act = (to: "lost" | "retired", question: string) => setAsking({ to, question });
+  const confirmAct = (to: "lost" | "retired") => {
+    setAsking(null);
     start(async () => setError((await setOwnerStatus(deviceId, to)).error));
   };
   const remove = () => start(async () => {
@@ -194,6 +214,15 @@ export function OwnerActions({ deviceId, status, canRelease = false }: { deviceI
         )}
         <button className="btn danger-outline" disabled={pending} onClick={() => act("retired", "Retire this device? It will stop receiving commands. This cannot be undone here.")}>Retire</button>
       </div>}
+      {asking && (
+        <>
+          <p>{asking.question}</p>
+          <div className="btns">
+            <button className="btn danger" disabled={pending} onClick={() => confirmAct(asking.to)}>{asking.to === "lost" ? "Yes, mark lost" : "Yes, retire"}</button>
+            <button className="btn secondary" disabled={pending} onClick={() => setAsking(null)}>Cancel</button>
+          </div>
+        </>
+      )}
       {canRelease && <ReleasePhone deviceId={deviceId} />}
       <div className="danger-zone">
         <h3>Remove device</h3>
