@@ -1,0 +1,238 @@
+{
+  "description": "DEVICE_SYNC.md section 4. Key is hex; signatures for cases 2 and 5 were cross-checked with openssl.",
+  "command_key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "sign": [
+    {
+      "command": {
+        "id": "0b9a6f62-1111-4a2b-8c3d-000000000001",
+        "device_id": "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f",
+        "kind": "lock",
+        "payload": {
+          "expires_at": "2027-03-10T18:00:00Z"
+        },
+        "signature": "72511f2d6f53f059ea7c58cdad252928c8f26c74f550a39f1929b5b4bbc356d8"
+      },
+      "canonical_payload": "{\"expires_at\":\"2027-03-10T18:00:00Z\"}",
+      "signature": "72511f2d6f53f059ea7c58cdad252928c8f26c74f550a39f1929b5b4bbc356d8"
+    },
+    {
+      "command": {
+        "id": "0b9a6f62-1111-4a2b-8c3d-000000000002",
+        "device_id": "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f",
+        "kind": "bonus",
+        "payload": {
+          "minutes": 30,
+          "expires_at": "2027-03-10T18:00:00Z"
+        },
+        "signature": "210040cdd2f354f71fc065447e9e5a37cc84fc706ad268361e22528c2f42796c"
+      },
+      "canonical_payload": "{\"expires_at\":\"2027-03-10T18:00:00Z\",\"minutes\":30}",
+      "signature": "210040cdd2f354f71fc065447e9e5a37cc84fc706ad268361e22528c2f42796c"
+    },
+    {
+      "command": {
+        "id": "0b9a6f62-1111-4a2b-8c3d-000000000003",
+        "device_id": "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f",
+        "kind": "data",
+        "payload": {
+          "mode": "add",
+          "mb": 50,
+          "expires_at": "2027-03-10T18:00:00Z"
+        },
+        "signature": "736e303115ff9e343dfd6d6e9716efa280ecb7a7edfee230a6ed9cb18b5b842d"
+      },
+      "canonical_payload": "{\"expires_at\":\"2027-03-10T18:00:00Z\",\"mb\":50,\"mode\":\"add\"}",
+      "signature": "736e303115ff9e343dfd6d6e9716efa280ecb7a7edfee230a6ed9cb18b5b842d"
+    },
+    {
+      "command": {
+        "id": "0b9a6f62-1111-4a2b-8c3d-000000000004",
+        "device_id": "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f",
+        "kind": "bedtime",
+        "payload": {
+          "on": true,
+          "expires_at": "2027-03-10T18:00:00Z"
+        },
+        "signature": "ef89cfecd97b6c29c777d86c7ff707819fb3fb007d6497692bf8884cd0d6589b"
+      },
+      "canonical_payload": "{\"expires_at\":\"2027-03-10T18:00:00Z\",\"on\":true}",
+      "signature": "ef89cfecd97b6c29c777d86c7ff707819fb3fb007d6497692bf8884cd0d6589b"
+    },
+    {
+      "command": {
+        "id": "0b9a6f62-1111-4a2b-8c3d-000000000005",
+        "device_id": "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f",
+        "kind": "bonus",
+        "payload": {
+          "note": "Ọmọ “é”",
+          "minutes": 5,
+          "expires_at": "2027-03-10T18:00:00Z"
+        },
+        "signature": "a3db13e05ce2ceebbd744841acc82deb83727a331dfce52f60e88722d6e100ce"
+      },
+      "canonical_payload": "{\"expires_at\":\"2027-03-10T18:00:00Z\",\"minutes\":5,\"note\":\"Ọmọ “é”\"}",
+      "signature": "a3db13e05ce2ceebbd744841acc82deb83727a331dfce52f60e88722d6e100ce"
+    }
+  ],
+  "verify": [
+    {
+      "why": "valid lock",
+      "command": {
+        "id": "0b9a6f62-1111-4a2b-8c3d-000000000006",
+        "device_id": "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f",
+        "kind": "lock",
+        "payload": {
+          "expires_at": "2027-03-10T18:00:00Z"
+        },
+        "signature": "3d8ec31cc51b24a61f1321d5e70efc335f71279b49a3b54431119fc78145173a"
+      },
+      "now": "2027-03-10T12:00:00Z",
+      "expect": "ok"
+    },
+    {
+      "why": "valid data off",
+      "command": {
+        "id": "0b9a6f62-1111-4a2b-8c3d-000000000007",
+        "device_id": "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f",
+        "kind": "data",
+        "payload": {
+          "mode": "off",
+          "expires_at": "2027-03-10T18:00:00Z"
+        },
+        "signature": "13f753d811a2454660baf8f2a6be663c4801e22d4cb28f36d16e0c3b368b65fa"
+      },
+      "now": "2027-03-10T12:00:00Z",
+      "expect": "ok"
+    },
+    {
+      "why": "payload changed after signing",
+      "command": {
+        "id": "0b9a6f62-1111-4a2b-8c3d-000000000008",
+        "device_id": "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f",
+        "kind": "bonus",
+        "payload": {
+          "minutes": 240,
+          "expires_at": "2027-03-10T18:00:00Z"
+        },
+        "signature": "96553c04027b54f8984a79107f153b9b621eadb5ae5490a29d517eb9df93b908"
+      },
+      "now": "2027-03-10T12:00:00Z",
+      "expect": "bad_signature"
+    },
+    {
+      "why": "signed for another device",
+      "command": {
+        "id": "0b9a6f62-1111-4a2b-8c3d-000000000009",
+        "device_id": "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e70",
+        "kind": "lock",
+        "payload": {
+          "expires_at": "2027-03-10T18:00:00Z"
+        },
+        "signature": "9a9d2296e1087380c605d61354c3930b36c7996a4c302ad356b7ccab3c67e2f2"
+      },
+      "now": "2027-03-10T12:00:00Z",
+      "expect": "bad_signature"
+    },
+    {
+      "why": "expired (now equals expires_at)",
+      "command": {
+        "id": "0b9a6f62-1111-4a2b-8c3d-000000000010",
+        "device_id": "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f",
+        "kind": "lock",
+        "payload": {
+          "expires_at": "2027-03-10T18:00:00Z"
+        },
+        "signature": "9f88e7c757ad6233379e16c5edb61a0fa8ae794f30da43152e1a4c7be6d69c0a"
+      },
+      "now": "2027-03-10T18:00:00Z",
+      "expect": "expired"
+    },
+    {
+      "why": "bonus over 240",
+      "command": {
+        "id": "0b9a6f62-1111-4a2b-8c3d-000000000011",
+        "device_id": "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f",
+        "kind": "bonus",
+        "payload": {
+          "minutes": 241,
+          "expires_at": "2027-03-10T18:00:00Z"
+        },
+        "signature": "0e2b9a4ef920d8d5469d836d7c997ed65c9063ed4cff755c7a5d7730846a72d2"
+      },
+      "now": "2027-03-10T12:00:00Z",
+      "expect": "bad_payload"
+    },
+    {
+      "why": "data add without mb",
+      "command": {
+        "id": "0b9a6f62-1111-4a2b-8c3d-000000000012",
+        "device_id": "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f",
+        "kind": "data",
+        "payload": {
+          "mode": "add",
+          "expires_at": "2027-03-10T18:00:00Z"
+        },
+        "signature": "3d140626430048afa98b2907ce0086b0761130677fd4ddfa74272c7f7fd00007"
+      },
+      "now": "2027-03-10T12:00:00Z",
+      "expect": "bad_payload"
+    },
+    {
+      "why": "extra field",
+      "command": {
+        "id": "0b9a6f62-1111-4a2b-8c3d-000000000013",
+        "device_id": "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f",
+        "kind": "bonus",
+        "payload": {
+          "minutes": 5,
+          "note": "x",
+          "expires_at": "2027-03-10T18:00:00Z"
+        },
+        "signature": "913ad9ff8ba394a1b890b64105f24e1aff3bf558d8b32f8b46489ea12995ada7"
+      },
+      "now": "2027-03-10T12:00:00Z",
+      "expect": "bad_payload"
+    },
+    {
+      "why": "unknown kind",
+      "command": {
+        "id": "0b9a6f62-1111-4a2b-8c3d-000000000014",
+        "device_id": "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f",
+        "kind": "wipe",
+        "payload": {
+          "expires_at": "2027-03-10T18:00:00Z"
+        },
+        "signature": "d7849fb428b192bfe2b4e5b72a95beff20d55d1b9f198a431c31529b14de61af"
+      },
+      "now": "2027-03-10T12:00:00Z",
+      "expect": "unknown_kind"
+    },
+    {
+      "why": "missing expires_at",
+      "command": {
+        "id": "0b9a6f62-1111-4a2b-8c3d-000000000015",
+        "device_id": "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f",
+        "kind": "lock",
+        "payload": {},
+        "signature": "2525c0cd2e0f1e984729bb3da99eb50659d67e14d6c2966be74af18bdd82fad4"
+      },
+      "now": "2027-03-10T12:00:00Z",
+      "expect": "bad_payload"
+    },
+    {
+      "why": "bedtime on must be boolean",
+      "command": {
+        "id": "0b9a6f62-1111-4a2b-8c3d-000000000016",
+        "device_id": "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f",
+        "kind": "bedtime",
+        "payload": {
+          "on": "yes",
+          "expires_at": "2027-03-10T18:00:00Z"
+        },
+        "signature": "96626233f52ad5e275eb11744680144b5d7081949e6c43d29c747c22dd9f5d4c"
+      },
+      "now": "2027-03-10T12:00:00Z",
+      "expect": "bad_payload"
+    }
+  ]
+}

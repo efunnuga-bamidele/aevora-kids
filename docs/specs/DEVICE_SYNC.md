@@ -1,0 +1,127 @@
+# Device enrolment and sync (contract for all apps)
+
+How a child's phone or laptop joins a family, receives commands and rules, and sends records back.
+Aevora Parent, the Android app and the Windows program must all follow this document. Codes, earned time and
+data decisions stay in `SHARED_RULES.md`; command signatures are tested by `shared/test-vectors/commands.json`.
+
+Supabase project URL and publishable key are public values (they are in the parent app's bundle); every device
+ships with them. All device requests carry the device's own session (see 2), so row-level security decides what it
+can read and write.
+
+## 1. Enrolment (one-time code)
+
+1. **Parent** (Aevora Parent, Devices, Add device): picks the child and the platform. The app calls RPC
+   `create_enrolment_code(p_child_id uuid, p_platform text)` which returns `(device_id uuid, code text,
+   expires_at timestamptz)`. It creates the `device` row (`owner_status = 'pending'`) and a one-time code:
+   - 8 digits, shown as `1234 5678`; valid **30 minutes**; usable **once**; stored only as a SHA-256 hash.
+   - A new code for the same device replaces the old one.
+2. **Device** sends `POST {SUPABASE_URL}/functions/v1/enrol-device` with headers `apikey: <publishable key>`,
+   `Content-Type: application/json` and body `{"code": "12345678", "platform": "android" | "windows", "model": "..."}`
+   (spaces in the code are ignored).
+3. **Edge function `enrol-device`** (runs with the service role, never exposed elsewhere):
+   - refuses if more than 20 failed attempts were recorded in the last 10 minutes (all callers together), with
+     HTTP 429 `{"error":"try_later"}`;
+   - finds an unused, unexpired code whose hash matches and whose platform matches; otherwise records a failed
+     attempt and returns HTTP 400 `{"error":"bad_code"}`;
+   - creates an auth user `device-<device_id>@devices.aevora.invalid` with a random 32-byte password
+     (base64url), email confirmed;
+   - sets `device.auth_user_id`, `device.model`, `owner_status = 'active'`; marks the code used;
+   - returns HTTP 200:
+
+```json
+{
+  "device_id": "uuid", "child_id": "uuid",
+  "email": "device-<uuid>@devices.aevora.invalid", "password": "<base64url>",
+  "hotp_secret_hex": "40 hex", "totp_secret_hex": "40 hex", "command_key_hex": "64 hex",
+  "parent_numbers": ["+2348031234567"],
+  "time_zone": "Africa/Lagos"
+}
+```
+
+4. The device stores everything in its protected store (Android Keystore-encrypted settings; Windows
+   `%ProgramData%\Aevora\secrets.json`, SYSTEM + Administrators only) and signs in.
+5. **Re-enrolment** is refused by the device once it holds secrets (first enrolment wins, as for the QR extras).
+   A parent who replaces a phone retires the old device (`owner_status = 'retired'`) and adds a new one.
+
+Where the code comes from:
+- **Android:** the provisioning QR's admin extras carry `aevora.enrol_code` (and no secrets any more). If
+  enrolment fails during setup (no internet), the status screen offers "Enter setup code" (works once, until
+  enrolled). The adb fallback uses the same screen.
+- **Windows:** `install.ps1 -EnrolCode 12345678` (replaces `-TotpSecretHex`); the installer calls the function and
+  writes `secrets.json`. If offline, the installer fails with a clear message; nothing half-installed.
+
+## 2. Device session
+
+- Sign in: `POST {SUPABASE_URL}/auth/v1/token?grant_type=password` with `{email, password}`; keep the access and
+  refresh tokens in the protected store; refresh with `grant_type=refresh_token` before expiry. If refresh fails,
+  sign in again with the stored password.
+- Every REST call: headers `apikey: <publishable key>`, `Authorization: Bearer <access token>`.
+
+## 3. Sync cycle
+
+A device syncs when online: every **60 s on Wi-Fi**, every **15 min on mobile data** (data is scarce), and at once
+after boot, after enrolment and after an `apply_rules` command. Each cycle, in this order:
+
+1. **Heartbeat:** `POST /rest/v1/rpc/device_heartbeat` `{"p_battery": 0-100 | null, "p_push_token": null}`.
+2. **Commands:** `GET /rest/v1/command?device_id=eq.<id>&status=eq.queued&order=created_at.asc` →
+   for each: verify (section 4); if valid, run it and ack `done` (or `failed` if it ran but failed); if invalid
+   (bad signature, expired, unknown kind, bad payload) ack `failed` and record a tamper event. Ack:
+   `POST /rest/v1/rpc/device_ack_command` `{"p_command_id": "...", "p_status": "done" | "failed"}`.
+   A command id already run is never run again (keep the last 500 ids).
+3. **Rules:** fetch for the device's child and cache locally; use the cache when offline:
+   - `rule_set?child_id=eq.<id>` (modes, app_categories, earn_rate, daily_caps, updated_at)
+   - `data_rule?child_id=eq.<id>`
+   - `parent_number?select=phone,can_send_sms_commands` (only `can_send_sms_commands = true` numbers are parent
+     numbers for SMS; normalise and validate per SHARED_RULES 1.3)
+   - `approved_contact?child_id=eq.<id>`
+4. **Upload queue** (store-and-forward, oldest first, stop on the first network error and retry next cycle):
+   - requests: `POST /rest/v1/request` `{child_id, kind, detail}` (status is always pending)
+   - reward ledger: `POST /rest/v1/reward_ledger` `{child_id, kind, amount, reason, at, device_id}`
+   - data usage: upsert `POST /rest/v1/data_usage?on_conflict=device_id,day,app,network` with
+     `Prefer: resolution=merge-duplicates`, `{child_id, device_id, day, app, network, bytes}` (bytes = total for
+     that day so far, not a delta)
+   - messages (WhatsApp inbox, Android): `POST /rest/v1/message`
+   Each queued item carries a client-generated UUID `id`, so a retried upload after a lost response is ignored
+   (`Prefer: resolution=ignore-duplicates` on insert).
+
+## 4. Commands and signatures
+
+Kinds and payloads (payload values are **strings, integers or booleans only**; no floats, no nesting):
+
+| kind | payload (besides `expires_at`) | device action |
+|---|---|---|
+| `lock` | — | same as SMS LOCK |
+| `unlock` | — | same as SMS UNLOCK |
+| `bedtime` | `on` (bool) | bedtime mode on/off |
+| `bonus` | `minutes` (1–240) | add fun minutes (ledger `bonus`) |
+| `data` | `mode` = `on` / `off` / `add`, `mb` (1–2048, only with `add`) | same as SMS DATA |
+| `apply_rules` | — | sync rules now |
+| `status` | — | heartbeat now |
+
+Every payload has `expires_at` (ISO 8601 UTC, `YYYY-MM-DDTHH:MM:SSZ`), at most **24 h** after issue. A device
+refuses a command after `expires_at` (device clock).
+
+**Signature** (set by the parent app, which reads `device_secret.command_key`):
+
+```
+message   = "aevora-command-v1" + "\n" + id + "\n" + device_id + "\n" + kind + "\n" + canonical(payload)
+signature = lowercase hex of HMAC-SHA256(key = command_key bytes, message as UTF-8)
+canonical(payload) = JSON object, keys sorted by Unicode code point, no whitespace, standard JSON string escaping
+                     (as JavaScript JSON.stringify), integers without decimals, true/false
+```
+
+The device compares signatures in constant time. `id` and `device_id` are lowercase UUID strings.
+
+## 5. Codes the parent app shows
+
+- **SMS command code:** the parent app increments `device_secret.hotp_counter` and computes HOTP(hotp_secret,
+  new counter) (SHARED_RULES 1.1), shown with the SMS to send, e.g. `AEVORA LOCK 123456`.
+- **Offline unlock code:** TOTP(totp_secret, now), refreshed every 30 s.
+
+## 6. Parent app writes (all through row-level security)
+
+- `command` insert with signature (section 4).
+- `request` decide: `status`, `decided_by`, `decided_at`; approving `more_time` also issues a `bonus` command to
+  each active device of that child; approving `more_data` issues a `data add` command.
+- `data_rule`, `rule_set`, `parent_number`, `approved_contact` edits; after an edit, an `apply_rules` command to each
+  active device of the child.

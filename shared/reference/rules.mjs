@@ -140,3 +140,52 @@ export function decideData(input) {
 
   return { decision: 'allow', reason: 'within_limits', remaining_mb: remaining.length ? Math.min(...remaining) : null };
 }
+
+// ---------- 4. command signatures (DEVICE_SYNC.md section 4) ----------
+
+/** Canonical JSON of a flat payload: keys sorted by code point, no whitespace. Values: string, integer, boolean. */
+export function canonicalPayload(payload) {
+  const keys = Object.keys(payload).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  return '{' + keys.map((k) => {
+    const v = payload[k];
+    if (!(typeof v === 'string' || typeof v === 'boolean' || (typeof v === 'number' && Number.isInteger(v))))
+      throw new TypeError(`payload value for ${k} must be a string, integer or boolean`);
+    return JSON.stringify(k) + ':' + JSON.stringify(v);
+  }).join(',') + '}';
+}
+
+export function commandMessage(cmd) {
+  return ['aevora-command-v1', cmd.id, cmd.device_id, cmd.kind, canonicalPayload(cmd.payload)].join('\n');
+}
+
+export function commandSignature(key, cmd) {
+  return crypto.createHmac('sha256', key).update(commandMessage(cmd), 'utf8').digest('hex');
+}
+
+const COMMAND_KINDS = new Set(['lock', 'unlock', 'bedtime', 'bonus', 'data', 'apply_rules', 'status']);
+
+/** Device-side check. Returns 'ok' or the reason it is refused. nowIso: device clock, ISO 8601 UTC. */
+export function verifyCommand(key, cmd, nowIso) {
+  let expected;
+  try { expected = commandSignature(key, cmd); } catch { return 'bad_payload'; }
+  const a = Buffer.from(expected, 'hex');
+  const b = Buffer.from(String(cmd.signature ?? ''), 'hex');
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return 'bad_signature';
+  if (!COMMAND_KINDS.has(cmd.kind)) return 'unknown_kind';
+  const p = cmd.payload;
+  if (typeof p.expires_at !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(p.expires_at)) return 'bad_payload';
+  if (nowIso >= p.expires_at) return 'expired';
+  const extra = Object.keys(p).filter((k) => k !== 'expires_at');
+  const only = (...ks) => extra.length === ks.length && ks.every((k) => extra.includes(k));
+  switch (cmd.kind) {
+    case 'bedtime': if (!only('on') || typeof p.on !== 'boolean') return 'bad_payload'; break;
+    case 'bonus': if (!only('minutes') || !Number.isInteger(p.minutes) || p.minutes < 1 || p.minutes > 240) return 'bad_payload'; break;
+    case 'data':
+      if (p.mode === 'on' || p.mode === 'off') { if (!only('mode')) return 'bad_payload'; }
+      else if (p.mode === 'add') { if (!only('mode', 'mb') || !Number.isInteger(p.mb) || p.mb < 1 || p.mb > 2048) return 'bad_payload'; }
+      else return 'bad_payload';
+      break;
+    default: if (extra.length) return 'bad_payload';
+  }
+  return 'ok';
+}

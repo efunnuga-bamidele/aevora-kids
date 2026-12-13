@@ -32,6 +32,14 @@ r.rollover_expired.forEach((v) => check(`rollover ${v.balance}`, () => assert.eq
 const d = load('data.json');
 d.cases.forEach((v) => check(`data: ${v.name}`, () => assert.deepEqual(R.decideData({ ...v, rules: d.rules }), v.expect)));
 
+const cm = load('commands.json');
+const ckey = Buffer.from(cm.command_key_hex, 'hex');
+cm.sign.forEach((v) => check(`sign ${v.command.id}`, () => {
+  assert.equal(R.canonicalPayload(v.command.payload), v.canonical_payload);
+  assert.equal(R.commandSignature(ckey, v.command), v.signature);
+}));
+cm.verify.forEach((v) => check(`verify: ${v.why}`, () => assert.equal(R.verifyCommand(ckey, v.command, v.now), v.expect)));
+
 if (fails.length) {
   fails.forEach((f) => console.log('FAIL ' + f));
   console.log(`${fails.length} FAILED, ${pass} passed`);
