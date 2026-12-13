@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseSms } from "@/lib/rules";
-import { countdown, describeCommand, formatEnrolCode, parseNewDevice, relativeTime, smsBody, SMS_CHOICES, windowsUserName } from "@/lib/devices";
+import { countdown, describeCommand, formatEnrolCode, locationText, mapUrl, parseNewDevice, relativeTime, smsBody, SMS_CHOICES, windowsUserName } from "@/lib/devices";
 
 const fd = (o: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.set(k, v); return f; };
 const CHILD = "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f";
@@ -43,6 +43,7 @@ describe("formatting", () => {
     expect(describeCommand("setup_mode", { minutes: 60 })).toBe("Setup mode 60 min");
     expect(describeCommand("setup_mode", { minutes: 0 })).toBe("End setup mode");
     expect(describeCommand("release", { expires_at: "2027-03-10T18:00:00Z" })).toBe("Removed Novrin");
+    expect(describeCommand("locate", { expires_at: "2027-03-10T18:00:00Z" })).toBe("Locate");
   });
 });
 
@@ -64,5 +65,16 @@ describe("smsBody", () => {
     expect(smsBody("BONUS", "").ok).toBe(false);
     expect(smsBody("DATA_ADD", "2049").ok).toBe(false);
     expect(smsBody("WIPE", "").ok).toBe(false);
+  });
+});
+
+describe("Locate", () => {
+  const now = Date.parse("2027-03-09T18:00:00Z");
+  it("says when and how close the last position is", () => {
+    expect(locationText({ at: "2027-03-09T17:55:00Z", accuracy_m: 29.6 }, now)).toBe("Last seen here 5 min ago (within 30 m)");
+    expect(locationText({ at: "2027-03-09T17:59:50Z", accuracy_m: null }, now)).toBe("Last seen here just now");
+  });
+  it("links to OpenStreetMap at the point", () => {
+    expect(mapUrl(6.5244, 3.3792)).toBe("https://www.openstreetmap.org/?mlat=6.5244&mlon=3.3792#map=17/6.5244/3.3792");
   });
 });

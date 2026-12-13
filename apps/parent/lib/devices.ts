@@ -88,6 +88,7 @@ export function describeCommand(kind: string, payload: Record<string, unknown>):
     case "status": return "Ask for status";
     case "setup_mode": return payload.minutes === 0 ? "End setup mode" : `Setup mode ${payload.minutes} min`;
     case "release": return "Removed Novrin";
+    case "locate": return "Locate";
     default: return kind;
   }
 }
@@ -124,4 +125,15 @@ export function deviceHealth(d: { owner_status: string; last_seen: string | null
 /** Ids of devices whose release command is done, from rows of `command` (kind "release", status "done"). */
 export function releasedIds(rows: { device_id: string }[] | null): Set<string> {
   return new Set((rows ?? []).map((r) => r.device_id));
+}
+
+/** "Last seen here 5 min ago (within 30 m)" for a device's last Locate answer; no bracket when accuracy is unknown. */
+export function locationText(loc: { at: string; accuracy_m: number | null }, nowMs: number): string {
+  const within = loc.accuracy_m === null ? "" : ` (within ${Math.max(1, Math.round(loc.accuracy_m))} m)`;
+  return `Last seen here ${relativeTime(loc.at, nowMs)}${within}`;
+}
+
+/** OpenStreetMap with a pin at the point, zoomed to street level. */
+export function mapUrl(lat: number, lng: number): string {
+  return `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=17/${lat}/${lng}`;
 }

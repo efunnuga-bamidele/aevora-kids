@@ -4,12 +4,12 @@ import { signOut } from "@/app/actions";
 import { requireParent } from "@/lib/dal";
 import { NavLink } from "@/components/NavLink";
 import {
-  BoltIcon, BookIcon, BrandMark, ChatIcon, ChildrenIcon, DeviceIcon, HomeIcon, InboxIcon, MoreIcon, SignalIcon, SignOutIcon, SlidersIcon,
+  BoltIcon, BookIcon, BrandMark, ChatIcon, ChildrenIcon, DeviceIcon, HomeIcon, InboxIcon, MoreIcon, ShieldIcon, SignalIcon, SignOutIcon, SlidersIcon,
 } from "@/components/icons";
 
 type Item = { href: string; label: string; icon: ReactNode; also?: string[]; soon?: boolean; badge?: ReactNode };
 
-const MORE_SECTIONS = ["/curriculum", "/data", "/settings", "/commands", "/messages"];
+const MORE_SECTIONS = ["/curriculum", "/data", "/controls", "/settings", "/commands", "/messages"];
 
 /** The phone tab bar shows these five; from 900px wide they head the sidebar (without More). */
 const PRIMARY: Item[] = [
@@ -23,6 +23,7 @@ const MORE: Item = { href: "/more", label: "More", icon: <MoreIcon />, also: MOR
 const WIDE: Item[] = [
   { href: "/curriculum", label: "Curriculum", icon: <BookIcon /> },
   { href: "/data", label: "Data limits", icon: <SignalIcon /> },
+  { href: "/controls", label: "Phone controls", icon: <ShieldIcon /> },
   { href: "/settings", label: "Settings", icon: <SlidersIcon /> },
   // Next slice: these show "Coming soon" for now.
   { href: "/commands", label: "Commands", icon: <BoltIcon />, soon: true },
