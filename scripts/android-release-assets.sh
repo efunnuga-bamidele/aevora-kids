@@ -34,9 +34,12 @@ fi
 
 certs=$("$apksigner" verify --print-certs "$apk")
 printf '%s\n' "$certs"
-hex=$(printf '%s\n' "$certs" | sed -n 's/^Signer #1 certificate SHA-256 digest: *\([0-9A-Fa-f]\{64\}\)$/\1/p')
-if [ -z "$hex" ]; then
-  echo "error: no 'Signer #1 certificate SHA-256 digest' line in apksigner output" >&2
+# apksigner prints "Signer #1 certificate SHA-256 digest: <hex>" or, per scheme, "V2 Signer: certificate
+# SHA-256 digest: <hex>". Every line must name the same certificate: exactly one signer is expected.
+hex=$(printf '%s\n' "$certs" | sed -n 's/^.*[Ss]igner.* certificate SHA-256 digest: *\([0-9A-Fa-f]\{64\}\)$/\1/p' \
+  | tr 'A-F' 'a-f' | sort -u)
+if [ -z "$hex" ] || [ "$(printf '%s\n' "$hex" | wc -l)" -ne 1 ]; then
+  echo "error: expected exactly one signing certificate SHA-256 digest in apksigner output, got: ${hex:-none}" >&2
   exit 1
 fi
 # URL-safe base64 of the certificate's SHA-256, padding removed (docs/ANDROID_PROVISIONING.md).

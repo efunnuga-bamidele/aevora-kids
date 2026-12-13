@@ -106,7 +106,7 @@ The checksum is of the **signing certificate**, not the APK file. With the Andro
 
 ```sh
 apksigner verify --print-certs app-release.apk
-# look for: Signer #1 certificate SHA-256 digest: <hex>
+# look for: Signer #1 certificate SHA-256 digest: <hex>  (newer apksigner: V2 Signer: certificate SHA-256 digest: <hex>)
 
 # convert that hex to URL-safe base64 (padding removed):
 echo '<hex>' | xxd -r -p | base64 | tr '+/' '-_' | tr -d '='
