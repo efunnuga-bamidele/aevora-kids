@@ -4,19 +4,29 @@ import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.AlarmClock
+import android.provider.ContactsContract
 import android.provider.Telephony
 import android.telecom.TelecomManager
+import android.util.Log
 import org.aevora.kids.admin.AevoraAdminReceiver
 
-class AndroidDevicePolicyGateway(context: Context) : DevicePolicyGateway {
+class AndroidDevicePolicyGateway(context: Context) : DevicePolicyGateway, PackageSource {
     private val app = context.applicationContext
     private val dpm = app.getSystemService(DevicePolicyManager::class.java)
+    private val pm = app.packageManager
     private val admin = AevoraAdminReceiver.component(app)
-    private val self = app.packageName
+    override val self: String = app.packageName
 
     override val isDeviceOwner: Boolean get() = dpm.isDeviceOwnerApp(self)
 
     override fun setUninstallBlocked(blocked: Boolean) = dpm.setUninstallBlocked(admin, self, blocked)
+
+    override fun setUserControlDisabled(disabled: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        dpm.setUserControlDisabledPackages(admin, if (disabled) listOf(self) else emptyList())
+    }
 
     override fun isUninstallBlocked(): Boolean = dpm.isUninstallBlocked(admin, self)
 
@@ -36,19 +46,50 @@ class AndroidDevicePolicyGateway(context: Context) : DevicePolicyGateway {
         return dpm.setPackagesSuspended(admin, packages.toTypedArray(), suspended).toSet()
     }
 
-    override fun grantRuntimePermission(permission: String): Boolean =
-        dpm.setPermissionGrantState(admin, self, permission, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED)
-
-    override fun launchablePackages(): Set<String> {
-        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+    override fun suspendedPackages(): Set<String> {
         @Suppress("DEPRECATION") // the flags overload needs API 33; minSdk is 29
-        val found = app.packageManager.queryIntentActivities(intent, PackageManager.MATCH_ALL)
+        val installed = pm.getInstalledApplications(PackageManager.MATCH_DISABLED_COMPONENTS)
+        return installed.map { it.packageName }.filter { isSuspended(it) }.toSet()
+    }
+
+    private fun isSuspended(pkg: String): Boolean = try {
+        dpm.isPackageSuspended(admin, pkg)
+    } catch (e: PackageManager.NameNotFoundException) {
+        false
+    }
+
+    override fun grantRuntimePermission(permission: String): Boolean {
+        val granted = dpm.setPermissionGrantState(admin, self, permission, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED)
+        if (!granted) Log.w(TAG, "could not grant $permission")
+        return granted
+    }
+
+    override fun launchablePackages(): Set<String> =
+        handlers(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), PackageManager.MATCH_ALL)
+
+    override fun alwaysAllowedPackages(): Set<String> = ExemptPackages.build(this)
+
+    override fun defaultDialer(): String? = app.getSystemService(TelecomManager::class.java)?.defaultDialerPackage
+
+    override fun defaultSms(): String? = Telephony.Sms.getDefaultSmsPackage(app)
+
+    override fun alarmApps(): Set<String> =
+        handlers(Intent(AlarmClock.ACTION_SET_ALARM), PackageManager.MATCH_DEFAULT_ONLY) +
+            handlers(Intent(AlarmClock.ACTION_SHOW_ALARMS), PackageManager.MATCH_DEFAULT_ONLY)
+
+    override fun contactsApps(): Set<String> = handlers(
+        // The explicit type spares a provider lookup, which package visibility could hide.
+        Intent(Intent.ACTION_VIEW).setDataAndType(ContactsContract.Contacts.CONTENT_URI, ContactsContract.Contacts.CONTENT_TYPE),
+        PackageManager.MATCH_DEFAULT_ONLY,
+    )
+
+    private fun handlers(intent: Intent, flags: Int): Set<String> {
+        @Suppress("DEPRECATION") // the flags overload needs API 33; minSdk is 29
+        val found = pm.queryIntentActivities(intent, flags)
         return found.map { it.activityInfo.packageName }.toSet()
     }
 
-    override fun alwaysAllowedPackages(): Set<String> = setOfNotNull(
-        self,
-        app.getSystemService(TelecomManager::class.java)?.defaultDialerPackage,
-        Telephony.Sms.getDefaultSmsPackage(app),
-    )
+    private companion object {
+        const val TAG = "AevoraPolicy"
+    }
 }

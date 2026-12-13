@@ -34,16 +34,20 @@ class RecordingActions : DeviceActions {
 
 class FakeGateway(override var isDeviceOwner: Boolean) : DevicePolicyGateway {
     var uninstallBlockedFlag = false
+    var userControlDisabledFlag = false
     val restrictions = mutableSetOf<String>()
     val suspended = mutableSetOf<String>()
     var lockCount = 0
     val granted = mutableSetOf<String>()
     var launchable = setOf("org.aevora.kids", "com.dialer", "com.sms", "com.game", "com.video")
     var unsuspendable = setOf<String>()
+    var exempt = setOf("org.aevora.kids", "com.dialer", "com.sms")
 
     override fun setUninstallBlocked(blocked: Boolean) { uninstallBlockedFlag = blocked }
 
     override fun isUninstallBlocked() = uninstallBlockedFlag
+
+    override fun setUserControlDisabled(disabled: Boolean) { userControlDisabledFlag = disabled }
 
     override fun addUserRestriction(restriction: String) { restrictions += restriction }
 
@@ -59,9 +63,11 @@ class FakeGateway(override var isDeviceOwner: Boolean) : DevicePolicyGateway {
         return packages - ok
     }
 
+    override fun suspendedPackages(): Set<String> = suspended.toSet()
+
     override fun grantRuntimePermission(permission: String): Boolean { granted += permission; return true }
 
     override fun launchablePackages() = launchable
 
-    override fun alwaysAllowedPackages() = setOf("org.aevora.kids", "com.dialer", "com.sms")
+    override fun alwaysAllowedPackages() = exempt
 }

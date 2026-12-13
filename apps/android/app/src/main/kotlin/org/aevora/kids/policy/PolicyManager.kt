@@ -30,6 +30,7 @@ class PolicyManager(
         for (p in Protection.entries) {
             if (settings.isEnabled(p)) dpm.addUserRestriction(p.restriction) else dpm.clearUserRestriction(p.restriction)
         }
+        dpm.setUserControlDisabled(settings.isEnabled(Protection.APPS_CONTROL))
         return true
     }
 
@@ -54,33 +55,36 @@ class PolicyManager(
         return dpm.setPackagesSuspended(packages, suspended)
     }
 
-    /** Suspends every launchable app except calls, SMS and this app, then locks the screen. */
+    /** Suspends every launchable app except those in [ExemptPackages], then locks the screen. */
     override fun lock() {
-        settings.locked = true
-        suspendApps()
+        if (suspendApps()) settings.locked = true
     }
 
-    /** Releases what LOCK or BEDTIME suspended. */
+    /**
+     * Releases every app that is suspended on the phone, not only the ones recorded in [Settings]: if that
+     * record is lost, the phone must still unlock (factory reset is blocked, so nothing else would).
+     */
     override fun unlock() {
         settings.locked = false
         settings.bedtime = false
         if (!dpm.isDeviceOwner) return
-        val held = settings.suspendedPackages
+        val held = dpm.suspendedPackages() + settings.suspendedPackages
         val failed = dpm.setPackagesSuspended(held, false)
         settings.suspendedPackages = failed
     }
 
     // TODO(slice: study UI + schedules): bedtime should end on its own at the scheduled wake time.
     override fun startBedtime() {
-        settings.bedtime = true
-        suspendApps()
+        if (suspendApps()) settings.bedtime = true
     }
 
-    private fun suspendApps() {
-        if (!dpm.isDeviceOwner) return
+    /** Returns false, changing nothing, when not Device Owner. */
+    private fun suspendApps(): Boolean {
+        if (!dpm.isDeviceOwner) return false
         val targets = dpm.launchablePackages() - dpm.alwaysAllowedPackages()
         val failed = dpm.setPackagesSuspended(targets, true)
         settings.suspendedPackages = settings.suspendedPackages + (targets - failed)
         dpm.lockNow()
+        return true
     }
 }

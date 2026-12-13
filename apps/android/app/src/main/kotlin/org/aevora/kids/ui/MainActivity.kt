@@ -1,5 +1,7 @@
 package org.aevora.kids.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -33,6 +35,7 @@ data class Status(
     val protections: List<Pair<Protection, Boolean>>,
     val enrolment: EnrolmentState,
     val parentNumbers: Int,
+    val smsPermission: Boolean,
     val locked: Boolean,
     val bedtime: Boolean,
 )
@@ -64,6 +67,7 @@ class MainActivity : ComponentActivity() {
             protections = Protection.entries.map { it to (it in active) },
             enrolment = EnrolmentState.STORE_UNREADABLE,
             parentNumbers = 0,
+            smsPermission = checkSelfPermission(Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED,
             locked = false,
             bedtime = false,
         )
@@ -90,6 +94,7 @@ fun StatusScreen(s: Status) {
         Text("Device Owner: ${yesNo(s.deviceOwner)}")
         Text("Parent numbers: ${s.parentNumbers}")
         Text("SMS command codes: ${enrolmentLabel(s.enrolment)}")
+        Text("SMS commands: ${if (s.smsPermission) "ready" else "not allowed"}")
         Text("Locked: ${yesNo(s.locked)}   Bedtime: ${yesNo(s.bedtime)}")
         HorizontalDivider()
         Text("Protections", style = MaterialTheme.typography.titleMedium)

@@ -6,6 +6,9 @@ interface DevicePolicyGateway {
 
     fun setUninstallBlocked(blocked: Boolean)
 
+    /** Stops the user force-stopping or clearing this app from Settings (API 30+; a no-op below). */
+    fun setUserControlDisabled(disabled: Boolean)
+
     fun isUninstallBlocked(): Boolean
 
     fun addUserRestriction(restriction: String)
@@ -20,11 +23,14 @@ interface DevicePolicyGateway {
     /** Returns the packages that could not be changed. */
     fun setPackagesSuspended(packages: Set<String>, suspended: Boolean): Set<String>
 
+    /** Installed packages that are suspended right now. Only this Device Owner suspends apps, so these are ours to release. */
+    fun suspendedPackages(): Set<String>
+
     fun grantRuntimePermission(permission: String): Boolean
 
     /** Packages with a launcher icon. */
     fun launchablePackages(): Set<String>
 
-    /** Packages never suspended: this app, the default dialer and the default SMS app (calls and SMS stay allowed). */
+    /** Packages never suspended; see [ExemptPackages]. */
     fun alwaysAllowedPackages(): Set<String>
 }
