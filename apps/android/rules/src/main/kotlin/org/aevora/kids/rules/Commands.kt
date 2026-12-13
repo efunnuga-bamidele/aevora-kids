@@ -64,6 +64,7 @@ object Commands {
         val expiresAt = (p["expires_at"] as? String)?.takeIf(EXPIRES::matches) ?: return VerifyResult.BAD_PAYLOAD
         val expires = instantOrNull(expiresAt) ?: return VerifyResult.BAD_PAYLOAD
         val now = instantOrNull(nowIso) ?: return VerifyResult.EXPIRED
+        if (!now.isBefore(expires)) return VerifyResult.EXPIRED
         val extra = p.keys - "expires_at"
         val ok = when (cmd.kind) {
             "bedtime" -> extra == setOf("on") && p["on"] is Boolean
