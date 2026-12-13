@@ -27,6 +27,15 @@ public sealed class DeviceSecrets
 /// <summary>A command id already run (or refused) and the status it was acknowledged with.</summary>
 public sealed record RunCommand(string Id, string Status);
 
+/// <summary>Sync bookkeeping kept across restarts (sync_state.json).</summary>
+public sealed class SyncState
+{
+    /// <summary><c>rule_set.updated_at</c> of the server rules last applied and saved to rules.json.</summary>
+    public string? RulesUpdatedAt { get; set; }
+    /// <summary>How many times the server refused each queued upload (400, 403, 409 or 422), by ledger entry or request id.</summary>
+    public Dictionary<Guid, int> UploadRejections { get; set; } = [];
+}
+
 /// <summary>What <see cref="SyncEngine"/> keeps across restarts.</summary>
 public interface ISyncStore
 {
@@ -35,6 +44,8 @@ public interface ISyncStore
     void SaveRules(AgentRules rules);
     IReadOnlyList<RunCommand> LoadRunCommands();
     void SaveRunCommands(IReadOnlyList<RunCommand> commands);
+    SyncState LoadState();
+    void SaveState(SyncState state);
 }
 
 /// <summary>The sync files in the agent's data folder.</summary>
@@ -43,6 +54,7 @@ public sealed class SyncFileStore(string dir) : ISyncStore
     public string SecretsPath => Path.Combine(dir, "secrets.json");
     public string RulesPath => Path.Combine(dir, "rules.json");
     public string RunCommandsPath => Path.Combine(dir, "commands_run.json");
+    public string StatePath => Path.Combine(dir, "sync_state.json");
 
     public DeviceSecrets? LoadSecrets() => Read<DeviceSecrets>(SecretsPath);
 
@@ -53,6 +65,10 @@ public sealed class SyncFileStore(string dir) : ISyncStore
     public IReadOnlyList<RunCommand> LoadRunCommands() => Read<List<RunCommand>>(RunCommandsPath) ?? [];
 
     public void SaveRunCommands(IReadOnlyList<RunCommand> commands) => ProtectedFile.Write(RunCommandsPath, JsonSerializer.Serialize(commands, AgentRules.Json));
+
+    public SyncState LoadState() => Read<SyncState>(StatePath) ?? new();
+
+    public void SaveState(SyncState state) => ProtectedFile.Write(StatePath, JsonSerializer.Serialize(state, AgentRules.Json));
 
     private static T? Read<T>(string path) where T : class
     {

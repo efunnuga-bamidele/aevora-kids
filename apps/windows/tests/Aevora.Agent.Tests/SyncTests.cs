@@ -17,11 +17,28 @@ internal sealed class MemorySyncStore : ISyncStore
     public AgentRules? Rules { get; private set; }
     public List<RunCommand> Run { get; private set; } = [];
     public int SecretsSaves { get; private set; }
+    public int RulesSaves { get; private set; }
+    public SyncState State { get; private set; } = new();
+    /// <summary>While set, saving commands_run.json throws like a file a child holds open.</summary>
+    public bool FailRunSaves { get; set; }
+    /// <summary>While set, saving rules.json throws.</summary>
+    public bool FailRulesSaves { get; set; }
     public DeviceSecrets? LoadSecrets() => Secrets;
     public void SaveSecrets(DeviceSecrets secrets) { SecretsSaves++; Secrets = secrets; }
-    public void SaveRules(AgentRules rules) => Rules = rules;
+    public void SaveRules(AgentRules rules)
+    {
+        if (FailRulesSaves) throw new IOException("rules.json is in use");
+        RulesSaves++;
+        Rules = rules;
+    }
     public IReadOnlyList<RunCommand> LoadRunCommands() => Run.ToList();
-    public void SaveRunCommands(IReadOnlyList<RunCommand> commands) => Run = commands.ToList();
+    public void SaveRunCommands(IReadOnlyList<RunCommand> commands)
+    {
+        if (FailRunSaves) throw new IOException("The process cannot access the file because it is being used by another process.");
+        Run = commands.ToList();
+    }
+    public SyncState LoadState() => new() { RulesUpdatedAt = State.RulesUpdatedAt, UploadRejections = new(State.UploadRejections) };
+    public void SaveState(SyncState state) => State = state;
 }
 
 internal sealed class FixedStatus(int? battery, bool metered = false) : IDeviceStatus
@@ -185,10 +202,10 @@ public class SyncEngineTests
         Assert.Empty(_engine.PendingUploads().Requests);
         var up = _server.To("/rest/v1/reward_ledger").Last();
         Assert.Equal("resolution=ignore-duplicates", up.Prefer);
-        Assert.Equal($"{{\"id\":\"{ledger[0].Id}\",\"child_id\":\"{ChildId}\",\"kind\":\"bonus\",\"amount\":5,\"reason\":\"parent_bonus\",\"at\":\"2027-03-10T10:00:00Z\",\"device_id\":\"{DeviceId}\"}}", up.Body);
+        Assert.Equal($"[{{\"id\":\"{ledger[0].Id}\",\"child_id\":\"{ChildId}\",\"kind\":\"bonus\",\"amount\":5,\"reason\":\"parent_bonus\",\"at\":\"2027-03-10T10:00:00Z\",\"device_id\":\"{DeviceId}\"}}]", up.Body);
         var req = _server.To("/rest/v1/request").Last();
         Assert.Equal("resolution=ignore-duplicates", req.Prefer);
-        Assert.Equal($"{{\"id\":\"{requests[0].Id}\",\"child_id\":\"{ChildId}\",\"kind\":\"more_time\",\"detail\":{{\"minutes\":15}}}}", req.Body);
+        Assert.Equal($"[{{\"id\":\"{requests[0].Id}\",\"child_id\":\"{ChildId}\",\"kind\":\"more_time\",\"detail\":{{\"minutes\":15,\"note\":\"homework done\"}}}}]", req.Body);
     }
 
     [Theory]
@@ -206,6 +223,193 @@ public class SyncEngineTests
         Assert.Single(_server.To("/rest/v1/reward_ledger"));
         Assert.Empty(_server.To("/rest/v1/request"));
         Assert.Equal(2, _engine.PendingUploads().Ledger.Count);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    [InlineData(HttpStatusCode.Conflict)]
+    [InlineData(HttpStatusCode.UnprocessableEntity)]
+    public async Task Upload_refused_three_times_is_dropped_and_recorded(HttpStatusCode code)
+    {
+        _engine.AddBonus(5, T0);
+        var id = _engine.PendingUploads().Ledger.Single().Id;
+        _server.Override = c => c.Path == "/rest/v1/reward_ledger" ? code : null;
+        using (var sync = NewSync())
+        {
+            Assert.Equal(SyncOutcome.Done, await sync.RunCycleAsync());
+            Assert.Equal(SyncOutcome.Done, await sync.RunCycleAsync());
+        }
+        Assert.Single(_engine.PendingUploads().Ledger);
+        Assert.Equal(2, _syncStore.State.UploadRejections[id]);
+        Assert.DoesNotContain(_store.Events, e => e.Kind == "upload_dropped");
+
+        using (var restarted = NewSync())   // the refusal count survives a restart
+            await restarted.RunCycleAsync();
+        Assert.Empty(_engine.PendingUploads().Ledger);
+        Assert.Empty(_syncStore.State.UploadRejections);
+        Assert.Contains(_store.Events, e => e.Kind == "upload_dropped" && e.Detail.Contains(id.ToString()) && e.Detail.Contains(((int)code).ToString()));
+        Assert.Equal(3, _server.To("/rest/v1/reward_ledger").Count());
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    [InlineData(HttpStatusCode.RequestTimeout)]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    public async Task Upload_hit_by_server_trouble_is_kept_however_often(HttpStatusCode code)
+    {
+        _engine.AddBonus(5, T0);
+        _server.Override = c => c.Path == "/rest/v1/reward_ledger" ? code : null;
+        using var sync = NewSync();
+        for (int i = 0; i < 5; i++) await sync.RunCycleAsync();
+        Assert.Single(_engine.PendingUploads().Ledger);
+        Assert.Empty(_syncStore.State.UploadRejections);
+        Assert.DoesNotContain(_store.Events, e => e.Kind == "upload_dropped");
+    }
+
+    [Fact]
+    public async Task All_queued_rows_go_in_one_post_per_table()
+    {
+        _engine = NewEngine(requests: [new TimeRequest(T0, 10, ""), new TimeRequest(T0, 20, "maths")]);
+        _engine.AddBonus(5, T0);
+        _engine.AddBonus(6, T0);
+        _engine.AddBonus(7, T0);
+        var (ledger, requests) = _engine.PendingUploads();
+        using var sync = NewSync();
+        Assert.Equal(SyncOutcome.Done, await sync.RunCycleAsync());
+        var up = _server.To("/rest/v1/reward_ledger").Single();
+        using (var rows = JsonDocument.Parse(up.Body))
+            Assert.Equal(ledger.Select(e => e.Id.ToString()), rows.RootElement.EnumerateArray().Select(r => r.GetProperty("id").GetString()));
+        Assert.Equal("resolution=ignore-duplicates", up.Prefer);
+        var req = _server.To("/rest/v1/request").Single();
+        // An empty note is left out of detail.
+        Assert.Equal($"[{{\"id\":\"{requests[0].Id}\",\"child_id\":\"{ChildId}\",\"kind\":\"more_time\",\"detail\":{{\"minutes\":10}}}},"
+            + $"{{\"id\":\"{requests[1].Id}\",\"child_id\":\"{ChildId}\",\"kind\":\"more_time\",\"detail\":{{\"minutes\":20,\"note\":\"maths\"}}}}]", req.Body);
+        Assert.Empty(_engine.PendingUploads().Ledger);
+        Assert.Empty(_engine.PendingUploads().Requests);
+    }
+
+    [Fact]
+    public async Task Refused_batch_is_resent_row_by_row_so_only_the_bad_row_counts()
+    {
+        _engine.AddBonus(5, T0);
+        _engine.AddBonus(6, T0);
+        var bad = _engine.PendingUploads().Ledger[1].Id;
+        _server.Override = c => c.Path == "/rest/v1/reward_ledger" && c.Body.Contains(bad.ToString()) ? HttpStatusCode.BadRequest : null;
+        using var sync = NewSync();
+        await sync.RunCycleAsync();
+        Assert.Equal(3, _server.To("/rest/v1/reward_ledger").Count());   // the array, then each row alone
+        Assert.Equal(bad, _engine.PendingUploads().Ledger.Single().Id);
+        Assert.Equal(bad, Assert.Single(_syncStore.State.UploadRejections).Key);
+        Assert.Equal(1, _syncStore.State.UploadRejections[bad]);
+    }
+
+    [Fact]
+    public async Task Unchanged_rule_set_updated_at_skips_the_merge_and_the_rules_write()
+    {
+        _server.RuleSets = """[{"app_categories":{"roblox":"fun"},"updated_at":"2027-03-10T09:00:00+00:00"}]""";
+        using (var sync = NewSync())
+            await sync.RunCycleAsync();
+        Assert.EndsWith("&select=app_categories,updated_at", _server.To("/rest/v1/rule_set").Single().Path);
+        Assert.Equal(new[] { "roblox" }, _engine.Rules.Apps.Fun);
+        Assert.Equal(1, _syncStore.RulesSaves);
+        Assert.Equal("2027-03-10T09:00:00+00:00", _syncStore.State.RulesUpdatedAt);
+
+        _engine.Rules = AgentRules.Parse("""{"apps":{"fun":["minecraft"]}}""");   // differs, so only the skip keeps it
+        using (var restarted = NewSync())   // the last applied updated_at survives a restart
+            await restarted.RunCycleAsync();
+        Assert.Equal(1, _syncStore.RulesSaves);
+        Assert.Equal(new[] { "minecraft" }, _engine.Rules.Apps.Fun);
+
+        _server.RuleSets = """[{"app_categories":{"roblox":"fun"},"updated_at":"2027-03-10T09:05:00+00:00"}]""";
+        using (var again = NewSync())
+            await again.RunCycleAsync();
+        Assert.Equal(2, _syncStore.RulesSaves);
+        Assert.Equal(new[] { "roblox" }, _engine.Rules.Apps.Fun);
+    }
+
+    [Fact]
+    public async Task Rules_that_could_not_be_saved_are_saved_next_cycle()
+    {
+        _server.RuleSets = """[{"app_categories":{"roblox":"fun"},"updated_at":"2027-03-10T09:00:00+00:00"}]""";
+        _syncStore.FailRulesSaves = true;
+        using var sync = NewSync();
+        await sync.RunCycleAsync();
+        Assert.Equal(new[] { "roblox" }, _engine.Rules.Apps.Fun);   // enforced at once from memory
+        Assert.Null(_syncStore.State.RulesUpdatedAt);               // not recorded as applied
+
+        _syncStore.FailRulesSaves = false;
+        await sync.RunCycleAsync();
+        Assert.Equal(new[] { "roblox" }, _syncStore.Rules!.Apps.Fun);
+        Assert.Equal("2027-03-10T09:00:00+00:00", _syncStore.State.RulesUpdatedAt);
+    }
+
+    [Fact]
+    public async Task Apply_rules_command_applies_the_server_rules_even_with_the_same_updated_at()
+    {
+        _server.RuleSets = """[{"app_categories":{"roblox":"fun"},"updated_at":"2027-03-10T09:00:00+00:00"}]""";
+        using var sync = NewSync();
+        await sync.RunCycleAsync();
+        _engine.Rules = AgentRules.Parse("""{"apps":{"fun":["minecraft"]}}""");
+        _server.Commands.Add(Cmd(Id(8), "apply_rules", $"{{\"expires_at\":\"{Later}\"}}"));
+        await sync.RunCycleAsync();
+        Assert.Equal(2, _syncStore.RulesSaves);
+        Assert.Equal(new[] { "roblox" }, _engine.Rules.Apps.Fun);
+    }
+
+    [Fact]
+    public async Task Failed_password_sign_in_backs_off_1_2_4_up_to_60_minutes_and_resets_on_success()
+    {
+        _syncStore.Secrets!.ExpiresAt = 0;
+        _server.RefreshStatus = HttpStatusCode.BadRequest;
+        _server.PasswordStatus = HttpStatusCode.BadRequest;
+        int Tokens() => _server.To("/auth/v1/token").Count();
+        using var sync = NewSync();
+        Assert.Equal(SyncOutcome.Unauthorized, await sync.RunCycleAsync());
+        Assert.Equal(2, Tokens());   // refresh, then password
+        foreach (int minutes in new[] { 1, 2, 4, 8, 16, 32, 60, 60 })
+        {
+            int before = Tokens();
+            _time.Now += TimeSpan.FromMinutes(minutes) - TimeSpan.FromSeconds(1);
+            Assert.Equal(SyncOutcome.Unauthorized, await sync.RunCycleAsync());
+            Assert.Equal(before, Tokens());   // still backing off: nothing sent
+            _time.Now += TimeSpan.FromSeconds(1);
+            Assert.Equal(SyncOutcome.Unauthorized, await sync.RunCycleAsync());
+            Assert.Equal(before + 2, Tokens());
+        }
+
+        _server.PasswordStatus = HttpStatusCode.OK;
+        _time.Now += TimeSpan.FromMinutes(60);
+        Assert.Equal(SyncOutcome.Done, await sync.RunCycleAsync());
+
+        _syncStore.Secrets.ExpiresAt = 0;
+        _server.PasswordStatus = HttpStatusCode.BadRequest;
+        Assert.Equal(SyncOutcome.Unauthorized, await sync.RunCycleAsync());
+        int afterReset = Tokens();
+        _time.Now += TimeSpan.FromMinutes(1);   // back to a 1-minute wait
+        await sync.RunCycleAsync();
+        Assert.Equal(afterReset + 2, Tokens());
+    }
+
+    [Fact]
+    public async Task Command_is_not_run_or_acked_when_its_id_cannot_be_saved()
+    {
+        _server.Commands.Add(Cmd(Id(9), "lock", $"{{\"expires_at\":\"{Later}\"}}"));
+        _syncStore.FailRunSaves = true;
+        var errors = new List<Exception>();
+        using var sync = NewSync();
+        sync.StoreError += errors.Add;
+        Assert.Equal(SyncOutcome.Done, await sync.RunCycleAsync());
+        Assert.False(_engine.Locked);
+        Assert.Empty(Acks());
+        Assert.Single(errors);
+
+        _syncStore.FailRunSaves = false;   // saved next cycle: run once and acknowledged
+        await sync.RunCycleAsync();
+        Assert.True(_engine.Locked);
+        Assert.Equal(new[] { $"{{\"p_command_id\":\"{Id(9)}\",\"p_status\":\"done\"}}" }, Acks());
+        Assert.Equal(new[] { new RunCommand(Id(9), SyncEngine.Done) }, _syncStore.Run);
     }
 
     [Fact]

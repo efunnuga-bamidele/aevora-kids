@@ -30,6 +30,10 @@ public sealed class SyncEngine : IDisposable
     public static readonly TimeSpan MeteredInterval = TimeSpan.FromMinutes(15);
     /// <summary>The access token is refreshed when it has less than this left.</summary>
     public static readonly TimeSpan RefreshMargin = TimeSpan.FromMinutes(2);
+    /// <summary>A queued upload the server refuses (400, 403, 409, 422) this many times is dropped.</summary>
+    public const int MaxUploadRejections = 3;
+    /// <summary>After a failed password sign-in no sign-in is tried for 1, 2, 4 ... minutes, up to this.</summary>
+    public static readonly TimeSpan MaxSignInBackoff = TimeSpan.FromMinutes(60);
 
     private readonly AgentEngine _engine;
     private readonly ISyncStore _store;
@@ -37,9 +41,16 @@ public sealed class SyncEngine : IDisposable
     private readonly TimeProvider _time;
     private readonly IDeviceStatus? _status;
     private readonly List<RunCommand> _run;
+    private readonly SyncState _state;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private DeviceSecrets? _secrets;
     private byte[] _commandKey = [];
+    private TimeSpan _signInBackoff = TimeSpan.Zero;
+    private DateTimeOffset _signInBlockedUntil = DateTimeOffset.MinValue;
+    /// <summary>An apply_rules command ran: apply the server rules even when their updated_at is unchanged.</summary>
+    private bool _forceRules;
+    /// <summary>The last merged rules could not be saved to rules.json: save them again even when nothing changed.</summary>
+    private bool _rulesUnsaved;
 
     /// <param name="handler">Sends the HTTP requests; the caller disposes it.</param>
     public SyncEngine(AgentEngine engine, ISyncStore store, HttpMessageHandler handler, TimeProvider time, IDeviceStatus? status = null)
@@ -50,6 +61,7 @@ public sealed class SyncEngine : IDisposable
         _status = status;
         _http = new HttpClient(handler, disposeHandler: false) { BaseAddress = new Uri(SupabaseConfig.Url + "/"), Timeout = TimeSpan.FromSeconds(30) };
         _run = store.LoadRunCommands().TakeLast(MaxRunIds).ToList();
+        _state = store.LoadState();
     }
 
     /// <summary>Raised when sync state cannot be saved; it is kept in memory and saved again later.</summary>
@@ -106,8 +118,14 @@ public sealed class SyncEngine : IDisposable
         var s = _secrets!;
         long now = _time.GetUtcNow().ToUnixTimeSeconds();
         if (s.AccessToken is { Length: > 0 } && s.ExpiresAt is { } exp && exp - now > RefreshMargin.TotalSeconds) return;
+        // Backing off after a failed password sign-in: no token request at all until then.
+        if (_time.GetUtcNow() < _signInBlockedUntil) throw new SyncAbort(SyncOutcome.Unauthorized);
         if (s.RefreshToken is { Length: > 0 } refresh && await TokenAsync("refresh_token", new { refresh_token = refresh }, ct)) return;
-        if (!await TokenAsync("password", new { email = s.Email, password = s.Password }, ct)) throw new SyncAbort(SyncOutcome.Unauthorized);
+        if (await TokenAsync("password", new { email = s.Email, password = s.Password }, ct)) return;
+        _signInBackoff = _signInBackoff == TimeSpan.Zero ? TimeSpan.FromMinutes(1)
+            : TimeSpan.FromTicks(Math.Min(_signInBackoff.Ticks * 2, MaxSignInBackoff.Ticks));
+        _signInBlockedUntil = _time.GetUtcNow() + _signInBackoff;
+        throw new SyncAbort(SyncOutcome.Unauthorized);
     }
 
     private async Task<bool> TokenAsync(string grant, object body, CancellationToken ct)
@@ -117,6 +135,7 @@ public sealed class SyncEngine : IDisposable
         using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync(ct));
         var root = doc.RootElement;
         if (!root.TryGetProperty("access_token", out var access) || access.ValueKind != JsonValueKind.String) return false;
+        _signInBackoff = TimeSpan.Zero;
         var s = _secrets!;
         s.AccessToken = access.GetString();
         if (root.TryGetProperty("refresh_token", out var refresh) && refresh.ValueKind == JsonValueKind.String) s.RefreshToken = refresh.GetString();
@@ -147,7 +166,8 @@ public sealed class SyncEngine : IDisposable
         {
             if (ParseCommand(row) is not { } cmd) continue;
             // Already run (its acknowledgement was lost): acknowledge again with the same status, never run it twice.
-            string status = _run.FirstOrDefault(x => x.Id == cmd.Id)?.Status ?? await RunAsync(cmd, ct);
+            string? status = _run.FirstOrDefault(x => x.Id == cmd.Id)?.Status ?? await RunAsync(cmd, ct);
+            if (status is null) continue;   // not run (its id could not be saved): left queued for the next cycle
             using var ack = await SendAsync(HttpMethod.Post, "rest/v1/rpc/device_ack_command", new { p_command_id = cmd.Id, p_status = status }, ct);
             Check(ack);
         }
@@ -163,7 +183,8 @@ public sealed class SyncEngine : IDisposable
         return new DeviceCommand(id, Str("device_id"), Str("kind"), payload, Str("signature"));
     }
 
-    private async Task<string> RunAsync(DeviceCommand cmd, CancellationToken ct)
+    /// <returns>The status to acknowledge, or null when the command was not run and must not be acknowledged.</returns>
+    private async Task<string?> RunAsync(DeviceCommand cmd, CancellationToken ct)
     {
         var now = _time.GetUtcNow();
         string verdict = Commands.Verify(_commandKey, cmd, Commands.FormatUtc(now));
@@ -174,8 +195,13 @@ public sealed class SyncEngine : IDisposable
             Remember(cmd.Id, Failed);
             return Failed;
         }
-        // Remembered before running, so a crash part-way can never make it run a second time.
-        Remember(cmd.Id, Done);
+        // Remembered before running, so a crash part-way can never make it run a second time. When the id cannot be
+        // saved the command is not run at all: a restart would forget it and run it again.
+        if (!Remember(cmd.Id, Done))
+        {
+            _run.RemoveAll(x => x.Id == cmd.Id);
+            return null;
+        }
         try
         {
             switch (cmd.Kind)
@@ -185,7 +211,7 @@ public sealed class SyncEngine : IDisposable
                 case "bedtime": _engine.SetBedtime(cmd.Payload.GetProperty("on").GetBoolean(), now); break;
                 case "bonus": _engine.AddBonus(cmd.Payload.GetProperty("minutes").GetInt32(), now); break;
                 case "status": await HeartbeatAsync(ct); break;
-                case "apply_rules": break;   // the rules step of this same cycle, which runs next, fetches them now
+                case "apply_rules": _forceRules = true; break;   // the rules step of this same cycle, which runs next, applies them now
                 case "data": break;          // TODO(slice: data-limits): Windows data limits.
             }
             return Done;
@@ -197,28 +223,49 @@ public sealed class SyncEngine : IDisposable
         }
     }
 
-    private void Remember(string id, string status)
+    /// <returns>Whether commands_run.json was saved.</returns>
+    private bool Remember(string id, string status)
     {
         _run.RemoveAll(x => x.Id == id);
         _run.Add(new(id, status));
         if (_run.Count > MaxRunIds) _run.RemoveRange(0, _run.Count - MaxRunIds);
         var copy = _run.ToList();
-        Save(() => _store.SaveRunCommands(copy));
+        return Save(() => _store.SaveRunCommands(copy));
     }
 
     private async Task RulesAsync(CancellationToken ct)
     {
         string child = Uri.EscapeDataString(_secrets!.ChildId);
-        using var r = await SendAsync(HttpMethod.Get, $"rest/v1/rule_set?child_id=eq.{child}", null, ct);
+        using var r = await SendAsync(HttpMethod.Get, $"rest/v1/rule_set?child_id=eq.{child}&select=app_categories,updated_at", null, ct);
         Check(r);
         using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync(ct));
         if (doc.RootElement.ValueKind != JsonValueKind.Array || doc.RootElement.GetArrayLength() == 0) return;   // none yet: keep the cache
-        if (!doc.RootElement[0].TryGetProperty("app_categories", out var categories)) return;
+        var row = doc.RootElement[0];
+        if (row.ValueKind != JsonValueKind.Object) return;
+        string? updatedAt = row.TryGetProperty("updated_at", out var u) && u.ValueKind == JsonValueKind.String ? u.GetString() : null;
+        bool force = _forceRules;
+        _forceRules = false;
+        if (!force && !_rulesUnsaved && updatedAt is not null && updatedAt == _state.RulesUpdatedAt) return;   // already applied
+        if (!row.TryGetProperty("app_categories", out var categories)) return;
         var current = _engine.Rules;
         var merged = MergeRules(current, categories);
-        if (JsonSerializer.Serialize(merged, AgentRules.Json) == JsonSerializer.Serialize(current, AgentRules.Json)) return;
-        _engine.Rules = merged;
-        Save(() => _store.SaveRules(merged));
+        bool changed = JsonSerializer.Serialize(merged, AgentRules.Json) != JsonSerializer.Serialize(current, AgentRules.Json);
+        if (changed) _engine.Rules = merged;
+        if (changed || _rulesUnsaved)
+        {
+            _rulesUnsaved = !Save(() => _store.SaveRules(merged));
+            if (_rulesUnsaved)
+            {
+                // Forget the applied updated_at too, so after a restart (with the old rules.json) they are applied again.
+                if (_state.RulesUpdatedAt is null) return;
+                _state.RulesUpdatedAt = null;
+                SaveState();
+                return;
+            }
+        }
+        if (updatedAt == _state.RulesUpdatedAt) return;
+        _state.RulesUpdatedAt = updatedAt;
+        SaveState();
     }
 
     /// <summary>
@@ -251,33 +298,87 @@ public sealed class SyncEngine : IDisposable
         return merged;
     }
 
+    private enum UploadResult { Uploaded, Refused, Stop }
+
     private async Task UploadsAsync(CancellationToken ct)
     {
         var s = _secrets!;
         var (ledger, requests) = _engine.PendingUploads();
-        foreach (var e in ledger)
+        var pending = ledger.Select(e => e.Id).Concat(requests.Select(q => q.Id)).ToHashSet();
+        if (_state.UploadRejections.Keys.Where(id => !pending.Contains(id)).ToList() is { Count: > 0 } gone)
         {
-            var body = new { id = e.Id, child_id = s.ChildId, kind = e.Kind, amount = e.Minutes, reason = e.Reason, at = Commands.FormatUtc(e.At), device_id = s.DeviceId };
-            if (!await UploadAsync("rest/v1/reward_ledger", e.Id, body, ct)) return;
+            foreach (var id in gone) _state.UploadRejections.Remove(id);
+            SaveState();
         }
-        foreach (var q in requests)
-        {
-            var body = new { id = q.Id, child_id = s.ChildId, kind = "more_time", detail = new { minutes = q.Minutes } };
-            if (!await UploadAsync("rest/v1/request", q.Id, body, ct)) return;
-        }
+        var rows = ledger.Select(e => (Id: e.Id, Row: (object)new { id = e.Id, child_id = s.ChildId, kind = e.Kind, amount = e.Minutes, reason = e.Reason, at = Commands.FormatUtc(e.At), device_id = s.DeviceId })).ToList();
+        if (!await UploadBatchAsync("reward_ledger", rows, ct)) return;
+        var asks = requests.Select(q => (Id: q.Id, Row: (object)new { id = q.Id, child_id = s.ChildId, kind = "more_time", detail = RequestDetail(q) })).ToList();
+        await UploadBatchAsync("request", asks, ct);
     }
 
-    /// <returns>False to stop uploading (server trouble or session expired); the item stays queued either way unless 2xx.</returns>
-    private async Task<bool> UploadAsync(string path, Guid id, object body, CancellationToken ct)
+    private static object RequestDetail(TimeRequest q)
+        => string.IsNullOrWhiteSpace(q.Note) ? new { minutes = q.Minutes } : new { minutes = q.Minutes, note = q.Note };
+
+    /// <summary>
+    /// Sends all the rows as one JSON array insert. When the server refuses the array, each row is sent alone, so only a
+    /// row the server refuses counts towards being dropped.
+    /// </summary>
+    /// <returns>False to stop uploading this cycle (session expired, server trouble); those rows stay queued.</returns>
+    private async Task<bool> UploadBatchAsync(string table, IReadOnlyList<(Guid Id, object Row)> rows, CancellationToken ct)
     {
-        using var r = await SendAsync(HttpMethod.Post, path, body, ct, prefer: "resolution=ignore-duplicates");
-        if (r.IsSuccessStatusCode)
+        if (rows.Count == 0) return true;
+        var (result, code) = await PostRowsAsync(table, rows, ct);
+        if (result == UploadResult.Stop) return false;
+        if (result == UploadResult.Uploaded || rows.Count == 1)
         {
-            _engine.MarkUploaded(id);
+            foreach (var row in rows) Settle(table, row.Id, result, code);
             return true;
         }
+        foreach (var row in rows)
+        {
+            var (one, oneCode) = await PostRowsAsync(table, [row], ct);
+            if (one == UploadResult.Stop) return false;
+            Settle(table, row.Id, one, oneCode);
+        }
+        return true;
+    }
+
+    private async Task<(UploadResult, HttpStatusCode)> PostRowsAsync(string table, IReadOnlyList<(Guid Id, object Row)> rows, CancellationToken ct)
+    {
+        using var r = await SendAsync(HttpMethod.Post, "rest/v1/" + table, rows.Select(x => x.Row).ToArray(), ct, prefer: "resolution=ignore-duplicates");
+        if (r.IsSuccessStatusCode) return (UploadResult.Uploaded, r.StatusCode);
+        // Refused for the rows themselves (bad row, RLS refusal such as a retired device, conflict): retrying will not help.
+        if (r.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Forbidden or HttpStatusCode.Conflict or HttpStatusCode.UnprocessableEntity)
+            return (UploadResult.Refused, r.StatusCode);
         if (r.StatusCode == HttpStatusCode.Unauthorized) _secrets!.ExpiresAt = 0;   // refreshed next cycle
-        return !(r.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.TooManyRequests || (int)r.StatusCode >= 500);
+        return (UploadResult.Stop, r.StatusCode);   // 401, 408, 429, 5xx or anything else: kept for the next cycle
+    }
+
+    private void Settle(string table, Guid id, UploadResult result, HttpStatusCode code)
+    {
+        if (result == UploadResult.Uploaded)
+        {
+            _engine.MarkUploaded(id);
+            if (_state.UploadRejections.Remove(id)) SaveState();
+            return;
+        }
+        int refusals = _state.UploadRejections.GetValueOrDefault(id) + 1;
+        if (refusals < MaxUploadRejections)
+        {
+            _state.UploadRejections[id] = refusals;
+            SaveState();
+            return;
+        }
+        _engine.MarkUploaded(id);   // removed from the local queue without being uploaded
+        _engine.RecordEvent(new(_time.GetUtcNow(), "upload_dropped", $"{table} row {id} refused {refusals} times (last HTTP {(int)code}); dropped"));
+        _state.UploadRejections.Remove(id);
+        SaveState();
+    }
+
+    private void SaveState()
+    {
+        var copy = new SyncState { RulesUpdatedAt = _state.RulesUpdatedAt, UploadRejections = new(_state.UploadRejections) };
+        Save(() => _store.SaveState(copy));
     }
 
     // ---------- HTTP ----------
@@ -303,13 +404,19 @@ public sealed class SyncEngine : IDisposable
         throw new SyncAbort(SyncOutcome.ServerError);
     }
 
-    private void Save(Action save)
+    /// <returns>Whether the save succeeded.</returns>
+    private bool Save(Action save)
     {
-        try { save(); }
+        try
+        {
+            save();
+            return true;
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             try { StoreError?.Invoke(ex); }
             catch (Exception) { }
+            return false;
         }
     }
 }

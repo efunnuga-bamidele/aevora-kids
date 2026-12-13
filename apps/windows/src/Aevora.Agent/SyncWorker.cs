@@ -13,7 +13,8 @@ public sealed class SyncWorker(AgentHost host, ILogger<SyncWorker> log) : Backgr
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
         var status = new WindowsDeviceStatus();
-        using var handler = new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) };
+        // Idle connections outlive the 60 s interval, so each cycle reuses the TLS connection instead of a new handshake.
+        using var handler = new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5), PooledConnectionIdleTimeout = TimeSpan.FromMinutes(5) };
         using var sync = new SyncEngine(host.Engine, new SyncFileStore(AgentHost.DataDir), handler, TimeProvider.System, status);
         sync.StoreError += ex => log.LogWarning(ex, "Could not save sync state; it stays in memory and is retried");
         SyncOutcome? last = null;

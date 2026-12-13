@@ -174,6 +174,28 @@ out the built-in defaults; nothing is fun, blocked (beyond the built-in list) or
 If `rules.json` already exists, the installer only adds `-ChildUser` to `child_accounts` when it is missing, and
 leaves everything else as it was.
 
+### App lists from the parent's app (server sync)
+
+Once the laptop is enrolled, the agent's sync (`SyncEngine` in `apps/windows/src/Aevora.Agent.Core/SyncEngine.cs`)
+reads the child's `rule_set.app_categories` from the server, which maps each program name to `always`, `study`, `fun`
+or `blocked`, and writes the result into `rules.json`.
+
+- **When any server list is non-empty, the server's lists replace all four local `apps` lists.** A program listed
+  only in the local file is no longer in any list (so its folder decides, as for any unlisted program). Entries with
+  another category are ignored. When every server list is empty (the parent has not set up the child yet), the local
+  lists stay as they are.
+- Everything else in `rules.json` (`child_accounts`, `schedule`, `blocked_domains`, `fun`, `offline_unlock_minutes`,
+  `time_zone`) is never changed by the sync.
+- The server rules are applied only when their `updated_at` differs from the last one applied (kept in
+  `sync_state.json`), or when the parent's app sends an `apply_rules` command. So a local edit of the `apps` lists
+  stays until the parent next changes the child's rules.
+
+**Parent commands run at most once.** The agent saves a command's id to `commands_run.json` before running it, and
+acknowledges an id it has already saved without running it again. If that file cannot be saved, the command is not
+run and not acknowledged, and is tried again at the next sync. If the agent stops (crash or power cut) after saving
+the id but before running the command, that command is lost: at the next sync it is acknowledged as `done` without
+having run. The parent sends it again if it did not take effect.
+
 ## `secrets.json`
 
 ```json
@@ -197,7 +219,7 @@ leaves everything else as it was.
 | Object | Owner | Access (inheritance from the parent folder turned off) |
 |---|---|---|
 | `%ProgramData%\Aevora` (folder) | Administrators | SYSTEM: Full control; Administrators: Full control; Users: Read & execute. Inherited by the files in it. |
-| `rules.json` and the agent's other data files (`ledger.json`, `requests.json`, `events.json`) | Administrators | Inherited from the folder only (no explicit entries). |
+| `rules.json` and the agent's other data files (`ledger.json`, `requests.json`, `events.json`, `commands_run.json`, `sync_state.json`) | Administrators | Inherited from the folder only (no explicit entries). |
 | `secrets.json` | Administrators | SYSTEM: Full control; Administrators: Full control. **Nothing else**, so a child account cannot read the secret. |
 
 The installer sets these, and the service sets them again at every start (`FolderSecurity.SecureDataFolder`), so a
