@@ -50,3 +50,4 @@ ul.history li:last-child { border-bottom: 0; }
 .line:first-of-type { border-top: 0; }
 .row.actions { justify-content: flex-start; margin-top: .35rem; }
 input[type=date], input[type=time], input[type=tel] { width: 100%; padding: .7rem; font-size: 1rem; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+input.otp { font: 700 1.6rem/1.2 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .3em; text-align: center; }

@@ -10,7 +10,8 @@ If data is short, download the laptop file once and copy it to the other laptop 
 ## 1. On your own phone: open Aevora Parent (once)
 
 1. Open **https://aevora-parent.vercel.app** in your phone's browser.
-2. Type your email address and tap **Send me a sign-in link**. Open the email and tap the link.
+2. Type your email address and tap **Send me a sign-in link**. Open the email and tap the link, or type the
+   6-digit code from the email into Aevora Parent.
 3. The first time, give your family a name and your name. Then add each child: name, class and subjects.
 4. Put it on your home screen: in Chrome tap the **⋮** menu, then **Install app** (on some phones it says
    **Add to Home screen**). A green **A** icon called **Aevora** appears; open it from there, like any app.
@@ -28,6 +29,29 @@ If your browser has no **Install app** button (this happens on some tablets), in
    **Allow from this source** (also called **Install unknown apps**), then go back and tap **Install**.
 4. Open **Aevora Parent** (the green **A** icon). Type your email address and tap **Send me a sign-in link**.
 5. Open the email on the same tablet or phone and tap the link. Aevora Parent opens, and you are signed in.
+
+### Sign in with a code (one-time change in Supabase)
+
+Aevora Parent can also sign you in with a 6-digit code from the sign-in email. This helps when the link opens in
+the wrong browser or app. For the code to appear in the email, change the email text once:
+
+1. Open the Supabase dashboard for the Aevora project, then **Authentication → Emails → Templates → Magic Link**
+   (on some versions: **Authentication → Email Templates → Magic Link**).
+2. Set **Subject** to: `Your Aevora Parent sign-in code`
+3. Replace everything in **Message body** with the text below, then tap **Save**.
+
+```html
+<h2>Sign in to Aevora Parent</h2>
+<p>Your sign-in code is:</p>
+<p style="font-size:28px;font-weight:bold;letter-spacing:6px">{{ .Token }}</p>
+<p>Type this code in Aevora Parent. Or tap this link on the phone or computer where you asked for it:</p>
+<p><a href="{{ .ConfirmationURL }}">Sign in to Aevora Parent</a></p>
+<p>The code and the link work once. If they have stopped working, ask for a new email.</p>
+<p>If you did not ask to sign in, ignore this email.</p>
+```
+
+4. Do the same in the **Confirm signup** template (it is sent the first time a new email address signs in).
+5. Check **Authentication → Sign In / Providers → Email**: **Email OTP Length** must be **6**.
 
 ---
 
