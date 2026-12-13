@@ -228,7 +228,7 @@ public class EngineTests
     {
         var store = new FlakyStore();
         var e = new AgentEngine(AgentRules.Parse(ChildRules), new FunLedger { Day = "2027-03-10", Balance = 1 }, [], Secret, store, Lagos);
-        ProcessInfo[] procs = [Proc("minecraft", pid: 1), Proc("roblox", pid: 2)];
+        ProcessInfo[] procs = [Proc("minecraft", pid: 101), Proc("roblox", pid: 102)];
 
         var first = e.Tick(Wed5pm, Step, procs, 999, Win);
         Assert.Equal(new[] { ProcessAction.Allow, ProcessAction.KillBlocked }, first);
