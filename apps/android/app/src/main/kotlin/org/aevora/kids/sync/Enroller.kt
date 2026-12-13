@@ -15,7 +15,7 @@ import java.io.IOException
 class Enroller(private val backend: Backend, private val settings: Settings) {
     enum class Outcome { ENROLLED, ALREADY_ENROLLED, BAD_CODE, TRY_LATER, OFFLINE, SERVER_ERROR, STORE_UNREADABLE }
 
-    fun enrol(rawCode: String, model: String): Outcome = synchronized(SyncLock) {
+    fun enrol(rawCode: String, model: String): Outcome = run {
         // First enrolment wins: a phone holding secrets (or whose store cannot be read) never enrols again.
         when (settings.enrolmentState) {
             EnrolmentState.ENROLLED -> return Outcome.ALREADY_ENROLLED

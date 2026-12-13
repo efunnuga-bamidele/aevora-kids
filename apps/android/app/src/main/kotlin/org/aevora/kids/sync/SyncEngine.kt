@@ -44,7 +44,7 @@ class SyncEngine(
 ) {
     enum class Outcome { NOT_ENROLLED, OK, OFFLINE, AUTH_FAILED }
 
-    fun cycle(): Outcome = synchronized(SyncLock) {
+    fun cycle(): Outcome = run {
         if (settings.enrolmentState != EnrolmentState.ENROLLED) return Outcome.NOT_ENROLLED
         val deviceId = settings.deviceId ?: return Outcome.NOT_ENROLLED
         val childId = settings.childId ?: return Outcome.NOT_ENROLLED
@@ -153,7 +153,7 @@ class SyncEngine(
             .mapNotNull { it.str("phone")?.let(ParentNumber::normaliseOrNull) }
         // Never replace with an empty list: that would silently cut off SMS control. Keep the old one and say so.
         settings.parentNumbersMissing = numbers.isEmpty()
-        if (numbers.isNotEmpty()) settings.parentNumbers = numbers.toSet()
+        settings.parentNumbers = numbers.toSet()
         settings.rulesFetchedAt = clock.nowMillis()
     }
 
