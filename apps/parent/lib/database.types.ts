@@ -31,6 +31,13 @@ export type Database = {
         { id: string; device_id: string; kind: string; payload: Json; signature: string; status: string; created_at: string; done_at: string | null },
         { id: string; device_id: string; kind: string; payload: Json; signature: string }
       >;
+      request: Table<{ id: string; child_id: string; kind: string; detail: Record<string, unknown>; status: string; decided_by: string | null; created_at: string; decided_at: string | null }>;
+      data_rule: Table<
+        { id: string; child_id: string; kind: string; network: string; app: string | null; on_date: string | null; weekday: number | null; limit_mb: number | null; time_window: { from: string; to: string } | null },
+        { child_id: string; kind: string; network?: string; app?: string | null; on_date?: string | null; weekday?: number | null; limit_mb?: number | null; time_window?: { from: string; to: string } | null }
+      >;
+      data_usage: Table<{ id: string; child_id: string; device_id: string; day: string; app: string; network: string; bytes: number }>;
+      parent_number: Table<{ id: string; family_id: string; phone: string; can_send_sms_commands: boolean }, { family_id: string; phone: string; can_send_sms_commands?: boolean }>;
     };
     Views: { [_ in never]: never };
     Functions: {

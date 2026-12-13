@@ -1,0 +1,72 @@
+// Pure helpers for the Requests page. No I/O, so it is unit-tested (tests/requests.test.ts).
+
+export const REQUEST_KINDS = ["more_time", "install_app", "skip_topic", "more_data", "reply_whatsapp"] as const;
+export type RequestKind = (typeof REQUEST_KINDS)[number];
+
+export const REQUEST_KIND_LABELS: Record<RequestKind, string> = {
+  more_time: "More screen time",
+  install_app: "Install an app",
+  skip_topic: "Skip a topic",
+  more_data: "More mobile data",
+  reply_whatsapp: "Reply on WhatsApp",
+};
+
+export const kindLabel = (kind: string) => REQUEST_KIND_LABELS[kind as RequestKind] ?? kind;
+
+type Detail = Record<string, unknown>;
+const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+const int = (v: unknown) => (typeof v === "number" && Number.isInteger(v) ? v : typeof v === "string" && /^\d+$/.test(v) ? Number(v) : null);
+
+/** Device command to send when a request is approved, or null if approval needs no command. */
+export type ApprovalCommand = { kind: "bonus"; input: { minutes: number } } | { kind: "data"; input: { mode: "add"; mb: number } };
+
+export const DEFAULT_BONUS_MINUTES = 30;
+export const DEFAULT_BONUS_MB = 50;
+
+/**
+ * more_time -> `bonus` with detail.minutes (default 30), more_data -> `data add` with detail.mb (default 50).
+ * Amounts are kept inside what a device accepts (DEVICE_SYNC 4: minutes 1-240, mb 1-2048).
+ */
+export function approvalCommand(kind: string, detail: Detail | null): ApprovalCommand | null {
+  const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
+  if (kind === "more_time") return { kind: "bonus", input: { minutes: clamp(int(detail?.minutes) ?? DEFAULT_BONUS_MINUTES, 1, 240) } };
+  if (kind === "more_data") return { kind: "data", input: { mode: "add", mb: clamp(int(detail?.mb) ?? DEFAULT_BONUS_MB, 1, 2048) } };
+  return null;
+}
+
+/** The request's detail in plain words, e.g. "30 minutes · I finished my maths". */
+export function describeDetail(kind: string, detail: Detail | null): string {
+  const d = detail ?? {};
+  const parts: string[] = [];
+  if (kind === "more_time") parts.push(`${int(d.minutes) ?? DEFAULT_BONUS_MINUTES} minutes`);
+  if (kind === "more_data") parts.push(`${int(d.mb) ?? DEFAULT_BONUS_MB} MB`);
+  const app = str(d.app_name) ?? str(d.app);
+  if (app) parts.push(app);
+  const topic = str(d.topic_title) ?? str(d.topic);
+  if (topic) parts.push(topic);
+  const contact = str(d.contact) ?? str(d.to);
+  if (contact) parts.push(`to ${contact}`);
+  const note = str(d.reason) ?? str(d.message) ?? str(d.note);
+  if (note) parts.push(`“${note}”`);
+  return parts.join(" · ");
+}
+
+/** "just now", "5 min ago", "3 h ago", "2 days ago". */
+export function timeAgo(iso: string, now: Date): string {
+  const s = Math.max(0, Math.floor((now.getTime() - new Date(iso).getTime()) / 1000));
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  const days = Math.floor(s / 86400);
+  return days === 1 ? "1 day ago" : `${days} days ago`;
+}
+
+export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The Approve/Deny form: fields id and decision (approve | deny). */
+export function parseDecision(form: FormData): { id: string; status: "approved" | "denied" } | null {
+  const id = String(form.get("id") ?? "");
+  const decision = String(form.get("decision") ?? "");
+  if (!UUID_RE.test(id) || (decision !== "approve" && decision !== "deny")) return null;
+  return { id, status: decision === "approve" ? "approved" : "denied" };
+}
