@@ -397,7 +397,11 @@ Set-ItemProperty -LiteralPath $RunKey -Name 'AevoraTray' -Value ('"' + $TrayExe 
 # 9. Start and report.
 # ---------------------------------------------------------------------------------------------------------------
 Write-Step "Starting the $ServiceName service"
-Start-Service -Name $ServiceName
+# Start-Service would wait forever if the service hung while starting; wait at most 60 seconds instead.
+$starting = Get-Service -Name $ServiceName
+$starting.Start()
+try { $starting.WaitForStatus('Running', [TimeSpan]::FromSeconds(60)) }
+catch { throw "The $ServiceName service did not start within 60 seconds (status: $((Get-Service -Name $ServiceName).Status)). See Event Viewer, Windows Logs, Application." }
 $service = Get-Service -Name $ServiceName
 
 Write-Host ''

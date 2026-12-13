@@ -67,9 +67,23 @@ jobs:
           Copy-Item apps/windows/install/*.ps1 publish/
       - name: Install and uninstall on the runner (smoke test, Windows PowerShell 5.1)
         shell: powershell
+        timeout-minutes: 15
         run: |
           $ErrorActionPreference = 'Stop'
           function Check([bool] $ok, [string] $what) { if (-not $ok) { throw "FAILED: $what" }; Write-Host "ok: $what" }
+          # Start-Service waits forever while a service stays in StartPending; this waits at most 60 s and shows why.
+          function Start-AgentBounded {
+            $svc = Get-Service AevoraAgent
+            $svc.Start()
+            try { $svc.WaitForStatus('Running', [TimeSpan]::FromSeconds(60)) }
+            catch {
+              Write-Host "AevoraAgent did not reach Running: $((Get-Service AevoraAgent).Status)"
+              Get-WinEvent -LogName Application -MaxEvents 40 -ErrorAction SilentlyContinue |
+                Where-Object { $_.ProviderName -match 'Aevora|\.NET Runtime|Application Error' } |
+                ForEach-Object { Write-Host "[$($_.TimeCreated)] $($_.ProviderName): $($_.Message)" }
+              throw 'FAILED: service start timed out'
+            }
+          }
           $user = 'aevorasmoke'
           $secret = -join (1..40 | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) })
           $password = ConvertTo-SecureString ('Aa1!' + [guid]::NewGuid().ToString('N')) -AsPlainText -Force
@@ -174,7 +188,9 @@ jobs:
           }
 
           # The installer takes the folder over (takeown + icacls /reset), deletes and recreates it.
+          Write-Host 'step: plant deny folder before install'
           New-DenyFolder
+          Write-Host 'step: install over the deny folder'
           & ./publish/install.ps1 -ChildUser $user -TotpSecretHex $secret
           Check-SecureDataFolder 'installer'
           Check ((Get-Service AevoraAgent).Status -eq 'Running') 'installer: service running after replacing a deny-ACL folder'
@@ -183,8 +199,10 @@ jobs:
           Stop-Service AevoraAgent -Force
           Get-Process -Name 'Aevora.Agent' -ErrorAction SilentlyContinue | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue
           Remove-Item -LiteralPath $dataDir -Recurse -Force
+          Write-Host 'step: plant deny folder before a bare service start'
           New-DenyFolder
-          Start-Service AevoraAgent
+          Write-Host 'step: start service over the deny folder'
+          Start-AgentBounded
           for ($i = 0; $i -lt 30 -and (Test-Path (Join-Path $dataDir 'sub')); $i++) { Start-Sleep 1 }
           Start-Sleep 3
           Check ((Get-Service AevoraAgent).Status -eq 'Running') 'service: still running after replacing a deny-ACL folder'
