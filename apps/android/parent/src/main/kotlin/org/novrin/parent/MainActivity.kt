@@ -24,6 +24,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import org.novrin.parent.update.Updater
 
 /**
@@ -41,6 +42,9 @@ class MainActivity : Activity() {
     private lateinit var errorText: TextView
     private lateinit var retry: Button
     private lateinit var updater: Updater
+
+    /** Pull down at the top of a page to reload it. */
+    private var swipe: SwipeRefreshLayout? = null
 
     /** The page whose main-frame load failed; Retry loads it again. */
     private var failedUrl: String? = null
@@ -60,8 +64,15 @@ class MainActivity : Activity() {
 
         val webView = createWebView() ?: return
         web = webView
+        val refresher = SwipeRefreshLayout(this).apply {
+            // Only a pull at the very top of the page reloads; anywhere else it scrolls the page as usual.
+            setOnChildScrollUpCallback { _, _ -> webView.scrollY > 0 || webView.canScrollVertically(-1) }
+            setOnRefreshListener { webView.reload() }
+            addView(webView, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+        swipe = refresher
         findViewById<FrameLayout>(R.id.web_container).addView(
-            webView, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+            refresher, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
         )
         retry.setOnClickListener { retryLoad() }
 
@@ -121,6 +132,7 @@ class MainActivity : Activity() {
         }
 
         override fun onPageFinished(view: WebView, url: String?) {
+            swipe?.isRefreshing = false
             if (failedUrl == null) {
                 errorView.visibility = View.GONE
                 view.visibility = View.VISIBLE
@@ -128,6 +140,7 @@ class MainActivity : Activity() {
         }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+            if (request.isForMainFrame) swipe?.isRefreshing = false
             if (!request.isForMainFrame) return
             failedUrl = request.url.toString()
             view.visibility = View.INVISIBLE
