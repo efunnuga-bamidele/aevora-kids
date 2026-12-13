@@ -85,7 +85,15 @@ jobs:
             }
           }
           $user = 'aevorasmoke'
-          $secret = -join (1..40 | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) })
+          # A prepared secrets file (test-only -SecretsFile), so the smoke test never uses a real setup code.
+          function New-Hex([int] $n) { -join (1..$n | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) }) }
+          $deviceId = [guid]::NewGuid().ToString()
+          $commandKey = New-Hex 64
+          $totp = New-Hex 40
+          $secretsFile = Join-Path $env:RUNNER_TEMP 'aevora-secrets.json'
+          @{ device_id = $deviceId; child_id = [guid]::NewGuid().ToString(); email = "device-$deviceId@devices.aevora.invalid"
+             password = New-Hex 43; hotp_secret_hex = New-Hex 40; totp_secret_hex = $totp; command_key_hex = $commandKey
+             parent_numbers = @('+2348031234567'); time_zone = 'Africa/Lagos' } | ConvertTo-Json | Set-Content -Path $secretsFile -Encoding ASCII
           $password = ConvertTo-SecureString ('Aa1!' + [guid]::NewGuid().ToString('N')) -AsPlainText -Force
           $installDir = 'C:\Program Files\Aevora'
           $dataDir = Join-Path $env:ProgramData 'Aevora'
@@ -96,10 +104,21 @@ jobs:
           New-LocalUser -Name 'aevoraadmin' -Password $password | Out-Null
           Add-LocalGroupMember -SID 'S-1-5-32-544' -Member 'aevoraadmin'
           $refused = $false
-          try { & ./publish/install.ps1 -ChildUser 'aevoraadmin' -TotpSecretHex $secret } catch { $refused = $_.Exception.Message -like '*is an administrator*' }
+          try { & ./publish/install.ps1 -ChildUser 'aevoraadmin' -SecretsFile $secretsFile } catch { $refused = $_.Exception.Message -like '*is an administrator*' }
           Check $refused 'admin child account refused'
           Check (-not (Get-Service AevoraAgent -ErrorAction SilentlyContinue)) 'nothing installed after refusal'
           Remove-LocalUser -Name 'aevoraadmin'
+
+          # Not enrolled and no setup code, or a code that is not 8 digits: refused before anything is installed (and
+          # before any network call).
+          foreach ($case in @(@{ args = @{}; expect = '*not enrolled yet*'; what = 'no setup code' },
+                              @{ args = @{ EnrolCode = '1234 567' }; expect = '*must be 8 digits*'; what = 'a 7-digit setup code' })) {
+            $refused = $false
+            $installArgs = $case.args
+            try { & ./publish/install.ps1 -ChildUser $user -ChildPassword $password @installArgs } catch { $refused = $_.Exception.Message -like $case.expect; Write-Host "refused: $($_.Exception.Message)" }
+            Check $refused "$($case.what) refused"
+            Check (-not (Get-Service AevoraAgent -ErrorAction SilentlyContinue) -and -not (Get-LocalUser -Name $user -ErrorAction SilentlyContinue) -and -not (Test-Path $dataDir)) "nothing installed after $($case.what)"
+          }
 
           # A junction planted at the data folder before installation is removed (not followed) and replaced.
           $planted = Join-Path $env:TEMP 'aevora-planted'
@@ -108,9 +127,10 @@ jobs:
           New-Item -ItemType Junction -Path $dataDir -Target $planted | Out-Null
           $plantedSddl = (Get-Acl $planted).Sddl + '|' + (Get-Acl (Join-Path $planted 'keep.txt')).Sddl
 
-          # Install twice: first run creates the account, second run must be a clean no-op repair.
-          & ./publish/install.ps1 -ChildUser $user -ChildPassword $password -TotpSecretHex $secret
-          & ./publish/install.ps1 -ChildUser $user -TotpSecretHex $secret
+          # Install twice: first run creates the account and enrols, second run must be a clean no-op repair that keeps
+          # secrets.json and needs no setup code (codes work once).
+          & ./publish/install.ps1 -ChildUser $user -ChildPassword $password -SecretsFile $secretsFile
+          & ./publish/install.ps1 -ChildUser $user
 
           $sid = (Get-LocalUser -Name $user).SID.Value
           Check (-not (Get-LocalGroupMember -SID 'S-1-5-32-544' | Where-Object { $_.SID.Value -eq $sid })) 'child is not an administrator'
@@ -132,7 +152,9 @@ jobs:
           $secretsAcl = Get-Acl (Join-Path $dataDir 'secrets.json')
           $who = @($secretsAcl.Access | ForEach-Object { $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value } | Sort-Object -Unique)
           Check ($secretsAcl.AreAccessRulesProtected -and (($who -join ',') -eq 'S-1-5-18,S-1-5-32-544')) "secrets.json readable by SYSTEM and Administrators only ($($who -join ','))"
-          Check ((Get-Content (Join-Path $dataDir 'secrets.json') -Raw | ConvertFrom-Json).totp_secret_hex -eq $secret) 'secret written'
+          $written = Get-Content (Join-Path $dataDir 'secrets.json') -Raw | ConvertFrom-Json
+          Check ($written.device_id -eq $deviceId -and $written.totp_secret_hex -eq $totp) 'secrets.json kept from the first install (device_id, totp_secret_hex)'
+          Check ($written.command_key_hex -eq $commandKey -and $secretsAcl.AreAccessRulesProtected -and (($who -join ',') -eq 'S-1-5-18,S-1-5-32-544')) 'secrets.json holds command_key_hex and has the protected ACL'
           Check (-not ((Get-Item $dataDir -Force).Attributes -band [System.IO.FileAttributes]::ReparsePoint)) 'planted junction replaced by a real data folder'
           Check (Test-Path (Join-Path $planted 'keep.txt')) 'junction target left untouched'
           Check (((Get-Acl $planted).Sddl + '|' + (Get-Acl (Join-Path $planted 'keep.txt')).Sddl) -eq $plantedSddl) 'junction target ACLs unchanged'
@@ -215,7 +237,7 @@ jobs:
           New-DenyFolder
           $markerBefore = Get-MarkerSddl; $asideBefore = (Get-Aside).Count
           Write-Host 'step: install over the deny folder'
-          & ./publish/install.ps1 -ChildUser $user -TotpSecretHex $secret
+          & ./publish/install.ps1 -ChildUser $user -SecretsFile $secretsFile
           Check-SecureDataFolder 'installer'
           Check-Aside 'installer' $asideBefore
           Check-Marker 'installer' $markerBefore
@@ -259,6 +281,7 @@ jobs:
           Check (-not (Test-Path $dataDir)) 'data folder removed again'
           Remove-Item -LiteralPath $planted -Recurse -Force
           Remove-Item -LiteralPath $marker -Recurse -Force
+          Remove-Item -LiteralPath $secretsFile -Force
       - uses: actions/upload-artifact@v7
         with:
           name: aevora-windows-win-x64

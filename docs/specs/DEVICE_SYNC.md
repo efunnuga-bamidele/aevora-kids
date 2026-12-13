@@ -47,7 +47,7 @@ Where the code comes from:
 - **Android:** the provisioning QR's admin extras carry `aevora.enrol_code` (and no secrets any more). If
   enrolment fails during setup (no internet), the status screen offers "Enter setup code" (works once, until
   enrolled). The adb fallback uses the same screen.
-- **Windows:** `install.ps1 -EnrolCode 12345678` (replaces `-TotpSecretHex`); the installer calls the function and
+- **Windows:** `install.ps1 -EnrolCode 12345678` (replaces the old raw-secret parameter); the installer calls the function and
   writes `secrets.json`. If offline, the installer fails with a clear message; nothing half-installed.
 
 ## 2. Device session

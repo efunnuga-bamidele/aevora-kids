@@ -11,10 +11,11 @@ You need:
   you install from. The children must never have an administrator account.
 - **The child's Windows account name** (for example `tobi`). If the child does not have an account yet, the
   installer creates one as a standard user; you choose its password.
-- **The laptop's offline unlock secret:** 40 characters made of `0`–`9` and `a`–`f`. It is the same secret your
-  parent app uses to make the 6-digit unlock codes for this laptop. In this early version, whoever set up your
-  family's Aevora account gives it to you; later the laptop will receive it by itself when it is linked to your
-  account. Keep it private: anyone who has it can make unlock codes.
+- **A setup code from Aevora Parent:** in the Aevora Parent app open **Devices**, tap **Add device**, pick the
+  child and **Windows**. The app shows an 8-digit code such as `1234 5678`. It is valid for **30 minutes** and works
+  **once**, so get it just before you run the installer. The installer uses it to link the laptop to your family
+  and receive the laptop's keys (stored in a file only administrators can read).
+- **Internet on the laptop** while the installer runs.
 
 ## Install
 
@@ -37,21 +38,42 @@ You need:
    cd "$env:USERPROFILE\Downloads\aevora-windows-win-x64"
    ```
 
-6. **Run the installer** as one line. Put in your child's account name and the laptop's secret:
+6. **Run the installer** as one line. Put in your child's account name and the setup code (keep the quotes):
 
    ```powershell
-   Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force; .\install.ps1 -ChildUser tobi -ChildPassword (Read-Host -AsSecureString "Password for tobi") -TotpSecretHex 0123456789abcdef0123456789abcdef01234567
+   Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force; .\install.ps1 -ChildUser tobi -ChildPassword (Read-Host -AsSecureString "Password for tobi") -EnrolCode "1234 5678"
    ```
 
    - PowerShell asks for the child's password; type it (nothing shows while you type) and press Enter.
    - If the child's account **already exists**, leave out `-ChildPassword (...)`. Its password is not changed.
+   - The code can be typed with or without the space. The installer checks all the local things first, then sends
+     the code, and only installs once the code has been accepted.
    - `Set-ExecutionPolicy -Scope Process ...` only lets this one PowerShell window run the installer; it changes
      nothing else.
-   - **Another child on the same laptop:** run the same line again with that child's name and the same secret.
+   - **Another child on the same laptop:** run the same line again with that child's name and without
+     `-EnrolCode "..."`: the laptop is already linked (see [Running the installer again](#running-the-installer-again)).
 
 7. The installer prints a summary ending with `Aevora Kids is installed.` If it stops with a red message instead,
    read the message: it says what to fix (for example, a child account that is an administrator must first be
-   changed to **Standard User** in Settings > Accounts > Other users).
+   changed to **Standard User** in Settings > Accounts > Other users). Nothing is installed when it stops before
+   the setup code is accepted. The messages about the setup code are:
+
+   | Message | What to do |
+   |---|---|
+   | `That setup code is wrong or has expired. Get a new one in Aevora Parent → Devices.` | Check the digits, or get a new code (codes last 30 minutes and work once) and run the line again. |
+   | `Too many tries; wait 10 minutes.` | Too many wrong codes were tried. Wait 10 minutes, then run the line again. |
+   | `This laptop needs internet for setup.` | Connect the laptop to Wi-Fi and run the line again. The code is not used up. |
+   | `The setup code must be 8 digits ...` | Copy the code again; keep the quotes around it. |
+   | `This laptop is not enrolled yet ...` | Add `-EnrolCode "<code>"` with a code from Aevora Parent. |
+
+## Running the installer again
+
+Running the installer again (to repair or upgrade, or for another child) keeps the laptop's link to your family:
+if `C:\ProgramData\Aevora\secrets.json` from an earlier run is there, it is kept and no setup code is needed or
+used (`-EnrolCode` can be left out; a code you add anyway is ignored, with a warning). After an **uninstall** that
+file is gone, so installing again needs a new setup code. If the data folder was not made by the installer (for
+example a child created it before installation), it is moved aside, its contents are not trusted, and a new code
+is needed.
 
 ## Check that it worked
 
@@ -109,7 +131,8 @@ In PowerShell opened with **Run as administrator**, in the unzipped folder:
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force; .\uninstall.ps1
 ```
 
-This removes everything listed below, including the rules and the fun-time balance. The child's Windows account is
+This removes everything listed below, including the rules, the fun-time balance and the laptop's keys (to install
+again you need a new setup code). The child's Windows account is
 kept, because deleting it would also delete the child's files; to delete it as well, run
 `Remove-LocalUser -Name tobi`.
 
@@ -124,10 +147,22 @@ The script uses only Windows PowerShell 5.1 built-ins (`Microsoft.PowerShell.Loc
 
 - The process is elevated (member of Administrators with an elevated token), and 64-bit.
 - `agent\Aevora.Agent.exe` and `tray\Aevora.Tray.exe` exist next to the script.
-- `-TotpSecretHex` is exactly 40 hexadecimal characters.
+- `-EnrolCode`, if given, is 8 digits once spaces are removed.
 - `-ChildUser` is not the account running the script.
 - If `-ChildUser` exists, it is **not** a direct member of the local Administrators group (checked by SID). The
   script refuses rather than demoting the account. If it does not exist, `-ChildPassword` was given.
+- **Enrolment**, last, so a refused install does not use up the code. If `%ProgramData%\Aevora` passes the
+  data-folder trust checks (row 4) and its `secrets.json` is JSON with a non-empty `device_id`, that file is kept
+  and nothing is sent. Otherwise `-EnrolCode` is required and the script calls
+  `POST https://thvgyskqesvrnzcjzviw.supabase.co/functions/v1/enrol-device` (header `apikey` = the public
+  publishable key, `$SupabaseKey` at the top of the script; TLS 1.2) with
+  `{"code": "<8 digits>", "platform": "windows", "model": "<Win32_ComputerSystem.Model>"}`, as in
+  [specs/DEVICE_SYNC.md](specs/DEVICE_SYNC.md) section 1. HTTP 400 → "That setup code is wrong or has expired...",
+  429 → "Too many tries; wait 10 minutes.", no response → "This laptop needs internet for setup.". The answer must
+  hold `device_id, child_id, email, password, hotp_secret_hex, totp_secret_hex, command_key_hex, parent_numbers,
+  time_zone`.
+- `-SecretsFile <path>` (**for CI and testing only**) replaces the call: the given file, which must be JSON with a
+  `device_id`, is copied instead. It cannot be combined with `-EnrolCode`, and an existing enrolment still wins.
 
 **Changes**, in order:
 
@@ -137,7 +172,7 @@ The script uses only Windows PowerShell 5.1 built-ins (`Microsoft.PowerShell.Loc
 | 2 | Stop the old version | If the `AevoraAgent` service exists it is stopped; running `Aevora.Tray` processes (all sessions) are closed, so their files can be replaced. |
 | 3 | Program folder | `-InstallDir` (default `C:\Program Files\Aevora`) created. ACL: owner Administrators, inheritance off, SYSTEM and Administrators Full control, Users Read & execute, inherited by everything inside. `agent\*` copied to `<InstallDir>\Agent`, `tray\*` to `<InstallDir>\Tray`; every file and folder inside reset to inherit only (owner Administrators); the Mark-of-the-Web (`Zone.Identifier` stream) removed with `Unblock-File`. Refused if the folder is a junction or symbolic link. |
 | 4 | Data folder | `%ProgramData%\Aevora` created. ACL: owner Administrators, inheritance off, SYSTEM and Administrators Full control only, inherited by the files (the same ACL the service re-applies at every start). Every file in it except `secrets.json` and `rules.json` reset to inherit only, owner Administrators. An existing folder that is not ours (not owned by SYSTEM or Administrators, a link inside it, or itself a junction, symbolic link or file: a child may have created it before installation) is never walked or changed inside, because a child could swap it or something in it for a junction to a system folder. The installer and the service open the item at that name once, without following links, and work only through that handle: a link or file is deleted by name (a link's target is untouched); a real folder gets owner Administrators and a SYSTEM + Administrators ACL on itself only, and is renamed aside, unopened, to `%ProgramData%\Aevora.untrusted-<UTC time>`; then a new folder is created. The service records a `tamper` event naming the renamed folder. Check what is in it, then delete it. |
-| 5 | `secrets.json` | `%ProgramData%\Aevora\secrets.json` = `{ "totp_secret_hex": "<secret in lower case>" }` (UTF-8, no BOM). ACL set on the empty file before the secret is written: owner Administrators, inheritance off, **SYSTEM and Administrators Full control only**. Overwritten on every run. |
+| 5 | `secrets.json` | `%ProgramData%\Aevora\secrets.json` = every field of the enrolment answer (or the `-SecretsFile` contents), UTF-8 without BOM. ACL set on the empty file before the secrets are written: owner Administrators, inheritance off, **SYSTEM and Administrators Full control only**; the file is written in place (never replaced by a moved file), so it keeps that ACL, which is re-applied afterwards. An existing enrolled file (see the checks above) is kept as it is and only its ACL re-applied. |
 | 6 | `rules.json` | If missing: the default file shown in [WINDOWS_RULES_FORMAT.md](WINDOWS_RULES_FORMAT.md#the-default-file-written-by-the-installer) with `child_accounts: ["<ChildUser>"]`. If present and the child is not in `child_accounts`: the child is appended and the file rewritten (formatting is not preserved). If present but not readable by Windows PowerShell's `ConvertFrom-Json` (for example it has comments): left unchanged, with a warning. |
 | 7 | Service | `AevoraAgent`, display name "Aevora Kids Agent", program `"<InstallDir>\Agent\Aevora.Agent.exe"` (quoted). Created with `New-Service`, or for an existing service the program path updated with `Win32_Service.Change`. Then `sc.exe config AevoraAgent start= auto obj= LocalSystem` (automatic start, delayed start off, runs as LocalSystem). |
 | 8 | Recovery | `sc.exe failure AevoraAgent reset= 86400 actions= restart/5000/restart/5000/restart/5000` (restart 5 s after each failure; count resets after a day) and `sc.exe failureflag AevoraAgent 1` (the same actions when the service stops itself with an error code). |
