@@ -1,5 +1,6 @@
 package org.novrin.kids.sms
 
+import org.novrin.kids.data.DataDecisions
 import org.novrin.kids.policy.DeviceActions
 import org.novrin.kids.rules.Codes
 import org.novrin.kids.rules.ParseStatus
@@ -59,10 +60,15 @@ class SmsCommandProcessor(
             SmsCommand.LOCK -> actions.lock()
             SmsCommand.UNLOCK -> actions.unlock()
             SmsCommand.BEDTIME -> actions.startBedtime()
+            // Parsed: ON, OFF or +N with N 1..2048 (today's bonus, Africa/Lagos).
+            SmsCommand.DATA -> when (val a = parsed.argument!!) {
+                "ON" -> settings.dataOff = false
+                "OFF" -> settings.dataOff = true
+                else -> settings.addDataBonus(DataDecisions.lagosDate(now()), a.removePrefix("+").toLong())
+            }
             // TODO(slice: learn-to-earn ledger): BONUS adds a reward_ledger entry.
-            // TODO(slice: VPN data firewall): DATA +N / ON / OFF feeds the data decision.
             // TODO(slice: SMS status reply): STATUS texts a short status back to this parent number only.
-            SmsCommand.BONUS, SmsCommand.DATA, SmsCommand.STATUS ->
+            SmsCommand.BONUS, SmsCommand.STATUS ->
                 settings.recordPending(now(), command.name, parsed.argument)
         }
         return Outcome.Executed(command, parsed.argument)
