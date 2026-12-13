@@ -1,7 +1,7 @@
 # Installing Aevora Kids on a Windows laptop
 
-This guide is for the parent. It takes about 10 minutes. You install once per laptop; a laptop shared by several
-children gets one run of the installer per child.
+This guide is for the parent. It takes about 10 minutes. You install once per laptop, and each laptop
+belongs to one child (the setup code you get in Aevora Parent is for that child).
 
 ## Before you start
 
