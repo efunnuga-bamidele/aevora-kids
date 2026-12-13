@@ -82,10 +82,13 @@ sealed interface Decision {
     data class Update(val tag: String, val apkName: String, val apkUrl: String, val sumsUrl: String) : Decision
 }
 
-/** Whether to install [release] over the installed [installedVersionName]. */
+/** Whether to install [release] over the installed [installedVersionName]. Only plain vMAJOR.MINOR.PATCH tags are targets. */
 fun decide(installedVersionName: String, release: Release): Decision {
     val installed = Version.parseName(installedVersionName) ?: return Decision.Skip("installed version '$installedVersionName' is not MAJOR.MINOR.PATCH")
     val offered = Version.parseTag(release.tag) ?: return Decision.Skip("release tag '${release.tag}' is not vMAJOR.MINOR.PATCH")
+    // v0.2.0-rc1 builds as versionName 0.2.0, so a phone that installed it would never take the final v0.2.0.
+    // The release workflow marks such tags as prereleases; this holds if one is published as the latest anyway.
+    if ('-' in release.tag) return Decision.Skip("release tag '${release.tag}' is a prerelease")
     if (offered <= installed) return Decision.UpToDate
     val apkName = apkAssetName(release.tag)
     val apkUrl = release.assets[apkName] ?: return Decision.Skip("release ${release.tag} has no $apkName")

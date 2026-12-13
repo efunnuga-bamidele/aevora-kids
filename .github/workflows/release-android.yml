@@ -58,6 +58,8 @@ jobs:
       # Stops here, before building, on a tag without a numeric MAJOR.MINOR.PATCH.
       - name: Version from tag
         id: version
+        # Explicit bash runs with pipefail, so a tag the script rejects fails the step despite the tee.
+        shell: bash
         run: |
           ../../scripts/android-version.sh --self-test
           ../../scripts/android-version.sh "$TAG" | tee -a "$GITHUB_OUTPUT"
@@ -145,8 +147,12 @@ jobs:
             gh release create "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" \
               --draft --prerelease --target "$GITHUB_SHA" --title "Aevora Kids Android $TAG" --notes "$notes"
           else
+            # A suffixed tag (v0.2.0-rc1) is a prerelease, as in the Windows workflow: never "latest", so phones
+            # do not install it (its versionName 0.2.0 would block the final v0.2.0).
+            pre=()
+            case "$TAG" in *-*) pre=(--prerelease) ;; esac
             # If Windows created it in the meantime, add to it instead.
-            gh release create "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" \
+            gh release create "$TAG" "${files[@]}" "${pre[@]}" --repo "$GITHUB_REPOSITORY" \
               --verify-tag --title "Aevora Kids Android $TAG" --notes "$notes" ||
               gh release upload "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
           fi

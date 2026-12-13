@@ -36,15 +36,22 @@ class UpdateCheckTest {
     fun `a newer release with both assets is an update`() {
         val d = decide("0.1.1", full("v0.1.2"))
         assertEquals(Decision.Update("v0.1.2", "AevoraKids-Android-v0.1.2.apk", "https://dl/AevoraKids-Android-v0.1.2.apk", "https://dl/$SUMS_ASSET"), d)
-        assertTrue(decide("0.1.1", full("v0.2.0-rc1")) is Decision.Update)
         assertTrue(decide("0.9.9", full("v0.10.0")) is Decision.Update)
     }
 
     @Test
     fun `equal or older releases are up to date`() {
         assertEquals(Decision.UpToDate, decide("0.1.1", full("v0.1.1")))
-        assertEquals(Decision.UpToDate, decide("0.1.2", full("v0.1.2-rc1")))
         assertEquals(Decision.UpToDate, decide("0.2.0", full("v0.1.9")))
+    }
+
+    @Test
+    fun `a suffixed tag is never an update target, even when it is the latest release`() {
+        // v0.2.0-rc1 builds as 0.2.0: a phone that took it would never move on to the final v0.2.0.
+        for (tag in listOf("v0.2.0-rc1", "v0.10.0-beta.2", "v1.0.0-smoke", "v0.1.2-rc1")) {
+            assertEquals(Decision.Skip("release tag '$tag' is a prerelease"), decide("0.1.1", full(tag)), tag)
+        }
+        assertTrue(decide("0.1.1", full("v0.2.0")) is Decision.Update)
     }
 
     @Test
