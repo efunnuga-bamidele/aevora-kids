@@ -36,6 +36,7 @@ class UpdaterTest {
     private var deviceOwner = true
     private var unmetered = true
     private var installerAction: () -> Unit = {}
+    private var downloaderAction: () -> Unit = {}
     private val log = mutableListOf<String>()
 
     private val installApps = Protection.INSTALL_APPS.restriction
@@ -48,7 +49,7 @@ class UpdaterTest {
 
     private fun updater(version: String = "0.1.1", client: HttpClient = http) = Updater(
         http = client,
-        downloader = { url, dest -> downloads += url; dest.writeBytes(served) },
+        downloader = { url, dest -> downloaderAction(); downloads += url; dest.writeBytes(served) },
         installer = { apk -> installerAction(); installed += apk.readBytes() },
         installedVersionName = version,
         cacheDir = File(dir, "cache"),
@@ -291,6 +292,36 @@ class UpdaterTest {
         assertEquals(Updater.Outcome.BUSY, updater().run())
         assertEquals(requests, http.requests.size)
         assertEquals(1, downloads.size)
+        assertTrue(installApps in gateway.restrictions)
+    }
+
+    @Test
+    fun `setup mode's re-apply waits while an update runs in this process, before its lift too`() {
+        var fromSetupMode: Boolean? = null
+        downloaderAction = { fromSetupMode = Updater.unlessUpdating { restriction.reapplyUnlessInstalling() } }
+        // Cleared by hand: a re-apply would set it again.
+        gateway.restrictions -= installApps
+        assertEquals(Updater.Outcome.INSTALL_COMMITTED, updater().run())
+        assertEquals(false, fromSetupMode)
+        assertFalse(gateway.uninstallBlockedFlag)
+        assertFalse(installApps in gateway.restrictions)
+        // And the lock is released afterwards.
+        assertTrue(Updater.unlessUpdating { true })
+    }
+
+    @Test
+    fun `a fresh lift with no session yet is an install in progress, so setup mode's re-apply leaves it lifted`() {
+        restriction.lift()
+        assertTrue(restriction.installInProgress())
+        assertFalse(Updater.unlessUpdating { restriction.reapplyUnlessInstalling() })
+        assertFalse(installApps in gateway.restrictions)
+        assertFalse(gateway.uninstallBlockedFlag)
+
+        // Once the lift is stale it re-applies everything, the install restriction included.
+        now += InstallRestriction.STALE_MILLIS
+        assertFalse(restriction.installInProgress())
+        assertTrue(Updater.unlessUpdating { restriction.reapplyUnlessInstalling() })
+        assertTrue(protectionsApplied())
         assertTrue(installApps in gateway.restrictions)
     }
 }

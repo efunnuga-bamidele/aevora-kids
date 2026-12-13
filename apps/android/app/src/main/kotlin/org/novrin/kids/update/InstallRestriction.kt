@@ -4,6 +4,7 @@ import org.novrin.kids.policy.DevicePolicyGateway
 import org.novrin.kids.policy.PolicyManager
 import org.novrin.kids.policy.Protection
 import org.novrin.kids.store.Settings
+import org.novrin.kids.store.StoreUnreadableException
 import org.novrin.kids.sync.Clock
 
 /**
@@ -36,19 +37,39 @@ class InstallRestriction(
         settings.installRestrictionLiftedAt = 0L
     }
 
-    /** An install lifted the restriction and its session is still going. */
-    fun installInProgress(): Boolean = settings.installRestrictionLiftedAt != 0L && hasActiveSession()
+    /**
+     * An install lifted the restriction and has not ended: its session is still going, or the lift is younger than
+     * [STALE_MILLIS] (between lift and the session's creation no session exists yet).
+     */
+    fun installInProgress(): Boolean {
+        val liftedAt = settings.installRestrictionLiftedAt
+        return liftedAt != 0L && (recent(liftedAt) || hasActiveSession())
+    }
+
+    /**
+     * Re-applies every protection from [Settings] unless an install holds the restriction lifted; then false. An
+     * unreadable store re-applies (fail closed). Callers outside the update run it under [Updater.unlessUpdating].
+     */
+    fun reapplyUnlessInstalling(): Boolean {
+        val installing = try {
+            installInProgress()
+        } catch (e: StoreUnreadableException) {
+            false
+        }
+        return !installing && PolicyManager(dpm, settings, clock).applyProtections()
+    }
 
     /** Puts the restriction back if a lift is recorded and its install was abandoned. Returns whether it did. */
     fun recoverIfAbandoned(): Boolean {
         val liftedAt = settings.installRestrictionLiftedAt
         if (liftedAt == 0L) return false
-        // A clock set back before the lift counts as stale.
-        val recent = clock.nowMillis() - liftedAt in 0 until STALE_MILLIS
-        if (recent && hasActiveSession()) return false
+        if (recent(liftedAt) && hasActiveSession()) return false
         restore()
         return true
     }
+
+    /** A clock set back before the lift counts as stale. */
+    private fun recent(liftedAt: Long) = clock.nowMillis() - liftedAt in 0 until STALE_MILLIS
 
     companion object {
         /** An install takes seconds; after this long the lift is put back even if a session still exists. */

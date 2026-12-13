@@ -125,10 +125,16 @@ class Updater(
          * [InstallRestriction.recoverIfAbandoned] for other workers (sync). Skipped while an update runs in this
          * process: between its lift and its session's creation no session is active yet.
          */
-        fun recoverAbandonedInstall(restriction: InstallRestriction): Boolean {
+        fun recoverAbandonedInstall(restriction: InstallRestriction): Boolean = unlessUpdating { restriction.recoverIfAbandoned() }
+
+        /**
+         * Runs [block] holding the update lock, so no update starts meanwhile; returns false without running it while an
+         * update runs in this process. For other workers that touch the install restriction.
+         */
+        fun unlessUpdating(block: () -> Boolean): Boolean {
             if (!running.compareAndSet(false, true)) return false
             try {
-                return restriction.recoverIfAbandoned()
+                return block()
             } finally {
                 running.set(false)
             }

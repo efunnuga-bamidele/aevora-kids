@@ -11,7 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.novrin.kids.store.KeystoreStore
 import org.novrin.kids.store.Settings
-import org.novrin.kids.store.StoreUnreadableException
+import org.novrin.kids.update.Updater
 import org.novrin.kids.update.deviceInstallRestriction
 import java.util.concurrent.TimeUnit
 
@@ -38,18 +38,11 @@ class SetupModeWorker(context: Context, params: WorkerParameters) : CoroutineWor
         private const val MARGIN_MS = 5_000L
 
         /**
-         * Re-applies the protections (a no-op unless Device Owner). Skipped while a self-update holds the install
-         * restriction lifted: the update's own restore re-applies them all when the install ends.
+         * Re-applies the protections (a no-op unless Device Owner). Skipped while a self-update runs in this process or
+         * holds the install restriction lifted: the update's own restore re-applies them all when the install ends.
          */
-        fun reapply(context: Context): Boolean {
-            val settings = Settings(KeystoreStore(context))
-            val installing = try {
-                deviceInstallRestriction(context, settings).installInProgress()
-            } catch (e: StoreUnreadableException) {
-                false
-            }
-            if (installing) return false
-            return PolicyManager(AndroidDevicePolicyGateway(context), settings).applyProtections()
+        fun reapply(context: Context): Boolean = Updater.unlessUpdating {
+            deviceInstallRestriction(context, Settings(KeystoreStore(context))).reapplyUnlessInstalling()
         }
 
         /** Schedules [reapply] for [until] (epoch millis), replacing an earlier schedule. Nothing if [until] has passed. */
