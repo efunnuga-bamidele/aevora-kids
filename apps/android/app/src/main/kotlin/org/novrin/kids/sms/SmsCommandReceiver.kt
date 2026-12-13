@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
 import android.util.Log
+import org.novrin.kids.data.DataFirewall
 import org.novrin.kids.policy.AndroidDevicePolicyGateway
 import org.novrin.kids.policy.PolicyManager
 import org.novrin.kids.store.KeystoreStore
@@ -22,6 +23,8 @@ class SmsCommandReceiver : BroadcastReceiver() {
         val settings = Settings(KeystoreStore(context))
         val policy = PolicyManager(AndroidDevicePolicyGateway(context), settings)
         val outcome = SmsCommandProcessor(settings, policy).process(sender, body)
+        // DATA ON/OFF/+N may change what the firewall blocks.
+        if (outcome != SmsCommandProcessor.Outcome.IgnoredNotParent) DataFirewall.evaluateAsync(context)
         // Never log the sender or body of a non-parent message.
         if (outcome != SmsCommandProcessor.Outcome.IgnoredNotParent) Log.i(TAG, "SMS command: $outcome")
     }

@@ -16,6 +16,9 @@
          access. Asked for with the notification permission, and before pairing from the in-app field. -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
+    <!-- Data firewall: every installed app that holds INTERNET is a candidate, launcher icon or not. -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+
     <!-- LOCK suspends launchable apps, so the app must be able to see them (Android 11+ package visibility). -->
     <queries>
         <intent>
@@ -133,6 +136,19 @@
             android:exported="false" />
 
         <!-- TODO(slice: WhatsApp inbox): NotificationListenerService for the receive-only inbox (PLAN.md 7.7). -->
-        <!-- TODO(slice: VPN data firewall): always-on VpnService for data limits (PLAN.md 7.9). -->
+        <!-- Data firewall (PLAN.md 7.9): a local always-on VpnService that drops the blocked apps' mobile traffic. Only the
+             system (BIND_VPN_SERVICE) can bind it. No foregroundServiceType: it never calls startForeground; the system
+             starts it as the always-on VPN and binds it once established. -->
+        <service
+            android:name=".data.NovrinDataFirewall"
+            android:exported="false"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON"
+                android:value="true" />
+        </service>
     </application>
 </manifest>

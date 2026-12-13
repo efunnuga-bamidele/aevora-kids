@@ -69,6 +69,8 @@ export async function sendCommand(prev: CommandState, form: FormData): Promise<C
   // Release hands the phone back (no limits, no longer Device Owner): only for an Android phone in use, never a lost one.
   if (kind === "release" && (device.platform !== "android" || device.owner_status !== "active"))
     return { error: "Removing Novrin is only for an Android phone in use.", seq };
+  // Locate asks the phone for its position: Android only (in use or lost).
+  if (kind === "locate" && device.platform !== "android") return { error: "Locate is only for an Android phone.", seq };
   const { data: secret } = await supabase.from("device_secret").select("command_key").eq("device_id", deviceId).maybeSingle();
   if (!secret) return { error: "Could not send the command.", seq };
 

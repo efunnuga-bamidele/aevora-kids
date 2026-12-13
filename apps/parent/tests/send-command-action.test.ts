@@ -85,3 +85,26 @@ describe("sendCommand release", () => {
     expect(inserts).toHaveLength(0);
   });
 });
+
+describe("sendCommand locate", () => {
+  beforeEach(() => { inserts.length = 0; device = { owner_status: "active", platform: "android" }; });
+
+  it("queues exactly one signed locate command, for that device only, with no fields besides expires_at", async () => {
+    const r = await send({ kind: "locate", minutes: "5" });
+    expect(r.error).toBeUndefined();
+    expect(inserts).toHaveLength(1);
+    const row = inserts[0] as { id: string; device_id: string; kind: string; payload: Record<string, string | number>; signature: string };
+    expect(row.kind).toBe("locate");
+    expect(row.device_id).toBe(ID);
+    expect(Object.keys(row.payload)).toEqual(["expires_at"]);
+    expect(row.signature).toBe(signCommand(Buffer.from(KEY_HEX, "hex"), { id: row.id, device_id: ID, kind: "locate", payload: row.payload }));
+  });
+
+  it("reaches a lost Android phone but refuses a Windows laptop", async () => {
+    device = { owner_status: "lost", platform: "android" };
+    expect((await send({ kind: "locate" })).error).toBeUndefined();
+    device = { owner_status: "active", platform: "windows" };
+    expect((await send({ kind: "locate" })).error).toMatch(/only for an Android phone/);
+    expect(inserts).toHaveLength(1);
+  });
+});

@@ -37,6 +37,12 @@ export type Database = {
         { child_id: string; kind: string; network?: string; app?: string | null; on_date?: string | null; weekday?: number | null; limit_mb?: number | null; time_window?: { from: string; to: string } | null }
       >;
       data_usage: Table<{ id: string; child_id: string; device_id: string; day: string; app: string; network: string; bytes: number }>;
+      rule_set: Table<
+        { child_id: string; modes: Json; app_categories: Json; earn_rate: number; daily_caps: Json; device_controls: Json; updated_at: string },
+        { child_id: string; device_controls?: Json }
+      >;
+      device_app: Table<{ device_id: string; package: string; label: string; system: boolean; updated_at: string }>;
+      device_location: Table<{ device_id: string; lat: number; lng: number; accuracy_m: number | null; at: string }>;
       parent_number: Table<{ id: string; family_id: string; phone: string; can_send_sms_commands: boolean }, { family_id: string; phone: string; can_send_sms_commands?: boolean }>;
     };
     Views: { [_ in never]: never };

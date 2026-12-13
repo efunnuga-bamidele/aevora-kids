@@ -95,6 +95,19 @@ export function SetupModePanel({ deviceId }: { deviceId: string }) {
   );
 }
 
+/** Sends a locate command (DEVICE_SYNC.md section 4): the Android phone reports where it is, once. */
+export function LocateButton({ deviceId }: { deviceId: string }) {
+  const [state, action, pending] = useActionState(sendCommand, { seq: 0 });
+  return (
+    <form action={action} className="btns">
+      <input type="hidden" name="device_id" value={deviceId} />
+      <input type="hidden" name="kind" value="locate" />
+      <button className="btn secondary" disabled={pending}>{pending ? "Sending…" : "Locate"}</button>
+      <p aria-live="polite" className={state.error ? "error" : "muted"}>{state.error ?? state.message ?? ""}</p>
+    </form>
+  );
+}
+
 /** The full SMS text to send from the parent's phone when the device has no internet. */
 export function SmsPanel({ deviceId }: { deviceId: string }) {
   const [state, action, pending] = useActionState(smsCode, {});

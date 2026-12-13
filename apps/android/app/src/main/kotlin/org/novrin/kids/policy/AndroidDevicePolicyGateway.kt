@@ -72,6 +72,9 @@ class AndroidDevicePolicyGateway(context: Context) : DevicePolicyGateway, Packag
     @Suppress("DEPRECATION") // still the only way for a Device Owner to step down on its own
     override fun clearDeviceOwner() = dpm.clearDeviceOwnerApp(self)
 
+    // lockdownEnabled = false: lockdown would cut every app off while the firewall has nothing to block.
+    override fun setAlwaysOnVpn(enabled: Boolean) = dpm.setAlwaysOnVpnPackage(admin, if (enabled) self else null, false)
+
     override fun launchablePackages(): Set<String> =
         handlers(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), PackageManager.MATCH_ALL)
 

@@ -3,9 +3,9 @@ import { ProtectionNote } from "@/components/ProtectionNote";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requestTime, requireParent } from "@/lib/dal";
-import { PLATFORM_LABELS, UUID_RE, describeCommand, deviceHealth, relativeTime } from "@/lib/devices";
+import { PLATFORM_LABELS, UUID_RE, describeCommand, deviceHealth, locationText, mapUrl, relativeTime } from "@/lib/devices";
 import { DeletePendingButton, NewCodeButton } from "@/components/DeviceEnrol";
-import { CommandPanel, OfflineCode, OwnerActions, SetupModePanel, SmsPanel } from "@/components/DeviceControls";
+import { CommandPanel, LocateButton, OfflineCode, OwnerActions, SetupModePanel, SmsPanel } from "@/components/DeviceControls";
 import { DeviceIcon } from "@/components/icons";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { isWaiting } from "@/lib/auto-refresh";
@@ -31,10 +31,11 @@ async function Device({ params }: { params: PageProps<"/devices/[id]">["params"]
   const { data: d, error } = await supabase.from("device").select("id, child_id, platform, model, owner_status, last_seen, battery, protected").eq("id", id).maybeSingle();
   if (error) throw new Error(error.message);  // a failed lookup is an error, not a missing device
   if (!d) notFound();
-  const [{ data: child }, commands, release] = await Promise.all([
+  const [{ data: child }, commands, release, location] = await Promise.all([
     supabase.from("child").select("name").eq("id", d.child_id).maybeSingle(),
     supabase.from("command").select("id, kind, payload, status, created_at, done_at").eq("device_id", id).order("created_at", { ascending: false }).limit(30),
     supabase.from("command").select("id").eq("device_id", id).eq("kind", "release").eq("status", "done").limit(1),
+    supabase.from("device_location").select("lat, lng, accuracy_m, at").eq("device_id", id).maybeSingle(),
   ]);
   if (commands.error) throw new Error(commands.error.message);
   const now = requestTime();
@@ -74,6 +75,20 @@ async function Device({ params }: { params: PageProps<"/devices/[id]">["params"]
       </section>
 
       {controllable && <CommandPanel deviceId={d.id} deviceName={name} />}
+
+      {controllable && d.platform === "android" && (
+        <section className="card" aria-labelledby="locate-title">
+          <h2 id="locate-title">Where is it?</h2>
+          <p className="muted">Location is only taken when you tap Locate. The phone must be online to answer.</p>
+          {location.data && (
+            <p>
+              {locationText(location.data, now)}.{" "}
+              <a href={mapUrl(location.data.lat, location.data.lng)} target="_blank" rel="noopener noreferrer">Open map</a>
+            </p>
+          )}
+          <LocateButton deviceId={d.id} />
+        </section>
+      )}
 
       {d.owner_status !== "pending" && <>
       <div className="section-head">
