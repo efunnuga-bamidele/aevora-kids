@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -384,6 +385,7 @@ private fun ProtectedCard(s: Status) {
 @Composable
 private fun GrownUpsCard(s: Status) {
     var showAll by rememberSaveable { mutableStateOf(false) }
+    var showLicences by rememberSaveable { mutableStateOf(false) }
     val on = s.protections.count { it.second }
     SectionCard {
         Text("For grown-ups", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
@@ -414,7 +416,35 @@ private fun GrownUpsCard(s: Status) {
             )
         }
         if (showAll) s.protections.forEach { (p, active) -> CheckRow(p.label, active) }
+        TextButton(
+            onClick = { showLicences = true },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        ) { Text("Licences") }
     }
+    if (showLicences) LicencesDialog { showLicences = false }
+}
+
+@Composable
+private fun LicencesDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Licences") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "Novrin Kids is open source under the Apache License 2.0. " +
+                        "Source code: https://github.com/efunnuga-bamidele/novrin-kids",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    "This app includes spake2-android 3.0.0 by Muntashir Al-Islam, licensed under the " +
+                        "GNU LGPL 3.0, used unmodified. Its source code: https://github.com/MuntashirAkon/spake2-java",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } },
+    )
 }
 
 /** A label with its value; the value is green when good, red when not, plain when neither ([good] null). */
