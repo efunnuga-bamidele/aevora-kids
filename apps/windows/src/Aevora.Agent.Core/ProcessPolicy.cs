@@ -57,6 +57,7 @@ public static class ProcessPolicy
         var byName = rules.CategoryOf([p.Name]);
         if (p.ImagePath is not null && paths.IsAdminPlaced(p.ImagePath, id?.OwnerSid))
             return byName > byVersion ? byName : byVersion;
+        if (byName is not (AppCategory.Blocked or AppCategory.Fun)) byName = AppCategory.Unlisted;
         var category = byName > byVersion ? byName : byVersion;
         return category == AppCategory.Unlisted ? AppCategory.Fun : category;
     }
