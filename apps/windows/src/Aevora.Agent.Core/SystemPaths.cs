@@ -9,10 +9,18 @@ public sealed class SystemPaths
     /// <summary>Folders under %SystemRoot% that standard users can create files in.</summary>
     public static readonly IReadOnlyList<string> UserWritableWindowsSubfolders =
     [
-        @"Temp", @"Tasks", @"tracing",
+        @"Temp", @"Tasks", @"tracing", @"Registration\CRMLog",
         @"System32\Tasks", @"System32\spool\PRINTERS", @"System32\spool\SERVERS", @"System32\spool\drivers\color",
         @"System32\com\dmp", @"System32\FxsTmp", @"System32\Microsoft\Crypto\RSA\MachineKeys",
         @"SysWOW64\Tasks", @"SysWOW64\com\dmp", @"SysWOW64\FxsTmp",
+    ];
+
+    /// <summary>Owners of a file that only an administrator (or Windows itself) can have placed: SYSTEM, Administrators, TrustedInstaller.</summary>
+    public static readonly IReadOnlyList<string> AdminOwnerSids =
+    [
+        "S-1-5-18",
+        "S-1-5-32-544",
+        "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464",
     ];
 
     private static SystemPaths? machine;
@@ -64,6 +72,15 @@ public sealed class SystemPaths
         var n = Normalise(path);
         return !userWritableRoots.Any(r => IsUnder(r, n)) && adminOnlyRoots.Any(r => IsUnder(r, n));
     }
+
+    /// <summary>
+    /// Whether an administrator placed this file: it is in an admin-only folder (<see cref="IsAdminOnly"/>) and owned by
+    /// SYSTEM, Administrators or TrustedInstaller. Folders such as a game launcher's under Program Files, or
+    /// Program Files\WindowsApps for Store games, can be written by standard accounts, and a file a standard account
+    /// creates is owned by that account. An unknown owner counts as not admin-placed.
+    /// </summary>
+    public bool IsAdminPlaced(string path, string? ownerSid)
+        => ownerSid is not null && AdminOwnerSids.Contains(ownerSid, StringComparer.OrdinalIgnoreCase) && IsAdminOnly(path);
 
     /// <summary>
     /// Never closed: System32, SysWOW64, SystemApps and ImmersiveControlPanel programs, %SystemRoot%\explorer.exe, and

@@ -44,10 +44,27 @@ internal sealed class BrokenStore : IAgentStore
     private void Throw() { if (Fail) throw new InvalidOperationException("store is broken"); }
 }
 
-internal sealed class FakeExeInfo(Dictionary<string, ExeIdentity>? ids = null) : IExeInfo
+internal static class Sids
+{
+    public const string System = "S-1-5-18";
+    public const string Administrators = "S-1-5-32-544";
+    public const string TrustedInstaller = "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464";
+    public const string Child = "S-1-5-21-1004336348-1177238915-682003330-1001";
+}
+
+/// <summary>
+/// Every file is owned by <paramref name="owner"/> unless its entry names another owner; files with no entry have no
+/// version-resource names. With a null owner, files with no entry cannot be read at all.
+/// </summary>
+internal sealed class FakeExeInfo(Dictionary<string, ExeIdentity>? ids = null, string? owner = Sids.TrustedInstaller) : IExeInfo
 {
     public int Reads { get; private set; }
-    public ExeIdentity? Read(string imagePath) { Reads++; return ids is not null && ids.TryGetValue(imagePath, out var id) ? id : null; }
+    public ExeIdentity? Read(string imagePath)
+    {
+        Reads++;
+        if (ids is not null && ids.TryGetValue(imagePath, out var id)) return id.OwnerSid is null ? id with { OwnerSid = owner } : id;
+        return owner is null ? null : new ExeIdentity(null, null, owner);
+    }
 }
 
 public class ProcessPolicyTests
@@ -88,12 +105,95 @@ public class ProcessPolicyTests
         Assert.Equal(ProcessAction.Ignore, Decide(P("roblox", pid: 4), false));
     }
 
+    // Spec change: an unreadable path (e.g. one longer than the agent's buffer) used to fall back to the name alone, so
+    // an unlisted program was allowed; it is now classified like a program in a user-writable folder.
     [Fact]
-    public void UnreadablePathIsNotProtectedButNameRulesStillApply()
+    public void UnreadablePathIsNotProtectedAndCountsAsUserPlaced()
     {
         Assert.Equal(ProcessAction.KillBlocked, Decide(P("roblox", path: null), true));
         Assert.Equal(ProcessAction.KillFun, Decide(P("minecraft", path: null), false));
-        Assert.Equal(ProcessAction.Allow, Decide(P("notes", path: null), false));
+        Assert.Equal(ProcessAction.KillFun, Decide(P("notes", path: null), false));
+        Assert.Equal(ProcessAction.Allow, Decide(P("notes", path: null), true));
+        Assert.Equal(AppCategory.Fun, ProcessPolicy.CategoryOf(P("winword", path: null), OfficeRules, Paths, new FakeExeInfo()));
+        Assert.Equal(AppCategory.Fun, ProcessPolicy.CategoryOf(P("zoom", path: null), OfficeRules, Paths, new FakeExeInfo()));
+    }
+
+    private static readonly AgentRules OfficeRules = AgentRules.Parse("""
+        { "apps": { "always": ["zoom"], "study": ["winword"], "fun": ["minecraft"] }, "child_accounts": ["tobi"] }
+        """);
+
+    [Theory]
+    [InlineData("winword", @"C:\Users\tobi\Downloads\winword.exe")]
+    [InlineData("zoom", @"C:\Users\tobi\AppData\Local\x\Zoom.exe")]
+    [InlineData("WINWORD", @"D:\WINWORD.EXE")]
+    public void GameRenamedToAnAllowedNameOutsideAdminFoldersIsFun(string name, string path)
+    {
+        Assert.Equal(AppCategory.Fun, ProcessPolicy.CategoryOf(P(name, path), OfficeRules, Paths, new FakeExeInfo()));
+        Assert.Equal(ProcessAction.KillFun, Decide(P(name, path), false, OfficeRules));
+    }
+
+    [Fact]
+    public void AllowedProgramOutsideAdminFoldersIsRecognisedByItsVersionResourceNames()
+    {
+        const string word = @"C:\Users\tobi\AppData\Local\Office\WINWORD.EXE";
+        const string zoom = @"C:\Users\tobi\AppData\Roaming\Zoom\bin\Zoom.exe";
+        var exe = new FakeExeInfo(new()
+        {
+            [word] = new("WinWord.exe", "WinWord", Sids.Child),
+            [zoom] = new(null, "Zoom.exe.mui", Sids.Child),
+        });
+        Assert.Equal(AppCategory.Study, ProcessPolicy.CategoryOf(P("WINWORD", word), OfficeRules, Paths, exe));
+        Assert.Equal(AppCategory.Always, ProcessPolicy.CategoryOf(P("Zoom", zoom), OfficeRules, Paths, exe));
+        Assert.Equal(ProcessAction.Allow, Decide(P("WINWORD", word), false, OfficeRules, exe));
+    }
+
+    [Fact]
+    public void ListedNameInAnAdminPlacedProgramStillCounts()
+    {
+        const string word = @"C:\Program Files\Microsoft Office\root\Office16\WINWORD.EXE";
+        Assert.Equal(AppCategory.Study, ProcessPolicy.CategoryOf(P("WINWORD", word), OfficeRules, Paths, new FakeExeInfo()));
+        Assert.Equal(ProcessAction.Allow, Decide(P("WINWORD", word), false, OfficeRules));
+    }
+
+    [Fact]
+    public void BlockedOrFunNameCountsOutsideAdminFoldersEvenWithAnAllowedVersionName()
+    {
+        const string path = @"C:\Users\tobi\Downloads\minecraft.exe";
+        var exe = new FakeExeInfo(new() { [path] = new("WinWord.exe", "WinWord", Sids.Child) });
+        Assert.Equal(AppCategory.Fun, ProcessPolicy.CategoryOf(P("minecraft", path), OfficeRules, Paths, exe));
+        Assert.Equal(AppCategory.Blocked, ProcessPolicy.CategoryOf(P("WhatsApp", path), OfficeRules, Paths, exe));
+    }
+
+    [Theory]
+    [InlineData(@"C:\Program Files (x86)\Steam\steamapps\common\Game\game.exe")]
+    [InlineData(@"C:\Program Files\WindowsApps\Game_1.0.0.0_x64__8wekyb3d8bbwe\game.exe")]
+    [InlineData(@"C:\Windows\Fonts\game.exe")]
+    public void ProgramInAnAdminFolderOwnedByAStandardAccountCountsAsUserPlaced(string path)
+    {
+        var childOwned = new FakeExeInfo(owner: Sids.Child);
+        Assert.Equal(ProcessAction.KillFun, Decide(P("game", path), false, NoLists, childOwned));
+        Assert.Equal(AppCategory.Fun, ProcessPolicy.CategoryOf(P("winword", path), OfficeRules, Paths, childOwned));
+        Assert.Equal(ProcessAction.KillFun, Decide(P("game", path), false, NoLists, new FakeExeInfo(owner: null)));
+    }
+
+    [Theory]
+    [InlineData(Sids.TrustedInstaller)]
+    [InlineData(Sids.System)]
+    [InlineData(Sids.Administrators)]
+    public void ProgramInAnAdminFolderOwnedByAnAdministratorOrWindowsIsAdminPlaced(string owner)
+    {
+        const string path = @"C:\Program Files (x86)\Steam\steamapps\common\Game\game.exe";
+        Assert.Equal(ProcessAction.Allow, Decide(P("game", path), false, NoLists, new FakeExeInfo(owner: owner)));
+        Assert.Equal(AppCategory.Study, ProcessPolicy.CategoryOf(P("winword", path), OfficeRules, Paths, new FakeExeInfo(owner: owner)));
+    }
+
+    [Fact]
+    public void AdminOwnedFileInAUserWritableFolderIsNotAdminPlaced()
+    {
+        Assert.False(Paths.IsAdminPlaced(@"C:\Users\tobi\Downloads\game.exe", Sids.TrustedInstaller));
+        Assert.False(Paths.IsAdminPlaced(@"C:\Windows\Temp\game.exe", Sids.System));
+        Assert.True(Paths.IsAdminPlaced(@"C:\Program Files\Zoom\Zoom.exe", Sids.TrustedInstaller));
+        Assert.False(Paths.IsAdminPlaced(@"C:\Program Files\Zoom\Zoom.exe", null));
     }
 
     [Fact]
@@ -181,6 +281,7 @@ public class ProcessPolicyTests
     [InlineData(@"C:\Windows\System32\spool\drivers\color\game.exe")]
     [InlineData(@"C:\Windows\System32\Microsoft\Crypto\RSA\MachineKeys\game.exe")]
     [InlineData(@"C:\Windows\SysWOW64\FxsTmp\game.exe")]
+    [InlineData(@"C:\Windows\Registration\CRMLog\game.exe")]
     [InlineData(@"C:/Windows/System32/../Temp/game.exe")]
     public void UserWritableFoldersUnderWindowsAreNotExempt(string path)
     {
@@ -446,6 +547,15 @@ public class EngineTests
     }
 
     [Fact]
+    public void GameRenamedToAStudyAppInAUserFolderSpendsFunTime()
+    {
+        var e = Engine(new MemoryStore(), rulesJson: """{ "apps": { "study": ["winword"] }, "child_accounts": ["tobi"] }""");
+        Ticks(e, 30, [Proc("winword", dir: @"C:\Users\tobi\Downloads")]);
+        Assert.Equal(9, e.Ledger.Balance);
+        Assert.Equal(1, e.Ledger.UsedToday);
+    }
+
+    [Fact]
     public void UnlistedProgramInProgramFilesDoesNotSpendFunTime()
     {
         var e = Engine(new MemoryStore(), rulesJson: ChildRules);
@@ -468,8 +578,10 @@ public class EngineTests
     public void CachedVersionInfoIsReadAgainWhenTheFileChangesAndFailedReadsAreRetried()
     {
         var stamp = new DateTime(2027, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-        var inner = new FakeExeInfo(new() { [@"C:\Games\a.exe"] = new("a.exe", "a") });
+        var inner = new FakeExeInfo(new() { [@"C:\Games\a.exe"] = new("a.exe", "a", Sids.TrustedInstaller) }, owner: null);
         var cache = new CachingExeInfo(inner, _ => stamp);
+        // The owner is cached with the names.
+        Assert.Equal(Sids.TrustedInstaller, cache.Read(@"C:\Games\a.exe")?.OwnerSid);
         cache.Read(@"C:\Games\a.exe");
         cache.Read(@"C:\GAMES\A.EXE");
         Assert.Equal(1, inner.Reads);

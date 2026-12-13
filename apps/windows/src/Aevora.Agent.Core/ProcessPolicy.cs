@@ -14,8 +14,8 @@ public static class ProcessPolicy
 
     /// <summary>
     /// Never killed: session 0 (services), PIDs 0-4, the agent itself, and the protected paths in
-    /// <see cref="SystemPaths.IsProtected"/>. A process whose path cannot be read is not protected: its name still
-    /// matches the lists, but with no location it is never treated as an unlisted user-folder program.
+    /// <see cref="SystemPaths.IsProtected"/>. A process whose path cannot be read is not protected and is classified as
+    /// a program a standard account placed (see <see cref="CategoryOf"/>).
     /// </summary>
     public static ProcessAction Decide(ProcessInfo p, AgentRules rules, bool funAllowed, int selfPid, SystemPaths paths, IExeInfo exeInfo)
         => Decide(Classify(p, rules, selfPid, paths, exeInfo), funAllowed);
@@ -44,13 +44,21 @@ public static class ProcessPolicy
 
     /// <summary>
     /// Matches the process name and the exe's OriginalFilename and InternalName; the most restrictive match wins.
-    /// An unlisted program in a user-writable folder counts as fun, so renaming or copying a game does not free it.
+    /// For a program an administrator placed (<see cref="SystemPaths.IsAdminPlaced"/>) that is the whole rule.
+    /// Anything else (a user-writable folder, a file a standard account owns, or a path that cannot be read) could have
+    /// been copied and renamed by the child, so there the process name counts only for blocked and fun: always and
+    /// study need a version-resource name, and an unlisted program counts as fun. Renaming a game to an allowed
+    /// program's name therefore does not free it.
     /// </summary>
     public static AppCategory CategoryOf(ProcessInfo p, AgentRules rules, SystemPaths paths, IExeInfo exeInfo)
     {
-        if (p.ImagePath is null) return rules.CategoryOf(p.Name);
-        var id = exeInfo.Read(p.ImagePath);
-        var category = rules.CategoryOf([p.Name, id?.OriginalFilename, id?.InternalName]);
-        return category == AppCategory.Unlisted && !paths.IsAdminOnly(p.ImagePath) ? AppCategory.Fun : category;
+        var id = p.ImagePath is null ? null : exeInfo.Read(p.ImagePath);
+        var byVersion = rules.CategoryOf([id?.OriginalFilename, id?.InternalName]);
+        var byName = rules.CategoryOf([p.Name]);
+        if (p.ImagePath is not null && paths.IsAdminPlaced(p.ImagePath, id?.OwnerSid))
+            return byName > byVersion ? byName : byVersion;
+        if (byName is not (AppCategory.Blocked or AppCategory.Fun)) byName = AppCategory.Unlisted;
+        var category = byName > byVersion ? byName : byVersion;
+        return category == AppCategory.Unlisted ? AppCategory.Fun : category;
     }
 }

@@ -26,16 +26,25 @@ internal static class Native
     [DllImport("wtsapi32.dll")]
     private static extern void WTSFreeMemory(IntPtr memory);
 
-    /// <summary>Full image path, or null if it cannot be read (the policy then leaves the process alone).</summary>
+    /// <summary>
+    /// Full image path, or null if it cannot be read (the policy then treats the process as one a standard account
+    /// placed). Paths longer than the first buffer are read again with the longest path Windows allows.
+    /// </summary>
     public static string? ImagePath(int pid)
     {
+        const int ErrorInsufficientBuffer = 122, MaxPath = 32767;
         IntPtr h = OpenProcess(ProcessQueryLimitedInformation, false, pid);
         if (h == IntPtr.Zero) return null;
         try
         {
-            var buffer = new char[1024];
-            int size = buffer.Length;
-            return QueryFullProcessImageName(h, 0, buffer, ref size) ? new string(buffer, 0, size) : null;
+            foreach (var length in new[] { 1024, MaxPath })
+            {
+                var buffer = new char[length];
+                int size = buffer.Length;
+                if (QueryFullProcessImageName(h, 0, buffer, ref size)) return new string(buffer, 0, size);
+                if (Marshal.GetLastWin32Error() != ErrorInsufficientBuffer) return null;
+            }
+            return null;
         }
         finally { CloseHandle(h); }
     }

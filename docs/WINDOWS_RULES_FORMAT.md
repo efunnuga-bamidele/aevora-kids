@@ -61,11 +61,18 @@ If one name is in more than one list, the first match in this order wins: **bloc
 below), **always**, **study**, **fun**. If the process name and the version-information names match different
 lists, the most restrictive wins: **blocked**, then **fun**, then **study** or **always**.
 
-An app in no list is allowed if it runs from a folder only administrators can change: the Windows folder (except
-user-writable parts such as `C:\Windows\Temp`), `Program Files`, `Program Files (x86)` and Aevora's install folder.
-**Unlisted apps anywhere else (your user folders, Downloads, AppData, ProgramData, other folders on a drive, USB
-drives) count as fun time** — list apps you want always allowed there, such as OneDrive, Zoom or Teams, under
-`always`.
+An app counts as **installed by an administrator** when it runs from a folder only administrators can change (the
+Windows folder except user-writable parts such as `C:\Windows\Temp`, `Program Files`, `Program Files (x86)` and
+Aevora's install folder) **and** the file is owned by SYSTEM, Administrators or TrustedInstaller. Some folders under
+`Program Files` (a game launcher's, for example) can be written by standard accounts; a file a child copies there is
+owned by the child's account and does not count.
+
+An app in no list is allowed if an administrator installed it. **Unlisted apps anywhere else (your user folders,
+Downloads, AppData, ProgramData, other folders on a drive, USB drives, or files a child account owns) count as fun
+time**, and so does any program whose location cannot be read. For these apps the process name only counts for
+`blocked` and `fun`: an `always` or `study` entry matches only through the program's version information, so a game
+renamed to `winword.exe` in Downloads is still fun. Apps such as OneDrive, Zoom or Teams that install into your user
+folders are recognised under `always` by their version information.
 
 **Built-in blocked apps** (always blocked, whatever `rules.json` says): `whatsapp`, `whatsapp.root`,
 `phoneexperiencehost`, `yourphone`, `yourphoneserver` (WhatsApp Desktop and Phone Link).
