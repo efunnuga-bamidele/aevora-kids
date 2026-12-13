@@ -21,10 +21,18 @@ public sealed class AgentHost
     public AgentHost(ILogger<AgentHost> log)
     {
         _log = log;
-        FolderSecurity.SecureDataFolder(DataDir, SecretsPath, _log);
+        var replaced = FolderSecurity.SecureDataFolder(DataDir, RulesPath, SecretsPath, _log);
         var store = new JsonAgentStore(DataDir);
         Engine = new AgentEngine(LoadRules() ?? new AgentRules(), store.Load<FunLedger>(store.LedgerPath),
             store.Load<List<TimeRequest>>(store.RequestsPath), LoadTotpSecret(), store);
+        if (replaced is not null) RecordStartupTamper(store, $"{DataDir} was deleted and recreated at start: {replaced}");
+    }
+
+    private void RecordStartupTamper(JsonAgentStore store, string detail)
+    {
+        _log.LogWarning("Tamper: {Detail}", detail);
+        try { store.AppendEvent(new AgentEvent(DateTimeOffset.Now, "tamper", detail)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _log.LogError(ex, "Could not record the tamper event"); }
     }
 
     /// <summary>Reloads rules.json when its timestamp changes. A broken file keeps the previous rules.</summary>
@@ -72,8 +80,10 @@ public sealed class AgentHost
 }
 
 /// <summary>
-/// %ProgramData%\Aevora: owner Administrators, inheritance off, SYSTEM + Administrators full control, Users read.
-/// secrets.json: SYSTEM + Administrators only. Re-applied at every start, so a folder pre-created by a child is fixed.
+/// %ProgramData%\Aevora: owner Administrators, inheritance off, SYSTEM + Administrators full control only (inherited by
+/// the files). rules.json: its own protected ACL adding Users read. secrets.json: protected, SYSTEM + Administrators.
+/// Checked and re-applied at every start: a folder a child created before installation, or planted as a link, is
+/// deleted and recreated. If the folder cannot be made safe the service does not start.
 /// </summary>
 public static class FolderSecurity
 {
@@ -81,42 +91,82 @@ public static class FolderSecurity
     private static readonly SecurityIdentifier Admins = new(WellKnownSidType.BuiltinAdministratorsSid, null);
     private static readonly SecurityIdentifier Users = new(WellKnownSidType.BuiltinUsersSid, null);
 
-    public static void SecureDataFolder(string dir, string secretsPath, ILogger log)
+    /// <returns>Why the folder was deleted and recreated, or null if it was kept.</returns>
+    /// <exception cref="Exception">The folder could not be made safe (logged as critical first).</exception>
+    public static string? SecureDataFolder(string dir, string rulesPath, string secretsPath, ILogger log)
     {
         try
         {
+            string? replaced = null;
+            if (Untrusted(dir) is { } reason)
+            {
+                log.LogWarning("{Dir} is not safe ({Reason}); deleting and recreating it", dir, reason);
+                Delete(dir);
+                replaced = reason;
+            }
             var di = Directory.CreateDirectory(dir);
-            var inherit = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
+            if (Untrusted(dir) is { } still) throw new IOException($"{dir} is still not safe after recreating it: {still}");
+
             var ds = new DirectorySecurity();
             ds.SetOwner(Admins);
             ds.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+            var inherit = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
             ds.AddAccessRule(new FileSystemAccessRule(System, FileSystemRights.FullControl, inherit, PropagationFlags.None, AccessControlType.Allow));
             ds.AddAccessRule(new FileSystemAccessRule(Admins, FileSystemRights.FullControl, inherit, PropagationFlags.None, AccessControlType.Allow));
-            ds.AddAccessRule(new FileSystemAccessRule(Users, FileSystemRights.ReadAndExecute, inherit, PropagationFlags.None, AccessControlType.Allow));
             di.SetAccessControl(ds);
 
             foreach (var file in di.GetFiles())
             {
-                if (string.Equals(file.FullName, secretsPath, StringComparison.OrdinalIgnoreCase)) continue;
                 var fs = new FileSecurity();
                 fs.SetOwner(Admins);
-                fs.SetAccessRuleProtection(isProtected: false, preserveInheritance: false);
-                file.SetAccessControl(fs);   // drops explicit entries; only the folder's inherited ones remain
+                bool rules = Same(file.FullName, rulesPath);
+                if (rules || Same(file.FullName, secretsPath))
+                {
+                    fs.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+                    fs.AddAccessRule(new FileSystemAccessRule(System, FileSystemRights.FullControl, AccessControlType.Allow));
+                    fs.AddAccessRule(new FileSystemAccessRule(Admins, FileSystemRights.FullControl, AccessControlType.Allow));
+                    if (rules) fs.AddAccessRule(new FileSystemAccessRule(Users, FileSystemRights.Read, AccessControlType.Allow));
+                }
+                else
+                {
+                    fs.SetAccessRuleProtection(isProtected: false, preserveInheritance: false);   // only the folder's inherited entries
+                }
+                file.SetAccessControl(fs);
             }
-
-            if (File.Exists(secretsPath))
-            {
-                var ss = new FileSecurity();
-                ss.SetOwner(Admins);
-                ss.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
-                ss.AddAccessRule(new FileSystemAccessRule(System, FileSystemRights.FullControl, AccessControlType.Allow));
-                ss.AddAccessRule(new FileSystemAccessRule(Admins, FileSystemRights.FullControl, AccessControlType.Allow));
-                new FileInfo(secretsPath).SetAccessControl(ss);
-            }
+            return replaced;
         }
         catch (Exception ex)
         {
-            log.LogCritical(ex, "Could not secure {Dir}; its files may be writable by standard users", dir);
+            log.LogCritical(ex, "Could not secure {Dir}; the service will not run on an insecure data folder", dir);
+            throw;
         }
     }
+
+    /// <summary>Null if <paramref name="dir"/> is absent or safe to keep; otherwise the reason it is not.</summary>
+    private static string? Untrusted(string dir)
+    {
+        FileAttributes attributes;
+        try { attributes = File.GetAttributes(dir); }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return null; }
+        if (attributes.HasFlag(FileAttributes.ReparsePoint)) return "it is a link (junction or symbolic link)";
+        if (!attributes.HasFlag(FileAttributes.Directory)) return "it is a file, not a folder";
+        var info = new DirectoryInfo(dir);
+        var owner = info.GetAccessControl(AccessControlSections.Owner).GetOwner(typeof(SecurityIdentifier));
+        if (owner != System && owner != Admins) return $"its owner is {owner}, not Administrators or SYSTEM";
+        foreach (var entry in info.EnumerateFileSystemInfos("*", new EnumerationOptions { AttributesToSkip = 0 }))
+        {
+            if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint)) return $"{entry.Name} inside it is a link";
+        }
+        return null;
+    }
+
+    /// <summary>Deletes links without following them, and real folders with everything in them.</summary>
+    private static void Delete(string dir)
+    {
+        var attributes = File.GetAttributes(dir);
+        if (!attributes.HasFlag(FileAttributes.Directory)) File.Delete(dir);
+        else Directory.Delete(dir, recursive: !attributes.HasFlag(FileAttributes.ReparsePoint));
+    }
+
+    private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 }

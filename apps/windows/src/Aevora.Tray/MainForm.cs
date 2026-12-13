@@ -75,6 +75,7 @@ internal sealed class MainForm : Form
         {
             { Ok: true } => "Request saved. Your parent will see it.",
             { Error: "too_many_requests" } => "You already have many requests waiting.",
+            { Error: AgentClient.NotVerified } => "Aevora service not verified",
             null => "The Aevora service is not reachable.",
             _ => "The request could not be saved.",
         };
@@ -89,6 +90,7 @@ internal sealed class MainForm : Form
             { Ok: true, OverrideUntil: { } u } => $"Unlocked until {u.ToLocalTime():HH:mm}.",
             { Error: "locked_out", LockedUntil: { } u } => $"Too many wrong codes. Try again after {u.ToLocalTime():HH:mm}.",
             { Error: "not_enrolled" } => "Offline unlock is not set up on this laptop.",
+            { Error: AgentClient.NotVerified } => "Aevora service not verified",
             null => "The Aevora service is not reachable.",
             _ => "That code is not right.",
         };

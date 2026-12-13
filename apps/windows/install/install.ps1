@@ -92,9 +92,9 @@ function Invoke-Sc {
 }
 
 # Owner Administrators, inheritance from the parent off, SYSTEM + Administrators full control, optionally
-# Users read & execute. For a folder the entries are inherited by everything inside it.
+# Users read & execute or Users read. For a folder the entries are inherited by everything inside it.
 function Set-ProtectedAcl {
-    param([string] $Path, [switch] $UsersReadExecute)
+    param([string] $Path, [switch] $UsersReadExecute, [switch] $UsersRead)
     $item = Get-Item -LiteralPath $Path -Force
     if ($item.PSIsContainer) {
         $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -111,8 +111,9 @@ function Set-ProtectedAcl {
     $full = [System.Security.AccessControl.FileSystemRights]::FullControl
     $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($SidSystem, $full, $inherit, $none, $allow)))
     $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($SidAdmins, $full, $inherit, $none, $allow)))
-    if ($UsersReadExecute) {
-        $read = [System.Security.AccessControl.FileSystemRights]::ReadAndExecute
+    if ($UsersReadExecute -or $UsersRead) {
+        if ($UsersReadExecute) { $read = [System.Security.AccessControl.FileSystemRights]::ReadAndExecute }
+        else { $read = [System.Security.AccessControl.FileSystemRights]::Read }
         $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($SidUsers, $read, $inherit, $none, $allow)))
     }
     $item.SetAccessControl($acl)
@@ -133,6 +134,22 @@ function Assert-NotLink {
     if ((Test-Path -LiteralPath $Path) -and ((Get-Item -LiteralPath $Path -Force).Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
         throw "$Path is a link (junction or symbolic link), not a real folder. Delete it and run this script again."
     }
+}
+
+# Why an existing data folder must not be kept (a child could have created it before installation, or planted a
+# junction or symbolic link), or $null if it is absent or safe. Same checks as FolderSecurity in AgentHost.cs.
+function Get-UntrustedReason {
+    param([string] $Path)
+    if (-not (Test-Path -LiteralPath $Path)) { return $null }
+    $item = Get-Item -LiteralPath $Path -Force
+    if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) { return 'it is a link (junction or symbolic link)' }
+    if (-not $item.PSIsContainer) { return 'it is a file, not a folder' }
+    $owner = $item.GetAccessControl([System.Security.AccessControl.AccessControlSections]::Owner).GetOwner([System.Security.Principal.SecurityIdentifier])
+    if ($owner -ne $SidSystem -and $owner -ne $SidAdmins) { return "its owner is $owner, not Administrators or SYSTEM" }
+    foreach ($child in @(Get-ChildItem -LiteralPath $Path -Force)) {
+        if ($child.Attributes -band [System.IO.FileAttributes]::ReparsePoint) { return "$($child.Name) inside it is a link" }
+    }
+    return $null
 }
 
 function Write-Utf8File {
@@ -234,15 +251,25 @@ Get-ChildItem -LiteralPath $InstallDir -Recurse -Force | ForEach-Object { Reset-
 Get-ChildItem -LiteralPath $InstallDir -Recurse -File | Unblock-File
 
 # ---------------------------------------------------------------------------------------------------------------
-# 5. Data folder %ProgramData%\Aevora (same ACL the service applies at every start), secrets.json, rules.json.
+# 5. Data folder %ProgramData%\Aevora (same checks and ACL the service applies at every start): SYSTEM +
+#    Administrators only, except rules.json, which Users may read. secrets.json, rules.json.
 # ---------------------------------------------------------------------------------------------------------------
 Write-Step "Preparing $DataDir"
-Assert-NotLink $DataDir
+$untrusted = Get-UntrustedReason $DataDir
+if ($null -ne $untrusted) {
+    Write-Warning "$DataDir is not safe ($untrusted); deleting and recreating it."
+    $dataItem = Get-Item -LiteralPath $DataDir -Force
+    # A link is removed without following it; a real folder is removed with everything in it.
+    if ($dataItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint) { $dataItem.Delete() }
+    else { Remove-Item -LiteralPath $DataDir -Recurse -Force }
+}
 if (-not (Test-Path -LiteralPath $DataDir)) { New-Item -ItemType Directory -Path $DataDir | Out-Null }
-Set-ProtectedAcl -Path $DataDir -UsersReadExecute
+$untrusted = Get-UntrustedReason $DataDir
+if ($null -ne $untrusted) { throw "$DataDir is still not safe after recreating it ($untrusted)." }
+Set-ProtectedAcl -Path $DataDir
 $secretsPath = Join-Path $DataDir 'secrets.json'
 $rulesPath = Join-Path $DataDir 'rules.json'
-Get-ChildItem -LiteralPath $DataDir -Force | Where-Object { $_.FullName -ne $secretsPath } | ForEach-Object { Reset-ToInheritedAcl $_ }
+Get-ChildItem -LiteralPath $DataDir -Force | Where-Object { $_.FullName -ne $secretsPath -and $_.FullName -ne $rulesPath } | ForEach-Object { Reset-ToInheritedAcl $_ }
 
 # secrets.json: SYSTEM + Administrators only. The ACL is set on an empty file before the secret is written into it.
 Write-Step 'Writing secrets.json (readable by SYSTEM and Administrators only)'
@@ -295,6 +322,8 @@ else {
         }
     }
 }
+# rules.json: its own protected ACL, SYSTEM + Administrators full control, Users read only.
+Set-ProtectedAcl -Path $rulesPath -UsersRead
 
 # ---------------------------------------------------------------------------------------------------------------
 # 6. Service AevoraAgent: LocalSystem, automatic start (not delayed), restarted on failure, not stoppable by
