@@ -62,6 +62,8 @@ enum class SettingsPage { ABOUT_PHONE, DEVELOPER_OPTIONS, ACCOUNTS, USERS }
 class SetupActions(
     val refresh: suspend () -> Checklist,
     val pair: suspend (String) -> Checklist,
+    /** Shows the pairing-code box in the notifications; returns the words to show under the button. */
+    val pairInNotification: suspend () -> String,
     val makeManager: suspend () -> Checklist,
     val setXiaomiDone: suspend (Boolean) -> Checklist,
     val finishRestore: suspend () -> Checklist,
@@ -92,9 +94,9 @@ internal object SetupWords {
             "card. No Developer options yet? Do the next step first, then come back."
         StepId.DEVELOPER_OPTIONS -> "Open About phone and tap Build number 7 times quickly (Xiaomi: MIUI version or " +
             "OS version). Type your screen lock if asked."
-        StepId.WIRELESS_DEBUGGING -> "The phone must be on Wi-Fi. In Developer options, turn on Wireless debugging, " +
-            "tap its name, then tap \"Pair device with pairing code\". Keep that code showing (open Settings and " +
-            "Novrin side by side) and type its 6 numbers here."
+        StepId.WIRELESS_DEBUGGING -> "The phone must be on Wi-Fi. Tap Show code box, open Wireless debugging (in " +
+            "Developer options) and turn it on, tap \"Pair device with pairing code\", then pull down the " +
+            "notifications and type the 6 numbers there."
         StepId.ACCOUNTS -> "For a few minutes the phone must have no accounts. Signing out does not delete apps, " +
             "photos or chats, but back up WhatsApp first (WhatsApp, Settings, Chats, Chat backup). Novrin remembers " +
             "this list so you can sign back in afterwards."
@@ -303,7 +305,18 @@ private fun AccountRow(label: String, name: String, back: Boolean?, button: @Com
 @Composable
 private fun PairEntry(busy: Boolean, act: (suspend () -> Checklist) -> Unit, a: SetupActions) {
     var code by remember { mutableStateOf("") }
-    TextButton(onClick = { a.open(SettingsPage.DEVELOPER_OPTIONS) }) { Text("Open Developer options") }
+    var notice by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    // The pairing dialog closes on many phones when Settings leaves the screen, so the code goes in the notification.
+    Button(
+        onClick = { scope.launch { notice = a.pairInNotification() } },
+        enabled = !busy,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+    ) { Text("Show code box in notifications") }
+    notice?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
+    ActionButton("Open Developer options") { a.open(SettingsPage.DEVELOPER_OPTIONS) }
+    Text("Or type it here", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
     OutlinedTextField(
         value = code,
         onValueChange = { v -> code = v.filter { it in '0'..'9' }.take(PAIR_CODE_LENGTH) },
@@ -314,11 +327,11 @@ private fun PairEntry(busy: Boolean, act: (suspend () -> Checklist) -> Unit, a: 
         shape = MaterialTheme.shapes.medium,
         modifier = Modifier.fillMaxWidth(),
     )
-    Button(
+    OutlinedButton(
         onClick = { act { a.pair(code) } },
         enabled = !busy && code.length == PAIR_CODE_LENGTH,
         shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
     ) { Text("Pair") }
 }
 

@@ -16,19 +16,24 @@ import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import android.os.Build
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withContext
 import org.novrin.kids.policy.AndroidDevicePolicyGateway
 import org.novrin.kids.policy.PolicyManager
 import org.novrin.kids.policy.Protection
 import org.novrin.kids.policy.SetupModeWorker
 import org.novrin.kids.setup.AndroidSetupDevice
+import org.novrin.kids.setup.PairingCodeNotification
 import org.novrin.kids.setup.SetupChecklist
 import org.novrin.kids.setup.StoreSetupNotes
 import org.novrin.kids.setup.setupShell
@@ -74,6 +79,16 @@ class MainActivity : ComponentActivity() {
     private var resumes by mutableIntStateOf(0)
     private val checklist by lazy {
         SetupChecklist(setupShell(this), StoreSetupNotes(KeystoreStore(this)), AndroidSetupDevice(this))
+    }
+    /** Runs the pairing typed in the notification while Settings is in front (this activity is stopped, not gone). */
+    private val scope = MainScope()
+    private val pairingNotice by lazy {
+        PairingCodeNotification(this, scope) { code -> withContext(Dispatchers.IO) { checklist.pair(code) } }
+    }
+    private var permissionAnswer: CompletableDeferred<Boolean>? = null
+    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        permissionAnswer?.complete(granted)
+        permissionAnswer = null
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -127,6 +142,7 @@ class MainActivity : ComponentActivity() {
     private fun setupActions() = SetupActions(
         refresh = { withContext(Dispatchers.IO) { checklist.refresh() } },
         pair = { code -> withContext(Dispatchers.IO) { checklist.pair(code) } },
+        pairInNotification = ::showPairingNotice,
         makeManager = { withContext(Dispatchers.IO) { checklist.makeManager() }.also { refresh() } },
         setXiaomiDone = { done -> withContext(Dispatchers.IO) { checklist.setXiaomiDone(done) } },
         finishRestore = { withContext(Dispatchers.IO) { checklist.finishRestore() } },
@@ -140,6 +156,21 @@ class MainActivity : ComponentActivity() {
             refresh()
         },
     )
+
+    /** "Show code box in notifications": asks for the permission (Android 13+) the first time, then shows the box. */
+    private suspend fun showPairingNotice(): String {
+        val allowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED ||
+            CompletableDeferred<Boolean>().also {
+                permissionAnswer = it
+                askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }.await()
+        return if (allowed && pairingNotice.show()) {
+            "The code box is in your notifications. Now open Developer options."
+        } else {
+            "Notifications are off for Novrin. Type the code below instead."
+        }
+    }
 
     private fun openSettings(page: SettingsPage) {
         val action = when (page) {
@@ -173,8 +204,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        pairingNotice.dismissIfPaired()
         resumes++
         refresh()
+    }
+
+    override fun onDestroy() {
+        pairingNotice.cancel()
+        scope.cancel()
+        super.onDestroy()
     }
 
     private fun refresh() {
