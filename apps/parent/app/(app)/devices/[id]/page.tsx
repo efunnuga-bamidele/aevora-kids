@@ -3,16 +3,20 @@ import { ProtectionNote } from "@/components/ProtectionNote";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requestTime, requireParent } from "@/lib/dal";
-import { PLATFORM_LABELS, STATUS_LABELS, UUID_RE, describeCommand, relativeTime } from "@/lib/devices";
+import { PLATFORM_LABELS, UUID_RE, describeCommand, deviceHealth, relativeTime } from "@/lib/devices";
 import { NewCodeButton } from "@/components/DeviceEnrol";
 import { CommandPanel, OfflineCode, OwnerActions, SmsPanel } from "@/components/DeviceControls";
+import { DeviceIcon } from "@/components/icons";
 
-const COMMAND_STATUS: Record<string, string> = { queued: "Waiting", delivered: "Delivered", done: "Done", failed: "Failed" };
+const COMMAND_STATUS: Record<string, { label: string; tone: string }> = {
+  queued: { label: "Waiting", tone: "warn" }, delivered: { label: "Delivered", tone: "ok" },
+  done: { label: "Done", tone: "ok" }, failed: { label: "Failed", tone: "danger" },
+};
 
 export default function DevicePage({ params }: PageProps<"/devices/[id]">) {
   return (
     <>
-      <p><Link href="/devices">← Devices</Link></p>
+      <Link href="/devices" className="back">← Devices</Link>
       <Suspense fallback={<p className="muted">Loading device…</p>}><Device params={params} /></Suspense>
     </>
   );
@@ -32,37 +36,63 @@ async function Device({ params }: { params: PageProps<"/devices/[id]">["params"]
   const now = requestTime();
   const name = `${child?.name ?? "the child"}'s ${(PLATFORM_LABELS[d.platform] ?? d.platform).toLowerCase()}`;
   const controllable = d.owner_status === "active" || d.owner_status === "lost";
+  const health = deviceHealth(d, now);
 
   return (
     <>
-      <h1>{name}</h1>
-      <div className="card">
-        <p><span className="badge">{STATUS_LABELS[d.owner_status] ?? d.owner_status}</span>{d.model ? ` ${d.model}` : ""}</p>
-        <p className="muted">Last seen {relativeTime(d.last_seen, now)}{d.battery !== null ? ` · battery ${d.battery}%` : ""}</p>
+      <section className="card">
+        <div className="card-head">
+          <span className="list-icon"><DeviceIcon size={20} /></span>
+          <div className="card-title">
+            <h1>{name}</h1>
+            {d.model && <span className="muted">{d.model}</span>}
+          </div>
+          <span className={`status ${health.tone}`}>{health.label}</span>
+        </div>
+        <dl className="facts">
+          <dt>Last seen</dt><dd>{relativeTime(d.last_seen, now)}</dd>
+          {d.battery !== null && <><dt>Battery</dt><dd>{d.battery}%</dd></>}
+        </dl>
         <ProtectionNote device={d} />
-        {d.owner_status === "pending" && <><p>This device has not been set up yet.</p><NewCodeButton deviceId={d.id} /></>}
+        {d.owner_status === "pending" && (
+          <div className="card-foot">
+            <p>This device has not been set up yet.</p>
+            <NewCodeButton deviceId={d.id} />
+          </div>
+        )}
+      </section>
+
+      {controllable && <CommandPanel deviceId={d.id} deviceName={name} />}
+
+      <div className="section-head">
+        <h2>Manage device</h2>
+        <p className="muted">For when it is offline, lost or replaced.</p>
       </div>
       {controllable && (
-        <>
-          <CommandPanel deviceId={d.id} deviceName={name} />
-          <SmsPanel deviceId={d.id} />
+        <section className="card" aria-label="When the device is offline">
           <OfflineCode deviceId={d.id} />
-        </>
-      )}
-      <h2>Command history</h2>
-      {commands.data.length === 0 ? <p className="muted">No commands sent yet.</p> : (
-        <div className="card">
-          <ul className="history">
-            {commands.data.map((c) => (
-              <li key={c.id} className="row">
-                <span>{describeCommand(c.kind, (c.payload ?? {}) as Record<string, unknown>)}<br /><span className="muted">{relativeTime(c.created_at, now)}</span></span>
-                <span className="badge">{COMMAND_STATUS[c.status] ?? c.status}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
+          <SmsPanel deviceId={d.id} />
+        </section>
       )}
       <OwnerActions deviceId={d.id} status={d.owner_status} />
+
+      <div className="section-head"><h2>Command history</h2></div>
+      {commands.data.length === 0 ? <div className="card"><p className="muted">No commands sent yet.</p></div> : (
+        <ul className="list card flush">
+          {commands.data.map((c) => {
+            const s = COMMAND_STATUS[c.status] ?? { label: c.status, tone: "muted" };
+            return (
+              <li key={c.id} className="list-row">
+                <span className="list-main">
+                  <span>{describeCommand(c.kind, (c.payload ?? {}) as Record<string, unknown>)}</span>
+                  <span className="muted">{relativeTime(c.created_at, now)}</span>
+                </span>
+                <span className={`status ${s.tone}`}>{s.label}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </>
   );
 }

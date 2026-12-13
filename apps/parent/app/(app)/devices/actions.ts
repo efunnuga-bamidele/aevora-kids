@@ -4,6 +4,7 @@
 // message, never a secret.
 import crypto from "node:crypto";
 import { refresh } from "next/cache";
+import { redirect } from "next/navigation";
 import { requireParent } from "@/lib/dal";
 import { buildPayload, byteaToBytes, signCommand } from "@/lib/commands";
 import { hotp, totp } from "@/lib/rules";
@@ -108,4 +109,13 @@ export async function setOwnerStatus(deviceId: string, status: string): Promise<
   if (error || !data?.length) return { error: "Could not change the device." };
   refresh();
   return {};
+}
+
+/** Removes a device from the family (any status). Its history stays: tables pointing at it cascade or set null. */
+export async function removeDevice(deviceId: string): Promise<{ error?: string }> {
+  if (!UUID_RE.test(deviceId)) return { error: "Could not remove the device." };
+  const { supabase } = await requireParent();
+  const { data, error } = await supabase.from("device").delete().eq("id", deviceId).select("id");
+  if (error || !data?.length) return { error: "Could not remove the device. It may already be gone." };
+  redirect("/devices?notice=device_removed");
 }
