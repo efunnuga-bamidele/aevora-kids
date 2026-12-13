@@ -432,8 +432,7 @@ private fun LicencesDialog(onDismiss: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    "Novrin Kids is open source under the Apache License 2.0. " +
-                        "Source code: https://github.com/efunnuga-bamidele/novrin-kids",
+                    "Novrin Kids is licensed under the Apache License 2.0.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Text(
