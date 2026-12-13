@@ -308,7 +308,8 @@ public class SyncEngineTests
         await sync.RunCycleAsync();
         Assert.Equal(ScheduleMode.Bedtime, _engine.Mode(T0));
         Assert.Equal(50, _engine.Ledger.Balance);
-        Assert.Contains(_engine.Ledger.Entries, e => e.Kind == "bonus" && e.Minutes == 20);
+        // The bonus ledger entry is uploaded (and so leaves the local queue) in the same cycle.
+        Assert.Contains(_server.To("/rest/v1/reward_ledger"), c => c.Body.Contains("\"kind\":\"bonus\",\"amount\":20"));
     }
 
     [Fact]
