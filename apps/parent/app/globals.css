@@ -42,6 +42,7 @@ a:hover { color: var(--brand-strong); }
 :focus-visible { outline: 3px solid rgba(18, 114, 74, .5); outline-offset: 2px; border-radius: 4px; }
 h1 { font-size: var(--fs-lg); line-height: 1.25; letter-spacing: -.01em; margin: var(--s-2) 0 var(--s-4); }
 h2 { font-size: var(--fs-md); line-height: 1.3; margin: var(--s-5) 0 var(--s-2); }
+h3 { font-size: var(--fs-base); line-height: 1.3; margin: 0 0 var(--s-1); }
 @media (min-width: 600px) { h1 { font-size: var(--fs-xl); } }
 p { margin: var(--s-2) 0 var(--s-3); }
 ol, ul { padding-left: 1.25rem; }
@@ -88,6 +89,9 @@ input.otp::placeholder { letter-spacing: .5em; color: #b5bdb7; }
 .btn.secondary:hover { background: var(--brand-50); border-color: var(--brand); color: var(--brand-strong); }
 .btn.danger { background: var(--err); color: #fff; }
 .btn.danger:hover { background: #8f1d17; }
+/* Destructive but not final (the final confirm is solid .danger). */
+.btn.danger-outline { background: #fff; color: var(--err); border-color: var(--err-line); }
+.btn.danger-outline:hover { background: var(--err-bg); border-color: var(--err); color: #8f1d17; }
 .btn.small { font-size: var(--fs-sm); padding: .5rem .875rem; }
 .btn.block { display: flex; width: 100%; margin-top: var(--s-4); }
 form + .btn.block { margin-top: var(--s-2); }
@@ -95,6 +99,10 @@ form + .btn.block { margin-top: var(--s-2); }
 form.inline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: var(--s-2) 0; }
 form.inline .choice { margin: 0; }
 form.inline input[type=number] { width: 6.5rem; }
+/* Buttons of equal width side by side (Approve / Deny, On / Off); wraps on narrow screens. */
+.split { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); gap: var(--s-2); margin: var(--s-3) 0 0; }
+.split > form { margin: 0; }
+.split .btn, .split > form > .btn { width: 100%; }
 
 /* ---------- Cards, rows, lines ---------- */
 .card {
@@ -111,6 +119,28 @@ form.inline input[type=number] { width: 6.5rem; }
 .line:first-of-type { border-top: 0; }
 .page-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); margin: var(--s-2) 0 var(--s-4); }
 .page-head h1 { margin: 0; }
+.back { display: inline-flex; align-items: center; min-height: 44px; font-size: var(--fs-sm); font-weight: 600; text-decoration: none; }
+.back + h1, .back + .page-head { margin-top: 0; }
+/* A heading above a group of cards, with an optional line under it. */
+.section-head { margin: var(--s-6) 0 var(--s-3); }
+.section-head h2 { margin: 0; }
+.section-head p { margin: 2px 0 0; }
+/* Sections inside one card, divided by a rule. */
+.panel-section > :first-child { margin-top: 0; }
+.panel-section > :last-child { margin-bottom: 0; }
+.panel-section + .panel-section { margin-top: var(--s-4); padding-top: var(--s-4); border-top: 1px solid var(--line); }
+.panel-section > p.muted { margin: 0 0 var(--s-2); }
+.panel-section > h2 { margin: 0 0 var(--s-1); }
+/* The destructive end of a card, set apart from the actions above it. */
+.danger-zone { margin-top: var(--s-5); padding: var(--s-4); border: 1px solid var(--err-line); border-radius: var(--r-md); background: #fffafa; }
+.danger-zone h3 { color: var(--err); }
+.danger-zone p { margin: 0 0 var(--s-3); }
+.danger-zone > :last-child { margin-bottom: 0; }
+.card > .card-foot { margin: var(--s-4) calc(-1 * var(--card-pad)) calc(-1 * var(--card-pad)); padding: var(--s-3) var(--card-pad); border-top: 1px solid var(--line); background: var(--surface-2); }
+.card-foot > .card { margin: 0; box-shadow: none; }
+dl.facts { display: grid; grid-template-columns: auto 1fr; gap: var(--s-1) var(--s-4); margin: var(--s-3) 0 0; font-size: .9375rem; }
+dl.facts dt { color: var(--muted); }
+dl.facts dd { margin: 0; overflow-wrap: anywhere; }
 
 /* ---------- Text, messages, badges ---------- */
 .muted { color: var(--muted); font-size: var(--fs-sm); }
@@ -159,11 +189,23 @@ ul.subtopics { margin: var(--s-1) 0 0; padding-left: 1.2rem; color: var(--muted)
 ul.list { list-style: none; margin: 0; padding: 0; }
 ul.list > li { margin: 0; }
 ul.list > li + li { border-top: 1px solid var(--line); }
-.list-link {
+.list-link, .list-row {
   display: flex; align-items: center; gap: var(--s-3); min-height: 60px; padding: var(--s-3) var(--card-pad);
   color: var(--fg); text-decoration: none; transition: background-color .15s;
 }
 .list-link:hover { background: var(--surface-2); color: var(--fg); }
+.list-row { flex-wrap: wrap; min-height: 56px; }
+.list-row form { margin: 0; }
+.list-row .btns { margin: 0; }
+ul.list > li.retired { opacity: .6; }
+/* Extra lines under a list row (set-up code, warnings), indented to the row text. */
+.list-sub { padding: 0 var(--card-pad) var(--s-3) calc(var(--card-pad) + 40px + var(--s-3)); }
+.list-sub > :first-child { margin-top: 0; }
+.list-sub > :last-child { margin-bottom: 0; }
+.list-sub > .card { margin-left: calc(-40px - var(--s-3)); box-shadow: none; }
+.list-num { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--surface-2); color: var(--fg-2); font-weight: 700; font-size: var(--fs-sm); }
+.card > .list.flush-in, .card > form > .list.flush-in { margin: var(--s-3) calc(-1 * var(--card-pad)) 0; border-top: 1px solid var(--line); }
+.card > .list.flush-in:last-child { margin-bottom: calc(-1 * var(--card-pad)); }
 .list-link > .icon:last-child { color: #8a948e; }
 .list-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .list-main strong { font-weight: 600; overflow-wrap: anywhere; }
@@ -189,10 +231,10 @@ ul.history li:last-child { border-bottom: 0; }
 .stat-of { font-size: var(--fs-base); color: var(--muted); }
 .stat-label { font-size: var(--fs-sm); color: var(--muted); }
 .card.child { overflow: hidden; }
-.child-head { display: flex; align-items: center; gap: var(--s-3); }
-.child-title { flex: 1; min-width: 0; }
-.child-title h2 { margin: 0; }
-.child-title .muted { display: block; }
+.child-head, .card-head { display: flex; align-items: center; gap: var(--s-3); }
+.child-title, .card-title { flex: 1; min-width: 0; }
+.child-title h2, .card-title h1, .card-title h2 { margin: 0; }
+.child-title .muted, .card-title .muted { display: block; }
 .child .list { margin: var(--s-3) calc(-1 * var(--card-pad)) calc(-1 * var(--card-pad)); border-top: 1px solid var(--line); }
 .child-empty {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3);
@@ -207,6 +249,19 @@ ul.history li:last-child { border-bottom: 0; }
 .callout.warn { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn); }
 .callout.warn:hover { color: var(--warn); border-color: #e2b768; }
 .callout-sub { display: block; font-size: var(--fs-sm); }
+
+/* ---------- Requests ---------- */
+.request-head { display: flex; align-items: flex-start; gap: var(--s-3); }
+.request-head .card-title strong { display: block; font-size: var(--fs-md); line-height: 1.3; }
+.request-detail { margin: var(--s-3) 0 0; padding: var(--s-2) var(--s-3); background: var(--surface-2); border-radius: var(--r-sm); }
+.time { flex: none; color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
+
+/* ---------- Tables (usage) ---------- */
+table.table { width: 100%; border-collapse: collapse; font-size: .9375rem; }
+table.table th { text-align: left; font-size: var(--fs-xs); font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); padding: 0 0 var(--s-2); }
+table.table td { padding: var(--s-2) 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+table.table .num { text-align: right; white-space: nowrap; padding-left: var(--s-3); }
+.big-num { font-size: var(--fs-xl); font-weight: 700; line-height: 1.1; color: var(--brand); }
 
 /* ---------- Devices ---------- */
 .code { font: 700 2rem/1.2 var(--mono); letter-spacing: .08em; margin: var(--s-2) 0; color: var(--fg); }
@@ -293,3 +348,12 @@ main.auth {
 .auth-card h2 { margin: 0 0 var(--s-2); font-size: 1.25rem; }
 .auth-card label { margin-top: var(--s-3); }
 .auth-foot { text-align: center; margin: var(--s-4) 0 0; }
+/* Numbered steps (onboarding). The current one is filled. */
+ol.steps { list-style: none; counter-reset: step; margin: 0 0 var(--s-4); padding: 0; display: grid; gap: var(--s-2); }
+ol.steps li { counter-increment: step; display: flex; align-items: center; gap: var(--s-3); margin: 0; font-size: .9375rem; color: var(--muted); }
+ol.steps li::before {
+  content: counter(step); flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
+  border: 1px solid var(--line-strong); background: #fff; font-size: var(--fs-sm); font-weight: 700; color: var(--muted);
+}
+ol.steps li[aria-current=step] { color: var(--fg); font-weight: 600; }
+ol.steps li[aria-current=step]::before { background: var(--brand); border-color: var(--brand); color: var(--brand-fg); }

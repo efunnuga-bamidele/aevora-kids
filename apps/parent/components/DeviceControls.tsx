@@ -15,30 +15,42 @@ export function CommandPanel({ deviceId, deviceName }: { deviceId: string; devic
     </form>
   );
   return (
-    <div className="card">
-      <h2>Send a command</h2>
-      <div className="btns">
-        {form("lock", "Lock", { confirmText: `Lock ${deviceName} now? The child will not be able to use it until you unlock it.` })}
-        {form("unlock", "Unlock", { secondary: true })}
-        {form("apply_rules", "Refresh rules", { secondary: true })}
+    <section className="card" aria-labelledby="controls-title">
+      <h2 id="controls-title">Controls</h2>
+      <div className="panel-section">
+        <h3>Lock &amp; unlock</h3>
+        <div className="split">
+          {form("lock", "Lock", { confirmText: `Lock ${deviceName} now? The child will not be able to use it until you unlock it.` })}
+          {form("unlock", "Unlock", { secondary: true })}
+          {form("apply_rules", "Refresh rules", { secondary: true })}
+        </div>
       </div>
-      <div className="btns">
-        {form("bedtime", "Bedtime on", { fields: { on: "true" }, secondary: true })}
-        {form("bedtime", "Bedtime off", { fields: { on: "false" }, secondary: true })}
+      <div className="panel-section">
+        <h3>Bedtime</h3>
+        <div className="split">
+          {form("bedtime", "Bedtime on", { fields: { on: "true" }, secondary: true })}
+          {form("bedtime", "Bedtime off", { fields: { on: "false" }, secondary: true })}
+        </div>
       </div>
-      {form("bonus", "Give bonus", {
-        input: <label className="choice">Minutes <input type="number" name="minutes" min={1} max={240} defaultValue={30} required inputMode="numeric" /></label>,
-      })}
-      <div className="btns">
-        {form("data", "Data on", { fields: { mode: "on" }, secondary: true })}
-        {form("data", "Data off", { fields: { mode: "off" }, secondary: true })}
+      <div className="panel-section">
+        <h3>Extra time</h3>
+        {form("bonus", "Give bonus", {
+          input: <label className="choice">Minutes <input type="number" name="minutes" min={1} max={240} defaultValue={30} required inputMode="numeric" /></label>,
+        })}
       </div>
-      {form("data", "Add data", {
-        fields: { mode: "add" },
-        input: <label className="choice">MB <input type="number" name="mb" min={1} max={2048} defaultValue={100} required inputMode="numeric" /></label>,
-      })}
+      <div className="panel-section">
+        <h3>Data</h3>
+        <div className="split">
+          {form("data", "Data on", { fields: { mode: "on" }, secondary: true })}
+          {form("data", "Data off", { fields: { mode: "off" }, secondary: true })}
+        </div>
+        {form("data", "Add data", {
+          fields: { mode: "add" },
+          input: <label className="choice">MB <input type="number" name="mb" min={1} max={2048} defaultValue={100} required inputMode="numeric" /></label>,
+        })}
+      </div>
       <p aria-live="polite" className={state.error ? "error" : "muted"}>{state.error ?? state.message ?? ""}</p>
-    </div>
+    </section>
   );
 }
 
@@ -48,8 +60,8 @@ export function SmsPanel({ deviceId }: { deviceId: string }) {
   const [choice, setChoice] = useState<string>("LOCK");
   const needsAmount = choice === "BONUS" || choice === "DATA_ADD";
   return (
-    <form action={action} className="card">
-      <h2>SMS code</h2>
+    <form action={action} className="panel-section">
+      <h3>SMS code</h3>
       <p className="muted">No internet on the device? Send this text message to its SIM from your registered number. Each code works once.</p>
       <input type="hidden" name="device_id" value={deviceId} />
       <label htmlFor="choice">Command</label>
@@ -93,8 +105,8 @@ export function OfflineCode({ deviceId }: { deviceId: string }) {
 
   const secs = code.until && now ? Math.max(0, Math.ceil((code.until - now) / 1000)) : null;
   return (
-    <div className="card">
-      <h2>Offline unlock code</h2>
+    <div className="panel-section">
+      <h3>Offline unlock code</h3>
       <p className="muted">Type this on the device&apos;s lock screen when it cannot reach the internet. It changes every 30 seconds.</p>
       {shown ? (
         <>
@@ -123,27 +135,32 @@ export function OwnerActions({ deviceId, status }: { deviceId: string; status: s
     if (r?.error) { setError(r.error); setRemoving(false); }
   });
   return (
-    <div className="card">
-      <h2>Lost or replaced?</h2>
-      <div className="btns">
-        {status !== "lost" && status !== "retired" && (
+    <section className="card" aria-labelledby="owner-title">
+      <h3 id="owner-title">Lost or replaced?</h3>
+      {status !== "retired" && <div className="btns">
+        {status !== "lost" && (
           <button className="btn secondary" disabled={pending} onClick={() => act("lost", "Mark this device as lost? Lock it too if you can.")}>Mark lost</button>
         )}
-        {status !== "retired" && (
-          <button className="btn danger" disabled={pending} onClick={() => act("retired", "Retire this device? It will stop receiving commands. This cannot be undone here.")}>Retire</button>
+        <button className="btn danger-outline" disabled={pending} onClick={() => act("retired", "Retire this device? It will stop receiving commands. This cannot be undone here.")}>Retire</button>
+      </div>}
+      <div className="danger-zone">
+        <h3>Remove device</h3>
+        {removing ? (
+          <>
+            <p>Remove this device from the family? It stops syncing and can&apos;t be controlled from here. If it showed as Protected, the app stays on the phone until the phone is factory reset.</p>
+            <div className="btns">
+              <button className="btn danger" disabled={pending} onClick={remove}>{pending ? "Removing…" : "Yes, remove it"}</button>
+              <button className="btn secondary" disabled={pending} onClick={() => setRemoving(false)}>Keep it</button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="muted">Takes it off your family. It stops syncing and can&apos;t be controlled from here.</p>
+            <button className="btn danger-outline" disabled={pending} onClick={() => setRemoving(true)}>Remove device</button>
+          </>
         )}
-        {!removing && <button className="btn secondary" disabled={pending} onClick={() => setRemoving(true)}>Remove device</button>}
       </div>
-      {removing && (
-        <>
-          <p>Remove this device from the family? It stops syncing and can&apos;t be controlled from here. If it showed as Protected, the app stays on the phone until the phone is factory reset.</p>
-          <div className="btns">
-            <button className="btn danger" disabled={pending} onClick={remove}>{pending ? "Removing…" : "Yes, remove it"}</button>
-            <button className="btn secondary" disabled={pending} onClick={() => setRemoving(false)}>Keep it</button>
-          </div>
-        </>
-      )}
       {error && <p className="error">{error}</p>}
-    </div>
+    </section>
   );
 }
