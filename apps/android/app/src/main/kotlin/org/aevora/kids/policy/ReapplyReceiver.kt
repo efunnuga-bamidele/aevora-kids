@@ -6,6 +6,7 @@ import android.content.Intent
 import android.util.Log
 import org.aevora.kids.store.KeystoreStore
 import org.aevora.kids.store.Settings
+import org.aevora.kids.sync.SyncWorker
 
 /** Re-applies the protections after a reboot or an app update, so they never wait for someone to open the app. */
 class ReapplyReceiver : BroadcastReceiver() {
@@ -16,6 +17,7 @@ class ReapplyReceiver : BroadcastReceiver() {
         val applied = policy.applyProtections()
         if (applied) policy.grantSmsPermission()
         Log.i(TAG, "${intent.action}: protections re-applied: $applied")
+        SyncWorker.syncNow(context)
     }
 
     private companion object {

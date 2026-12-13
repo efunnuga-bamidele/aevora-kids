@@ -70,6 +70,76 @@ class Settings(private val store: KeyValueStore) {
         store.put(PENDING, next.takeLast(MAX_PENDING).joinToString("\n"))
     }
 
+    // ---------- Supabase enrolment and sync (docs/specs/DEVICE_SYNC.md) ----------
+
+    var deviceId: String?
+        get() = store.get(DEVICE_ID)
+        set(value) = store.put(DEVICE_ID, value)
+
+    var childId: String?
+        get() = store.get(CHILD_ID)
+        set(value) = store.put(CHILD_ID, value)
+
+    var deviceEmail: String?
+        get() = store.get(DEVICE_EMAIL)
+        set(value) = store.put(DEVICE_EMAIL, value)
+
+    var devicePassword: String?
+        get() = store.get(DEVICE_PASSWORD)
+        set(value) = store.put(DEVICE_PASSWORD, value)
+
+    /** HMAC-SHA256 key that signs this device's commands (32 bytes). */
+    var commandKey: ByteArray?
+        get() = store.get(COMMAND_KEY)?.let(Hex::decode)
+        set(value) = store.put(COMMAND_KEY, value?.let(Hex::encode))
+
+    var timeZone: String?
+        get() = store.get(TIME_ZONE)
+        set(value) = store.put(TIME_ZONE, value)
+
+    var accessToken: String?
+        get() = store.get(ACCESS_TOKEN)
+        set(value) = store.put(ACCESS_TOKEN, value)
+
+    var refreshToken: String?
+        get() = store.get(REFRESH_TOKEN)
+        set(value) = store.put(REFRESH_TOKEN, value)
+
+    /** Epoch millis at which [accessToken] expires; 0 if unknown. */
+    var accessTokenExpiresAt: Long
+        get() = store.get(ACCESS_EXPIRES)?.toLong() ?: 0L
+        set(value) = store.put(ACCESS_EXPIRES, value.toString())
+
+    /** A setup code from the QR admin extras, waiting for the sync worker to redeem it. */
+    var pendingEnrolCode: String?
+        get() = store.get(PENDING_ENROL_CODE)
+        set(value) = store.put(PENDING_ENROL_CODE, value)
+
+    /** Commands already handled (id to "done" or "failed"), oldest first; at most [MAX_DONE_COMMANDS]. */
+    val handledCommands: Map<String, String>
+        get() = store.get(DONE_COMMANDS)?.split(',')?.filter { it.contains('=') }
+            ?.associate { it.substringBefore('=') to it.substringAfter('=') } ?: emptyMap()
+
+    fun markCommandHandled(id: String, status: String) {
+        val next = (handledCommands - id).entries.map { "${it.key}=${it.value}" } + "$id=$status"
+        store.put(DONE_COMMANDS, next.takeLast(MAX_DONE_COMMANDS).joinToString(","))
+    }
+
+    /** Commands refused for a bad signature, expiry, unknown kind or bad payload. */
+    var tamperEvents: Int
+        get() = store.get(TAMPER_EVENTS)?.toInt() ?: 0
+        set(value) = store.put(TAMPER_EVENTS, value.toString())
+
+    /** Last fetched rules (raw JSON from the server), used while offline. */
+    fun cachedRules(table: String): String? = store.get(RULES_PREFIX + table)
+
+    fun cacheRules(table: String, json: String) = store.put(RULES_PREFIX + table, json)
+
+    /** Store-and-forward upload queue as a JSON array, oldest first. */
+    var uploadQueueJson: String?
+        get() = store.get(UPLOAD_QUEUE)
+        set(value) = store.put(UPLOAD_QUEUE, value)
+
     private companion object {
         const val PARENT_NUMBERS = "parent_numbers"
         const val HOTP_SECRET = "hotp_secret"
@@ -82,6 +152,21 @@ class Settings(private val store: KeyValueStore) {
         const val REJECTED_CODES = "rejected_sms_codes"
         const val PENDING = "pending_commands"
         const val MAX_PENDING = 50
+        const val DEVICE_ID = "device_id"
+        const val CHILD_ID = "child_id"
+        const val DEVICE_EMAIL = "device_email"
+        const val DEVICE_PASSWORD = "device_password"
+        const val COMMAND_KEY = "command_key"
+        const val TIME_ZONE = "time_zone"
+        const val ACCESS_TOKEN = "access_token"
+        const val REFRESH_TOKEN = "refresh_token"
+        const val ACCESS_EXPIRES = "access_token_expires_at"
+        const val PENDING_ENROL_CODE = "pending_enrol_code"
+        const val DONE_COMMANDS = "done_command_ids"
+        const val MAX_DONE_COMMANDS = 500
+        const val TAMPER_EVENTS = "tamper_events"
+        const val RULES_PREFIX = "rules."
+        const val UPLOAD_QUEUE = "upload_queue"
     }
 }
 

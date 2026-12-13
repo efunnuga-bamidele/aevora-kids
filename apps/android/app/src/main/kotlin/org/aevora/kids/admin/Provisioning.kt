@@ -10,6 +10,7 @@ import org.aevora.kids.policy.AndroidDevicePolicyGateway
 import org.aevora.kids.policy.PolicyManager
 import org.aevora.kids.store.KeystoreStore
 import org.aevora.kids.store.Settings
+import org.aevora.kids.sync.SyncWorker
 
 /** Runs after QR provisioning makes the app Device Owner. Safe to run more than once. */
 object Provisioning {
@@ -21,9 +22,10 @@ object Provisioning {
     fun onProvisioned(context: Context, adminExtras: PersistableBundle?) {
         val settings = Settings(KeystoreStore(context))
         if (adminExtras != null) {
-            val imported = Enrolment.import({ key -> adminExtras.getString(key) }, settings)
-            Log.i(TAG, "enrolment values imported: $imported")
+            val kept = Enrolment.import({ key -> adminExtras.getString(key) }, settings)
+            Log.i(TAG, "setup code kept for enrolment: $kept")
         }
+        SyncWorker.syncNow(context)
         val policy = PolicyManager(AndroidDevicePolicyGateway(context), settings)
         policy.applyProtections()
         policy.grantSmsPermission()
