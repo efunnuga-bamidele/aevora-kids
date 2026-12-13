@@ -342,6 +342,7 @@ jobs:
           if ($LASTEXITCODE -eq 0) { throw 'FAILED: copy with an unlisted file was accepted' }
           Write-Host 'ok: unlisted extra file refused'
           Remove-Item -Recurse -Force $good, $bad
+          exit 0   # the last native call failed on purpose; do not let its exit code become the step's
       - uses: actions/upload-artifact@v7
         with:
           name: aevora-windows-win-x64
