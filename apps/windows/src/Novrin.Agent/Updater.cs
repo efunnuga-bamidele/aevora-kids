@@ -73,7 +73,7 @@ public static class Updater
                     RemoveOldVersions(plan.NewDir, oldImage, Log);
                     return 0;
                 }
-                throw new TimeoutException($"{plan.Tag} did not report healthy within {HealthTimeout.TotalMinutes:0} min (service {svc.Status})");
+                throw new System.TimeoutException($"{plan.Tag} did not report healthy within {HealthTimeout.TotalMinutes:0} min (service {svc.Status})");
             }
         }
         catch (Exception ex)
