@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace Aevora.Agent.Core;
 
+/// <summary>Ordered least to most restrictive.</summary>
 public enum AppCategory { Unlisted, Always, Study, Fun, Blocked }
 
 public enum ScheduleMode { Free, Study, Bedtime }
@@ -77,6 +78,24 @@ public sealed class AgentRules
         if (In(Apps.Study)) return AppCategory.Study;
         if (In(Apps.Fun)) return AppCategory.Fun;
         return AppCategory.Unlisted;
+    }
+
+    /// <summary>
+    /// The most restrictive category any of the names matches (blocked, then fun, then study, then always). Empty names
+    /// are skipped; a trailing ".mui" is ignored, as in version-resource names like "Explorer.EXE.MUI".
+    /// </summary>
+    public AppCategory CategoryOf(IEnumerable<string?> names)
+    {
+        var most = AppCategory.Unlisted;
+        foreach (var name in names)
+        {
+            if (string.IsNullOrWhiteSpace(name)) continue;
+            var n = name.Trim();
+            if (n.EndsWith(".mui", StringComparison.OrdinalIgnoreCase)) n = n[..^4];
+            var c = CategoryOf(n);
+            if (c > most) most = c;
+        }
+        return most;
     }
 
     public bool AppliesToAccount(string? user)
