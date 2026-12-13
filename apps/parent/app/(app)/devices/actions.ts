@@ -1,0 +1,105 @@
+"use server";
+// Device secrets (command_key, hotp_secret, totp_secret) are read and used only here. What goes back to the
+// browser is an enrolment code, a 6-digit SMS/unlock code or a message, never a secret.
+import crypto from "node:crypto";
+import { refresh } from "next/cache";
+import { requireParent } from "@/lib/dal";
+import { buildPayload, byteaToBytes, signCommand } from "@/lib/commands";
+import { hotp, totp } from "@/lib/rules";
+import { UUID_RE, isOwnerAction, parseNewDevice, smsBody } from "@/lib/devices";
+import type { Json } from "@/lib/database.types";
+
+export type CodeState = { deviceId?: string; platform?: string; childName?: string; code?: string; expiresAt?: string; error?: string };
+
+/** Creates a pending device for a child and its one-time 8-digit enrolment code (valid 30 minutes). */
+export async function addDevice(_prev: CodeState, form: FormData): Promise<CodeState> {
+  const parsed = parseNewDevice(form);
+  if (!parsed.ok) return { error: parsed.error };
+  const { supabase } = await requireParent();
+  const { childId, platform } = parsed.value;
+  const { data: child } = await supabase.from("child").select("name").eq("id", childId).maybeSingle();
+  if (!child) return { error: "Choose a child." };
+  const { data, error } = await supabase.rpc("create_enrolment_code", { p_child_id: childId, p_platform: platform });
+  const row = data?.[0];
+  if (error || !row) return { error: "Could not create a code. Please try again." };
+  refresh();
+  return { deviceId: row.device_id, platform, childName: child.name, code: row.code, expiresAt: row.expires_at };
+}
+
+/** A fresh code for a device that is still waiting to be set up (replaces the old code). */
+export async function renewCode(deviceId: string): Promise<CodeState> {
+  if (!UUID_RE.test(deviceId)) return { error: "Could not create a code. Please try again." };
+  const { supabase } = await requireParent();
+  const { data: device } = await supabase.from("device").select("platform, child_id").eq("id", deviceId).maybeSingle();
+  if (!device) return { error: "Could not create a code. Please try again." };
+  const [{ data: child }, { data, error }] = await Promise.all([
+    supabase.from("child").select("name").eq("id", device.child_id).maybeSingle(),
+    supabase.rpc("renew_enrolment_code", { p_device_id: deviceId }),
+  ]);
+  const row = data?.[0];
+  if (error || !row) return { error: "Could not create a code. The device may already be set up." };
+  return { deviceId, platform: device.platform, childName: child?.name, code: row.code, expiresAt: row.expires_at };
+}
+
+export type CommandState = { message?: string; error?: string; seq: number };
+
+/** Builds, signs (with the device's command_key) and queues one command. */
+export async function sendCommand(prev: CommandState, form: FormData): Promise<CommandState> {
+  const seq = prev.seq + 1;
+  const deviceId = String(form.get("device_id") ?? "");
+  if (!UUID_RE.test(deviceId)) return { error: "Could not send the command.", seq };
+  const field = (k: string) => (form.has(k) ? String(form.get(k)) : undefined);
+  const kind = String(form.get("kind") ?? "");
+  const built = buildPayload(kind, { on: field("on"), minutes: field("minutes"), mode: field("mode"), mb: field("mb") }, new Date());
+  if (!built.ok) return { error: built.error, seq };
+
+  const { supabase } = await requireParent();
+  const { data: device } = await supabase.from("device").select("owner_status").eq("id", deviceId).maybeSingle();
+  if (!device || !["active", "lost"].includes(device.owner_status)) return { error: "This device cannot receive commands.", seq };
+  const { data: secret } = await supabase.from("device_secret").select("command_key").eq("device_id", deviceId).maybeSingle();
+  if (!secret) return { error: "Could not send the command.", seq };
+
+  const cmd = { id: crypto.randomUUID(), device_id: deviceId, kind, payload: built.payload };
+  const signature = signCommand(byteaToBytes(secret.command_key), cmd);
+  const { error } = await supabase.from("command").insert({ ...cmd, payload: cmd.payload as Json, signature });
+  if (error) return { error: "Could not send the command. Please try again.", seq };
+  refresh();
+  return { message: "Sent. The device will act on it when it next connects.", seq };
+}
+
+export type SmsState = { text?: string; error?: string };
+
+/** The full SMS text to send, with the next one-time HOTP code for this device. */
+export async function smsCode(_prev: SmsState, form: FormData): Promise<SmsState> {
+  const deviceId = String(form.get("device_id") ?? "");
+  const body = smsBody(String(form.get("choice") ?? ""), String(form.get("amount") ?? ""));
+  if (!body.ok) return { error: body.error };
+  if (!UUID_RE.test(deviceId)) return { error: "Could not make a code." };
+  const { supabase } = await requireParent();
+  const { data: counter, error } = await supabase.rpc("next_sms_counter", { p_device_id: deviceId });
+  if (error || typeof counter !== "number") return { error: "Could not make a code. Please try again." };
+  const { data: secret } = await supabase.from("device_secret").select("hotp_secret").eq("device_id", deviceId).maybeSingle();
+  if (!secret) return { error: "Could not make a code. Please try again." };
+  return { text: `AEVORA ${body.body} ${hotp(byteaToBytes(secret.hotp_secret), counter)}` };
+}
+
+/** The current offline unlock code and when it stops being current (Unix ms). */
+export async function offlineCode(deviceId: string): Promise<{ code?: string; msLeft?: number; error?: string }> {
+  if (!UUID_RE.test(deviceId)) return { error: "Could not make a code." };
+  const { supabase } = await requireParent();
+  const { data: secret } = await supabase.from("device_secret").select("totp_secret").eq("device_id", deviceId).maybeSingle();
+  if (!secret) return { error: "Could not make a code. Please try again." };
+  const nowMs = Date.now();
+  const now = Math.floor(nowMs / 1000);
+  return { code: totp(byteaToBytes(secret.totp_secret), now), msLeft: (Math.floor(now / 30) + 1) * 30_000 - nowMs };
+}
+
+/** Marks a device lost or retired. */
+export async function setOwnerStatus(deviceId: string, status: string): Promise<{ error?: string }> {
+  if (!UUID_RE.test(deviceId) || !isOwnerAction(status)) return { error: "Could not change the device." };
+  const { supabase } = await requireParent();
+  const { data, error } = await supabase.from("device").update({ owner_status: status }).eq("id", deviceId).neq("owner_status", "retired").select("id");
+  if (error || !data?.length) return { error: "Could not change the device." };
+  refresh();
+  return {};
+}

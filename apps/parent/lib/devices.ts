@@ -1,0 +1,91 @@
+// Pure helpers for the Devices pages. No I/O and no secrets, so they are unit-tested (tests/devices.test.ts)
+// and safe to import from Client Components.
+
+export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Platforms a parent can enrol from Aevora Parent (iPad comes later). */
+export const ENROL_PLATFORMS = ["android", "windows"] as const;
+export type EnrolPlatform = (typeof ENROL_PLATFORMS)[number];
+export const PLATFORM_LABELS: Record<string, string> = { android: "Android phone", windows: "Windows laptop", ipad: "iPad" };
+export const STATUS_LABELS: Record<string, string> = { pending: "Waiting to be set up", active: "Active", lost: "Lost", retired: "Retired" };
+
+export type NewDevice = { childId: string; platform: EnrolPlatform };
+
+export function parseNewDevice(form: FormData): { ok: true; value: NewDevice } | { ok: false; error: string } {
+  const childId = String(form.get("child_id") ?? "");
+  const platform = String(form.get("platform") ?? "");
+  if (!UUID_RE.test(childId)) return { ok: false, error: "Choose a child." };
+  if (!(ENROL_PLATFORMS as readonly string[]).includes(platform)) return { ok: false, error: "Choose Android or Windows." };
+  return { ok: true, value: { childId, platform: platform as EnrolPlatform } };
+}
+
+/** "12345678" -> "1234 5678". */
+export function formatEnrolCode(code: string): string {
+  return code.length === 8 ? `${code.slice(0, 4)} ${code.slice(4)}` : code;
+}
+
+/** "mm:ss" left until expiry, or null once expired. */
+export function countdown(expiresAtMs: number, nowMs: number): string | null {
+  const s = Math.ceil((expiresAtMs - nowMs) / 1000);
+  if (s <= 0) return null;
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/** "just now", "5 min ago", "3 h ago", "2 days ago", or "never". */
+export function relativeTime(iso: string | null, nowMs: number): string {
+  if (!iso) return "never";
+  const s = Math.max(0, Math.floor((nowMs - Date.parse(iso)) / 1000));
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  const d = Math.floor(s / 86400);
+  return d === 1 ? "1 day ago" : `${d} days ago`;
+}
+
+/** A Windows account name suggestion from the child's name: first word, lowercase, letters and digits only. */
+export function windowsUserName(childName: string): string {
+  const first = childName.trim().split(/\s+/)[0] ?? "";
+  return first.normalize("NFD").replace(/[^A-Za-z0-9]/g, "").toLowerCase().slice(0, 20) || "child";
+}
+
+/** SMS commands the parent can pick (docs/specs/SHARED_RULES.md section 1). */
+export const SMS_CHOICES = ["LOCK", "UNLOCK", "BEDTIME", "BONUS", "DATA_ADD", "DATA_ON", "DATA_OFF", "STATUS"] as const;
+export type SmsChoice = (typeof SMS_CHOICES)[number];
+export const SMS_LABELS: Record<SmsChoice, string> = {
+  LOCK: "Lock", UNLOCK: "Unlock", BEDTIME: "Bedtime", BONUS: "Bonus minutes",
+  DATA_ADD: "Add data (MB)", DATA_ON: "Data on", DATA_OFF: "Data off", STATUS: "Status",
+};
+
+/** The SMS words between "AEVORA" and the code, e.g. "BONUS 30" or "DATA +50". */
+export function smsBody(choice: string, amount: string): { ok: true; body: string } | { ok: false; error: string } {
+  const n = /^\d{1,6}$/.test(amount.trim()) ? Number(amount.trim()) : NaN;
+  switch (choice) {
+    case "LOCK": case "UNLOCK": case "BEDTIME": case "STATUS": return { ok: true, body: choice };
+    case "DATA_ON": return { ok: true, body: "DATA ON" };
+    case "DATA_OFF": return { ok: true, body: "DATA OFF" };
+    case "BONUS":
+      return n >= 1 && n <= 240 ? { ok: true, body: `BONUS ${n}` } : { ok: false, error: "Bonus time must be 1 to 240 minutes." };
+    case "DATA_ADD":
+      return n >= 1 && n <= 2048 ? { ok: true, body: `DATA +${n}` } : { ok: false, error: "Extra data must be 1 to 2048 MB." };
+    default: return { ok: false, error: "Choose a command." };
+  }
+}
+
+/** Status changes a parent can make from the device page. */
+export const OWNER_ACTIONS = ["lost", "retired"] as const;
+export type OwnerAction = (typeof OWNER_ACTIONS)[number];
+export const isOwnerAction = (s: string): s is OwnerAction => (OWNER_ACTIONS as readonly string[]).includes(s);
+
+/** Short description of a command for the history list. */
+export function describeCommand(kind: string, payload: Record<string, unknown>): string {
+  switch (kind) {
+    case "lock": return "Lock";
+    case "unlock": return "Unlock";
+    case "bedtime": return payload.on ? "Bedtime on" : "Bedtime off";
+    case "bonus": return `Bonus ${payload.minutes} min`;
+    case "data": return payload.mode === "add" ? `Add ${payload.mb} MB data` : payload.mode === "on" ? "Data on" : "Data off";
+    case "apply_rules": return "Refresh rules";
+    case "status": return "Ask for status";
+    default: return kind;
+  }
+}
