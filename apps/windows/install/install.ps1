@@ -396,7 +396,6 @@ if ($null -ne $code -and $SecretsFile) { throw 'Use -EnrolCode or -SecretsFile, 
 $keptDeviceId = $null
 if ($null -eq (Get-UntrustedReason $DataDir) -and (Test-Path -LiteralPath $secretsPath -PathType Leaf)) {
     try { $keptDeviceId = Get-SecretsDeviceId ([System.IO.File]::ReadAllText($secretsPath)) } catch { $keptDeviceId = $null }
-    $keptDeviceId = $null  # NEGATIVE GATE: always enrol
 }
 $secretsText = $null
 if ($null -ne $keptDeviceId) {
