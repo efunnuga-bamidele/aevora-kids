@@ -2,6 +2,7 @@ package org.novrin.kids.policy
 
 import android.Manifest
 import org.novrin.kids.store.Settings
+import org.novrin.kids.sync.Clock
 
 /** What an SMS command can make the device do. */
 interface DeviceActions {
@@ -19,16 +20,22 @@ interface DeviceActions {
 class PolicyManager(
     private val dpm: DevicePolicyGateway,
     private val settings: Settings,
+    private val clock: Clock = Clock(System::currentTimeMillis),
 ) : DeviceActions {
 
     val isDeviceOwner: Boolean get() = dpm.isDeviceOwner
 
-    /** Blocks uninstall and sets or clears each restriction per its flag. Returns false if not Device Owner. */
+    /**
+     * Blocks uninstall and sets or clears each restriction per its flag; in setup mode the restrictions in
+     * [Protection.LIFTED_IN_SETUP_MODE] are cleared whatever their flag. Returns false if not Device Owner.
+     */
     fun applyProtections(): Boolean {
         if (!dpm.isDeviceOwner) return false
         dpm.setUninstallBlocked(true)
+        val setupMode = settings.isSetupMode(clock.nowMillis())
         for (p in Protection.entries) {
-            if (settings.isEnabled(p)) dpm.addUserRestriction(p.restriction) else dpm.clearUserRestriction(p.restriction)
+            val on = settings.isEnabled(p) && !(setupMode && p in Protection.LIFTED_IN_SETUP_MODE)
+            if (on) dpm.addUserRestriction(p.restriction) else dpm.clearUserRestriction(p.restriction)
         }
         dpm.setUserControlDisabled(settings.isEnabled(Protection.APPS_CONTROL))
         return true

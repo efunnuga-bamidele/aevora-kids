@@ -43,6 +43,8 @@ class SyncEngine(
     private val isProtected: () -> Boolean? = { null },
     /** True on mobile data: the rules are then fetched only when [rulesDue]. */
     private val metered: () -> Boolean = { false },
+    /** After a `setup_mode` command changed [Settings.setupModeUntil]: re-apply the protections and schedule the end. */
+    private val setupModeChanged: () -> Unit = {},
 ) {
     enum class Outcome { NOT_ENROLLED, OK, OFFLINE, AUTH_FAILED }
 
@@ -131,6 +133,11 @@ class SyncEngine(
             "bonus" -> settings.recordPending(clock.nowMillis(), "BONUS", p["minutes"].toString())
             "data" -> settings.recordPending(clock.nowMillis(), "DATA",
                 if (p["mode"] == "add") "+${p["mb"]}" else p["mode"].toString().uppercase())
+            "setup_mode" -> {
+                // Verified: an integer 0..240. 0 ends setup mode now.
+                settings.setupModeUntil = clock.nowMillis() + (p.getValue("minutes") as Number).toLong() * 60_000L
+                setupModeChanged()
+            }
             "status" -> heartbeat()
             "apply_rules" -> settings.rulesFetchedAt = 0L // due now: the rules step follows in this same cycle
         }

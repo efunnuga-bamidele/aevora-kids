@@ -5,13 +5,18 @@ import android.os.UserManager
 import org.novrin.kids.store.Settings
 import org.novrin.kids.testing.FakeGateway
 import org.novrin.kids.testing.MemoryStore
+import org.novrin.kids.testing.UnreadableStore
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class PolicyManagerTest {
-    private val settings = Settings(MemoryStore())
+    /** An enrolled phone past its setup mode. */
+    private val settings = Settings(MemoryStore()).apply { hotpSecret = ByteArray(20) }
+    private val now = 1_800_000_000_000L
+    private val lifted = setOf(UserManager.DISALLOW_DEBUGGING_FEATURES, UserManager.DISALLOW_MODIFY_ACCOUNTS)
+    private val all = Protection.entries.map { it.restriction }.toSet()
 
     @Test
     fun `nothing is applied when the app is not Device Owner`() {
@@ -123,5 +128,47 @@ class PolicyManagerTest {
         policy.startBedtime()
         assertEquals(setOf("com.game"), settings.suspendedPackages)
         assertTrue(settings.bedtime)
+    }
+
+    @Test
+    fun `before enrolment setup mode lifts USB debugging and account changes and keeps every other protection`() {
+        val dpm = FakeGateway(isDeviceOwner = true)
+        PolicyManager(dpm, Settings(MemoryStore()), { now }).applyProtections()
+
+        assertEquals(all - lifted, dpm.restrictions)
+        assertTrue(dpm.uninstallBlockedFlag)
+        assertTrue(dpm.userControlDisabledFlag)
+    }
+
+    @Test
+    fun `setup mode lasts until its end time, then both are applied again`() {
+        val dpm = FakeGateway(isDeviceOwner = true)
+        var clock = now
+        val policy = PolicyManager(dpm, settings, { clock })
+        settings.setupModeUntil = now + 60_000
+
+        policy.applyProtections()
+        assertEquals(all - lifted, dpm.restrictions)
+
+        clock = now + 60_000
+        policy.applyProtections()
+        assertEquals(all, dpm.restrictions)
+    }
+
+    @Test
+    fun `an expired setup mode applies both`() {
+        val dpm = FakeGateway(isDeviceOwner = true)
+        settings.setupModeUntil = now - 1
+        PolicyManager(dpm, settings, { now }).applyProtections()
+
+        assertEquals(all, dpm.restrictions)
+    }
+
+    @Test
+    fun `an unreadable store is never setup mode, so both are applied`() {
+        val dpm = FakeGateway(isDeviceOwner = true)
+        PolicyManager(dpm, Settings(UnreadableStore()), { now }).applyProtections()
+
+        assertEquals(all, dpm.restrictions)
     }
 }

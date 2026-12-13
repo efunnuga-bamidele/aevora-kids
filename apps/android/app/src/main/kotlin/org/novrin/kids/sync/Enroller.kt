@@ -12,7 +12,11 @@ import org.novrin.kids.store.Settings
 import java.io.IOException
 
 /** Redeems a one-time setup code (DEVICE_SYNC.md section 1) and stores the result in the protected store. */
-class Enroller(private val backend: Backend, private val settings: Settings) {
+class Enroller(
+    private val backend: Backend,
+    private val settings: Settings,
+    private val clock: Clock = Clock(System::currentTimeMillis),
+) {
     enum class Outcome { ENROLLED, ALREADY_ENROLLED, BAD_CODE, TRY_LATER, OFFLINE, SERVER_ERROR, STORE_UNREADABLE }
 
     fun enrol(rawCode: String, model: String): Outcome = synchronized(SyncLock) {
@@ -54,6 +58,9 @@ class Enroller(private val backend: Backend, private val settings: Settings) {
         settings.parentNumbers = numbers.toSet()
         settings.hotpLastUsed = 0
         settings.pendingEnrolCode = null
+        // Before the HOTP secret: the phone never counts as enrolled without its setup-mode hour, so a USB
+        // setup's adb session is not cut off between enrolment and the caller re-applying the protections.
+        settings.setupModeUntil = clock.nowMillis() + SETUP_MODE_AFTER_ENROLMENT_MS
         settings.hotpSecret = hotp
         return true
     }
@@ -61,6 +68,8 @@ class Enroller(private val backend: Backend, private val settings: Settings) {
     companion object {
         const val SECRET_BYTES = 20
         const val COMMAND_KEY_BYTES = 32
+        /** Setup mode after a successful enrolment (Settings.isSetupMode). */
+        const val SETUP_MODE_AFTER_ENROLMENT_MS = 60 * 60_000L
         private val SPACES = Regex("\\s+")
         private val EIGHT_DIGITS = Regex("^[0-9]{8}$")
 

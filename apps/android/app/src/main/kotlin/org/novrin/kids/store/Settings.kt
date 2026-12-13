@@ -49,6 +49,25 @@ class Settings(private val store: KeyValueStore) {
 
     fun setEnabled(p: Protection, enabled: Boolean) = store.put(PROTECTION_PREFIX + p.name, enabled.toString())
 
+    /**
+     * Epoch millis until which setup mode lasts after enrolment or a `setup_mode` command; 0 when none.
+     * See [isSetupMode].
+     */
+    var setupModeUntil: Long
+        get() = store.get(SETUP_MODE_UNTIL)?.toLongOrNull() ?: 0L
+        set(value) = store.put(SETUP_MODE_UNTIL, value.takeIf { it > 0L }?.toString())
+
+    /**
+     * Setup mode lifts [Protection.DEBUGGING] and [Protection.MODIFY_ACCOUNTS] so a grown-up can finish a USB setup and
+     * sign accounts back in. On while the phone is not enrolled, or while [now] is before [setupModeUntil] (a plain
+     * comparison). Off when the store cannot be read (fail closed).
+     */
+    fun isSetupMode(now: Long): Boolean = try {
+        enrolmentState == EnrolmentState.NOT_ENROLLED || now < setupModeUntil
+    } catch (e: StoreUnreadableException) {
+        false
+    }
+
     var locked: Boolean
         get() = store.get(LOCKED)?.toBooleanStrict() ?: false
         set(value) = store.put(LOCKED, value.toString())
@@ -165,6 +184,7 @@ class Settings(private val store: KeyValueStore) {
         const val TOTP_SECRET = "totp_secret"
         const val HOTP_LAST_USED = "hotp_last_used"
         const val PROTECTION_PREFIX = "protection."
+        const val SETUP_MODE_UNTIL = "setup_mode_until"
         const val LOCKED = "locked"
         const val BEDTIME = "bedtime"
         const val SUSPENDED = "suspended_packages"

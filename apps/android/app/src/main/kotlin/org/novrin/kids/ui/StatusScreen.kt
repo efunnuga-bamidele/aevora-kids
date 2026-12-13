@@ -63,6 +63,9 @@ import kotlinx.coroutines.launch
 import org.novrin.kids.R
 import org.novrin.kids.store.EnrolmentState
 import org.novrin.kids.sync.Enroller
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /** What the setup-code button reports back: the words to show, and whether they are good news. */
 data class SetupResult(val message: String, val ok: Boolean)
@@ -77,6 +80,17 @@ fun moodOf(s: Status): Mood = when {
     s.enrolment == EnrolmentState.NOT_ENROLLED -> Mood.SET_UP
     !s.deviceOwner -> Mood.NOT_PROTECTED
     else -> Mood.ALL_GOOD
+}
+
+/** The calm setup-mode line for grown-ups, or null when setup mode is off. */
+fun setupModeLine(s: Status, zone: ZoneId = ZoneId.systemDefault()): String? {
+    if (!s.setupMode) return null
+    val until = if (s.enrolment == EnrolmentState.NOT_ENROLLED) {
+        "this phone is set up"
+    } else {
+        DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(s.setupModeUntil).atZone(zone))
+    }
+    return "Setup mode until $until: accounts can be added and USB debugging is allowed"
 }
 
 /** Keeps only the digits 0-9 of what was typed or pasted, at most the 8 a setup code has. */
@@ -336,6 +350,9 @@ private fun GrownUpsCard(s: Status) {
     val on = s.protections.count { it.second }
     SectionCard {
         Text("For grown-ups", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+        setupModeLine(s)?.let {
+            Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+        }
         FactRow("Linked to Novrin Parent", enrolmentLabel(s.enrolment), s.enrolment == EnrolmentState.ENROLLED)
         FactRow("Parent phone numbers", s.parentNumbers.toString(), s.parentNumbers > 0)
         if (s.parentNumbersMissing) {

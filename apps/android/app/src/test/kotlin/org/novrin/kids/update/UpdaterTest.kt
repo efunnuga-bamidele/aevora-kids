@@ -40,7 +40,8 @@ class UpdaterTest {
 
     private val installApps = Protection.INSTALL_APPS.restriction
     private val gateway = FakeGateway(isDeviceOwner = true)
-    private val settings = Settings(MemoryStore())
+    /** An enrolled phone past its setup mode, so every protection a parent left on is applied. */
+    private val settings = Settings(MemoryStore()).apply { hotpSecret = ByteArray(20) }
     private var now = 1_700_000_000_000L
     private var activeSession = false
     private val restriction = InstallRestriction(gateway, settings, Clock { now }) { activeSession }

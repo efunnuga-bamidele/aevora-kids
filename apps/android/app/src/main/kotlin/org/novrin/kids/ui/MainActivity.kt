@@ -16,6 +16,7 @@ import kotlinx.coroutines.withContext
 import org.novrin.kids.policy.AndroidDevicePolicyGateway
 import org.novrin.kids.policy.PolicyManager
 import org.novrin.kids.policy.Protection
+import org.novrin.kids.policy.SetupModeWorker
 import org.novrin.kids.store.EnrolmentState
 import org.novrin.kids.store.KeystoreStore
 import org.novrin.kids.store.Settings
@@ -33,6 +34,10 @@ data class Status(
     val smsPermission: Boolean,
     val locked: Boolean,
     val bedtime: Boolean,
+    /** Whether setup mode lifts USB debugging and account changes ([Settings.isSetupMode]). */
+    val setupMode: Boolean = false,
+    /** [Settings.setupModeUntil]; 0 when none. */
+    val setupModeUntil: Long = 0L,
 )
 
 // TODO(slice: study UI): this status screen becomes the parent-settings page behind the PIN / offline code.
@@ -58,7 +63,10 @@ class MainActivity : ComponentActivity() {
         val outcome = try {
             withContext(Dispatchers.IO) {
                 val settings = Settings(KeystoreStore(this@MainActivity))
-                Enroller(SyncWorker.backend(settings), settings).enrol(code, Build.MODEL)
+                val outcome = Enroller(SyncWorker.backend(settings), settings).enrol(code, Build.MODEL)
+                // Enrolment starts an hour of setup mode; refresh() below re-applies the protections.
+                if (outcome == Enroller.Outcome.ENROLLED) SetupModeWorker.scheduleEnd(this@MainActivity, settings.setupModeUntil)
+                outcome
             }
         } catch (e: StoreUnreadableException) {
             Enroller.Outcome.STORE_UNREADABLE
@@ -114,6 +122,8 @@ class MainActivity : ComponentActivity() {
                 parentNumbersMissing = settings.parentNumbersMissing,
                 locked = settings.locked,
                 bedtime = settings.bedtime,
+                setupMode = settings.isSetupMode(System.currentTimeMillis()),
+                setupModeUntil = settings.setupModeUntil,
             )
         } catch (e: StoreUnreadableException) {
             base

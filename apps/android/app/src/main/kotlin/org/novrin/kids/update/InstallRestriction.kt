@@ -32,7 +32,7 @@ class InstallRestriction(
 
     /** Re-applies every protection from [Settings] and clears the record. */
     fun restore() {
-        PolicyManager(dpm, settings).applyProtections()
+        PolicyManager(dpm, settings, clock).applyProtections()
         settings.installRestrictionLiftedAt = 0L
     }
 

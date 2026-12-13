@@ -78,4 +78,16 @@ class EnrollerTest {
         assertEquals(Enroller.Outcome.ALREADY_ENROLLED, enroller.enrol("12345678", "x"))
         assertEquals(0, http.requests.size)
     }
+
+    @Test
+    fun `a successful enrolment starts an hour of setup mode`() {
+        http.on("POST", "/functions/v1/enrol-device", 200, response)
+        val at = 1_800_000_000_000L
+        val e = Enroller(Backend(FakeHttp.BASE, "pk_test", http, { at }, settings), settings, { at })
+
+        assertEquals(Enroller.Outcome.ENROLLED, e.enrol("12345678", "x"))
+        assertEquals(at + 60 * 60_000L, settings.setupModeUntil)
+        assertEquals(true, settings.isSetupMode(at + 60 * 60_000L - 1))
+        assertEquals(false, settings.isSetupMode(at + 60 * 60_000L))
+    }
 }
