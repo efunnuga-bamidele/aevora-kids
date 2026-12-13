@@ -113,3 +113,15 @@ end;
 $$;
 revoke execute on function public.next_sms_counter(uuid) from public, anon;
 grant execute on function public.next_sms_counter(uuid) to authenticated;
+
+-- Devices skip re-reading rules when rule_set.updated_at is unchanged (DEVICE_SYNC.md section 3), so every
+-- change must move it.
+create function private.touch_updated_at()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  new.updated_at := now();
+  return new;
+end;
+$$;
+create trigger rule_set_touch before update on public.rule_set
+  for each row execute function private.touch_updated_at();
