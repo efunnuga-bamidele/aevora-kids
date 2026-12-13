@@ -1,0 +1,31 @@
+# Tells the Novrin Store that a new release is out, so the store lists it within a minute.
+# Runs when a release is published by hand, and after the workflows that publish releases here
+# (GitHub sends no release event for releases a workflow makes with its own token).
+# Needs the NOVRIN_STORE_TOKEN secret: a fine-grained token with Contents read and write on
+# efunnuga-bamidele/novrin-store only. Without it this does nothing and the release still works.
+name: Notify Novrin Store
+
+on:
+  release:
+    types: [published]
+  workflow_run:
+    workflows: ["release", "android-release"]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  notify:
+    if: github.event_name == 'release' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ask the store to rebuild
+        env:
+          GH_TOKEN: ${{ secrets.NOVRIN_STORE_TOKEN }}
+        run: |
+          if [ -z "${GH_TOKEN}" ]; then
+            echo "::notice::NOVRIN_STORE_TOKEN is not set; the store lists this release on its next rebuild."
+            exit 0
+          fi
+          gh api repos/efunnuga-bamidele/novrin-store/dispatches -f event_type=app-released
+          echo "The store was told; it lists this release within a minute or two."
