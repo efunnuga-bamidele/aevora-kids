@@ -12,7 +12,8 @@ If data is short, download the laptop file once and copy it to the other laptop 
 1. Open **https://aevora-parent.vercel.app** in your phone's browser.
 2. Type your email address and tap **Send me a sign-in link**. Open the email and tap the link.
 3. The first time, give your family a name and your name. Then add each child: name, class and subjects.
-4. Tip: in the browser menu choose **Add to Home screen**, so it opens like an app.
+4. Put it on your home screen: in Chrome tap the **⋮** menu, then **Install app** (on some phones it says
+   **Add to Home screen**). A green **A** icon called **Aevora** appears; open it from there, like any app.
 
 If someone else (for example the other parent) set up the family already, ask them to add you instead of making
 a new family.
