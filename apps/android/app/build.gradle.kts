@@ -16,8 +16,8 @@ android {
         applicationId = "org.aevora.kids"
         minSdk = 29
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
 
         // Public values (DEVICE_SYNC.md): override with -Paevora.supabaseUrl / -Paevora.supabaseKey.
         val supabaseUrl = providers.gradleProperty("aevora.supabaseUrl").getOrElse("https://thvgyskqesvrnzcjzviw.supabase.co")
