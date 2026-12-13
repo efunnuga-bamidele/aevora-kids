@@ -42,22 +42,33 @@ class FakeGateway(override var isDeviceOwner: Boolean) : DevicePolicyGateway {
     var launchable = setOf("org.novrin.kids", "com.dialer", "com.sms", "com.game", "com.video")
     var unsuspendable = setOf<String>()
     var exempt = setOf("org.novrin.kids", "com.dialer", "com.sms")
+    var deviceOwnerCleared = false
+    /** Names of the calls that throw, as a broken DevicePolicyManager would. */
+    val failing = mutableSetOf<String>()
+    /** Every policy-changing call, in order. */
+    val log = mutableListOf<String>()
 
-    override fun setUninstallBlocked(blocked: Boolean) { uninstallBlockedFlag = blocked }
+    private fun call(name: String) {
+        log += name
+        if (name in failing) throw SecurityException("$name failed")
+    }
+
+    override fun setUninstallBlocked(blocked: Boolean) { call("setUninstallBlocked"); uninstallBlockedFlag = blocked }
 
     override fun isUninstallBlocked() = uninstallBlockedFlag
 
-    override fun setUserControlDisabled(disabled: Boolean) { userControlDisabledFlag = disabled }
+    override fun setUserControlDisabled(disabled: Boolean) { call("setUserControlDisabled"); userControlDisabledFlag = disabled }
 
-    override fun addUserRestriction(restriction: String) { restrictions += restriction }
+    override fun addUserRestriction(restriction: String) { call("addUserRestriction"); restrictions += restriction }
 
-    override fun clearUserRestriction(restriction: String) { restrictions -= restriction }
+    override fun clearUserRestriction(restriction: String) { call("clearUserRestriction"); restrictions -= restriction }
 
     override fun userRestrictions(): Set<String> = restrictions.toSet()
 
     override fun lockNow() { lockCount++ }
 
     override fun setPackagesSuspended(packages: Set<String>, suspended: Boolean): Set<String> {
+        call("setPackagesSuspended")
         val ok = packages - unsuspendable
         if (suspended) this.suspended += ok else this.suspended -= ok
         return packages - ok
@@ -66,6 +77,14 @@ class FakeGateway(override var isDeviceOwner: Boolean) : DevicePolicyGateway {
     override fun suspendedPackages(): Set<String> = suspended.toSet()
 
     override fun grantRuntimePermission(permission: String): Boolean { granted += permission; return true }
+
+    override fun resetRuntimePermission(permission: String) { call("resetRuntimePermission"); granted -= permission }
+
+    override fun clearDeviceOwner() {
+        call("clearDeviceOwner")
+        deviceOwnerCleared = true
+        isDeviceOwner = false
+    }
 
     override fun launchablePackages() = launchable
 

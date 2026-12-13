@@ -1,6 +1,10 @@
 package org.novrin.kids.ui
 
 import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.util.Log
@@ -38,6 +42,8 @@ data class Status(
     val setupMode: Boolean = false,
     /** [Settings.setupModeUntil]; 0 when none. */
     val setupModeUntil: Long = 0L,
+    /** A `release` command removed Novrin's control ([Settings.released]); the screen offers to uninstall. */
+    val released: Boolean = false,
 )
 
 // TODO(slice: study UI): this status screen becomes the parent-settings page behind the PIN / offline code.
@@ -53,7 +59,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             NovrinKidsTheme {
                 // Until the first refresh the window background (the same cream) shows, so there is no flash.
-                status?.let { StatusScreen(it, ::enrol) }
+                status?.let { StatusScreen(it, ::enrol, ::uninstall) }
             }
         }
     }
@@ -92,6 +98,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Opens the system uninstall screen for this app; the app's details page if that screen is missing. */
+    private fun uninstall() {
+        val pkg = Uri.fromParts("package", packageName, null)
+        try {
+            startActivity(Intent(Intent.ACTION_DELETE, pkg))
+        } catch (e: ActivityNotFoundException) {
+            startActivity(Intent(ACTION_APPLICATION_DETAILS_SETTINGS, pkg))
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         refresh()
@@ -124,6 +140,7 @@ class MainActivity : ComponentActivity() {
                 bedtime = settings.bedtime,
                 setupMode = settings.isSetupMode(System.currentTimeMillis()),
                 setupModeUntil = settings.setupModeUntil,
+                released = settings.released,
             )
         } catch (e: StoreUnreadableException) {
             base

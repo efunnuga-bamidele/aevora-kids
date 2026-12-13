@@ -71,9 +71,10 @@ import java.time.format.DateTimeFormatter
 data class SetupResult(val message: String, val ok: Boolean)
 
 /** The one thing the big card at the top tells the child, most urgent first. */
-enum class Mood { PROBLEM, LOCKED, BEDTIME, SET_UP, NOT_PROTECTED, ALL_GOOD }
+enum class Mood { RELEASED, PROBLEM, LOCKED, BEDTIME, SET_UP, NOT_PROTECTED, ALL_GOOD }
 
 fun moodOf(s: Status): Mood = when {
+    s.released -> Mood.RELEASED
     s.enrolment == EnrolmentState.STORE_UNREADABLE -> Mood.PROBLEM
     s.locked -> Mood.LOCKED
     s.bedtime -> Mood.BEDTIME
@@ -98,8 +99,11 @@ fun cleanSetupCode(raw: String): String = raw.filter { it in '0'..'9' }.take(SET
 
 private const val SETUP_CODE_LENGTH = 8
 
+/** What the status screen says once a `release` command removed Novrin's control. */
+const val RELEASED_MESSAGE = "Novrin has been removed from this phone. You can uninstall it now."
+
 @Composable
-fun StatusScreen(s: Status, enrol: suspend (String) -> SetupResult) {
+fun StatusScreen(s: Status, enrol: suspend (String) -> SetupResult, uninstall: () -> Unit) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             Modifier
@@ -110,10 +114,17 @@ fun StatusScreen(s: Status, enrol: suspend (String) -> SetupResult) {
         ) {
             Header()
             MoodCard(moodOf(s))
-            // Shown only until the phone is enrolled (DEVICE_SYNC.md section 1).
-            if (s.enrolment == EnrolmentState.NOT_ENROLLED) SetupCodeEntry(enrol)
-            ProtectedCard(s)
-            GrownUpsCard(s)
+            if (s.released) {
+                // Nothing else applies any more: the only thing left to do is uninstall.
+                Button(onClick = uninstall, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                    Text("Uninstall Novrin Kids")
+                }
+            } else {
+                // Shown only until the phone is enrolled (DEVICE_SYNC.md section 1).
+                if (s.enrolment == EnrolmentState.NOT_ENROLLED) SetupCodeEntry(enrol)
+                ProtectedCard(s)
+                GrownUpsCard(s)
+            }
         }
     }
 }
@@ -160,6 +171,10 @@ private class MoodLook(
 private fun moodLook(m: Mood): MoodLook {
     val c = MaterialTheme.colorScheme
     return when (m) {
+        Mood.RELEASED -> MoodLook(
+            R.drawable.ic_shield_check, "Novrin removed", RELEASED_MESSAGE,
+            c.secondaryContainer, c.onSecondaryContainer, c.secondary, c.onSecondary,
+        )
         Mood.PROBLEM -> MoodLook(
             R.drawable.ic_warning, "Something went wrong", "Ask a grown-up to set this phone up again.",
             c.errorContainer, c.onErrorContainer, c.error, c.onError,

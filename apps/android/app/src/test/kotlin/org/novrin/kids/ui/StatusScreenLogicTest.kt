@@ -60,4 +60,11 @@ class StatusScreenLogicTest {
             setupModeLine(allGood.copy(setupMode = true, enrolment = EnrolmentState.NOT_ENROLLED), ZoneOffset.UTC),
         )
     }
+
+    @Test
+    fun `a released phone says so above everything else`() {
+        val everything = allGood.copy(enrolment = EnrolmentState.STORE_UNREADABLE, locked = true, released = true)
+        assertEquals(Mood.RELEASED, moodOf(everything))
+        assertEquals("Novrin has been removed from this phone. You can uninstall it now.", RELEASED_MESSAGE)
+    }
 }

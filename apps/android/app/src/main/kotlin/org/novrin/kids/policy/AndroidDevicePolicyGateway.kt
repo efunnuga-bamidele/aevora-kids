@@ -65,6 +65,13 @@ class AndroidDevicePolicyGateway(context: Context) : DevicePolicyGateway, Packag
         return granted
     }
 
+    override fun resetRuntimePermission(permission: String) {
+        dpm.setPermissionGrantState(admin, self, permission, DevicePolicyManager.PERMISSION_GRANT_STATE_DEFAULT)
+    }
+
+    @Suppress("DEPRECATION") // still the only way for a Device Owner to step down on its own
+    override fun clearDeviceOwner() = dpm.clearDeviceOwnerApp(self)
+
     override fun launchablePackages(): Set<String> =
         handlers(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), PackageManager.MATCH_ALL)
 
