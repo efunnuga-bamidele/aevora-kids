@@ -87,6 +87,16 @@ describe("setup_mode payload", () => {
   });
 });
 
+describe("release payload", () => {
+  it("is only expires_at, whatever fields come in, and signs to the shared vector", () => {
+    const v = vectors.sign.find((s) => s.command.id === "0b9a6f62-1111-4a2b-8c3d-000000000026")!;
+    const built = buildPayload("release", { minutes: "5", on: "true", mode: "on", mb: "50" }, new Date("2027-03-09T18:00:00Z"));
+    if (!built.ok) throw new Error(built.error);
+    expect(built.payload).toStrictEqual({ expires_at: "2027-03-10T18:00:00Z" });
+    expect(signCommand(key, { ...v.command, payload: built.payload })).toBe(v.signature);
+  });
+});
+
 describe("byteaToBytes", () => {
   it("decodes PostgREST \\x hex", () => expect([...byteaToBytes("\\x00ff10")]).toStrictEqual([0, 255, 16]));
   it("rejects anything else", () => {

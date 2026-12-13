@@ -79,7 +79,7 @@ async function Device({ params }: { params: PageProps<"/devices/[id]">["params"]
           <SmsPanel deviceId={d.id} />
         </section>
       )}
-      <OwnerActions deviceId={d.id} status={d.owner_status} />
+      <OwnerActions deviceId={d.id} status={d.owner_status} canRelease={d.platform === "android" && d.owner_status === "active"} />
 
       <div className="section-head"><h2>Command history</h2></div>
       {commands.data.length === 0 ? <div className="card"><p className="muted">No commands sent yet.</p></div> : (

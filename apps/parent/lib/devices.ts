@@ -87,6 +87,7 @@ export function describeCommand(kind: string, payload: Record<string, unknown>):
     case "apply_rules": return "Refresh rules";
     case "status": return "Ask for status";
     case "setup_mode": return payload.minutes === 0 ? "End setup mode" : `Setup mode ${payload.minutes} min`;
+    case "release": return "Removed Novrin";
     default: return kind;
   }
 }

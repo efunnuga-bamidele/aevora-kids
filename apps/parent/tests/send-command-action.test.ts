@@ -60,3 +60,28 @@ describe("sendCommand setup_mode", () => {
     expect(inserts).toHaveLength(1);
   });
 });
+
+describe("sendCommand release", () => {
+  beforeEach(() => { inserts.length = 0; device = { owner_status: "active", platform: "android" }; });
+
+  it("queues a signed release command carrying only expires_at for an active Android phone", async () => {
+    const r = await send({ kind: "release", minutes: "60" });
+    expect(r.error).toBeUndefined();
+    expect(inserts).toHaveLength(1);
+    const row = inserts[0] as { id: string; device_id: string; kind: string; payload: Record<string, string | number>; signature: string };
+    expect(row.kind).toBe("release");
+    expect(row.device_id).toBe(ID);
+    expect(Object.keys(row.payload)).toEqual(["expires_at"]);
+    expect(row.signature).toBe(signCommand(Buffer.from(KEY_HEX, "hex"), { id: row.id, device_id: ID, kind: "release", payload: row.payload }));
+  });
+
+  it("refuses a lost phone and a Windows laptop without queuing", async () => {
+    device = { owner_status: "lost", platform: "android" };
+    expect((await send({ kind: "release" })).error).toMatch(/only for an Android phone in use/);
+    device = { owner_status: "active", platform: "windows" };
+    expect((await send({ kind: "release" })).error).toMatch(/only for an Android phone in use/);
+    device = { owner_status: "retired", platform: "android" };
+    expect((await send({ kind: "release" })).error).toBeDefined();
+    expect(inserts).toHaveLength(0);
+  });
+});

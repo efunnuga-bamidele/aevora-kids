@@ -6,7 +6,7 @@ import type { Json } from "@/lib/database.types";
 type Client = Awaited<ReturnType<typeof requireParent>>["supabase"];
 
 /** Command kinds and payloads from docs/specs/DEVICE_SYNC.md section 4 (expires_at is added when issuing). */
-export type CommandKind = "lock" | "unlock" | "bedtime" | "bonus" | "data" | "apply_rules" | "status" | "setup_mode";
+export type CommandKind = "lock" | "unlock" | "bedtime" | "bonus" | "data" | "apply_rules" | "status" | "setup_mode" | "release";
 export type CommandInput = Record<string, string | number | boolean>;
 
 /** Signs and queues one command for one device (DEVICE_SYNC.md section 4). Throws if it cannot. */

@@ -146,7 +146,34 @@ export function OfflineCode({ deviceId }: { deviceId: string }) {
 }
 
 /** Mark lost / retire / remove. Remove asks twice: the button, then a confirm. */
-export function OwnerActions({ deviceId, status }: { deviceId: string; status: string }) {
+/** Sends a release command (DEVICE_SYNC.md section 4): the Android phone lifts every limit and lets go of Novrin Kids. */
+function ReleasePhone({ deviceId }: { deviceId: string }) {
+  const [state, action, pending] = useActionState(sendCommand, { seq: 0 });
+  const [confirming, setConfirming] = useState(false);
+  const sent = state.seq > 0 && !state.error;
+  return (
+    <div className="danger-zone">
+      <h3>Remove Novrin from this phone</h3>
+      <p className={confirming ? undefined : "muted"}>The phone goes back to normal: all limits are lifted and Novrin Kids can then be uninstalled. Use this for a test phone or a phone you&apos;re passing on. The phone must be online to receive it.</p>
+      {sent ? (
+        <p className="notice" role="status">Sent. When the phone next connects it lifts all limits and lets go of Novrin Kids. Then uninstall Novrin Kids from the phone&apos;s Settings and remove the device here.</p>
+      ) : confirming ? (
+        <form action={action} className="btns">
+          <input type="hidden" name="device_id" value={deviceId} />
+          <input type="hidden" name="kind" value="release" />
+          <button className="btn danger" disabled={pending}>{pending ? "Sending…" : "Yes, remove Novrin"}</button>
+          <button type="button" className="btn secondary" disabled={pending} onClick={() => setConfirming(false)}>Keep Novrin</button>
+        </form>
+      ) : (
+        <button className="btn danger-outline" onClick={() => setConfirming(true)}>Remove Novrin from this phone</button>
+      )}
+      {state.error && <p className="error">{state.error}</p>}
+    </div>
+  );
+}
+
+/** canRelease: an active Android phone, the only kind that takes a release command. */
+export function OwnerActions({ deviceId, status, canRelease = false }: { deviceId: string; status: string; canRelease?: boolean }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string>();
   const [removing, setRemoving] = useState(false);
@@ -167,6 +194,7 @@ export function OwnerActions({ deviceId, status }: { deviceId: string; status: s
         )}
         <button className="btn danger-outline" disabled={pending} onClick={() => act("retired", "Retire this device? It will stop receiving commands. This cannot be undone here.")}>Retire</button>
       </div>}
+      {canRelease && <ReleasePhone deviceId={deviceId} />}
       <div className="danger-zone">
         <h3>Remove device</h3>
         {removing ? (

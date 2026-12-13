@@ -42,6 +42,7 @@ describe("formatting", () => {
     expect(describeCommand("bedtime", { on: false })).toBe("Bedtime off");
     expect(describeCommand("setup_mode", { minutes: 60 })).toBe("Setup mode 60 min");
     expect(describeCommand("setup_mode", { minutes: 0 })).toBe("End setup mode");
+    expect(describeCommand("release", { expires_at: "2027-03-10T18:00:00Z" })).toBe("Removed Novrin");
   });
 });
 

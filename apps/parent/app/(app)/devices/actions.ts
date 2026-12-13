@@ -66,6 +66,9 @@ export async function sendCommand(prev: CommandState, form: FormData): Promise<C
   // Setup mode relaxes the accounts and USB-debugging blocks: only for an Android phone in use, never a lost one.
   if (kind === "setup_mode" && (device.platform !== "android" || device.owner_status !== "active"))
     return { error: "Setup mode is only for an Android phone in use.", seq };
+  // Release hands the phone back (no limits, no longer Device Owner): only for an Android phone in use, never a lost one.
+  if (kind === "release" && (device.platform !== "android" || device.owner_status !== "active"))
+    return { error: "Removing Novrin is only for an Android phone in use.", seq };
   const { data: secret } = await supabase.from("device_secret").select("command_key").eq("device_id", deviceId).maybeSingle();
   if (!secret) return { error: "Could not send the command.", seq };
 
