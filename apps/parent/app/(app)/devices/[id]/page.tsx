@@ -28,7 +28,8 @@ async function Device({ params }: { params: PageProps<"/devices/[id]">["params"]
   const { id } = await params;
   if (!UUID_RE.test(id)) notFound();
   const { supabase } = await requireParent();
-  const { data: d } = await supabase.from("device").select("id, child_id, platform, model, owner_status, last_seen, battery, protected").eq("id", id).maybeSingle();
+  const { data: d, error } = await supabase.from("device").select("id, child_id, platform, model, owner_status, last_seen, battery, protected").eq("id", id).maybeSingle();
+  if (error) throw new Error(error.message);  // a failed lookup is an error, not a missing device
   if (!d) notFound();
   const [{ data: child }, commands, release] = await Promise.all([
     supabase.from("child").select("name").eq("id", d.child_id).maybeSingle(),

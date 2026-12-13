@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // removeDevice is a server action: stand in for redirect, refresh and the session.
-const redirect = vi.fn((url: string) => { throw new Error(`REDIRECT ${url}`); });
-vi.mock("next/navigation", () => ({ redirect: (u: string) => redirect(u) }));
+const redirect = vi.fn((url: string, type?: string) => { throw new Error(`REDIRECT ${url} ${type}`); });
+vi.mock("next/navigation", () => ({ RedirectType: { push: "push", replace: "replace" }, redirect: (u: string, t?: string) => redirect(u, t) }));
 vi.mock("next/cache", () => ({ refresh: () => {} }));
 const eqs: [string, unknown][] = [];
 let tableUsed = "";
@@ -29,7 +29,7 @@ describe("removeDevice", () => {
   beforeEach(() => { eqs.length = 0; tableUsed = ""; deleted = false; redirect.mockClear(); result = { data: [{ id: ID }], error: null }; });
 
   it("deletes only that device and redirects with the notice", async () => {
-    await expect(removeDevice(ID)).rejects.toThrow("REDIRECT /devices?notice=device_removed");
+    await expect(removeDevice(ID)).rejects.toThrow("REDIRECT /devices?notice=device_removed replace");
     expect(tableUsed).toBe("device");
     expect(eqs).toEqual([["id", ID]]);
   });

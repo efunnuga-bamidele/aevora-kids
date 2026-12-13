@@ -23,7 +23,8 @@ async function EditChild({ params, searchParams }: { params: PageProps<"/childre
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   if (!UUID_RE.test(id)) notFound();
   const { supabase } = await requireParent();
-  const { data: child } = await supabase.from("child").select("id, name, birth_year, profile_type, current_class_level").eq("id", id).maybeSingle();
+  const { data: child, error } = await supabase.from("child").select("id, name, birth_year, profile_type, current_class_level").eq("id", id).maybeSingle();
+  if (error) throw new Error(error.message);  // a failed lookup is an error, not a missing child
   if (!child) notFound();
   const { data: enr } = await supabase.from("enrolment").select("id").eq("child_id", id).eq("session", CURRENT_SESSION).maybeSingle();
   const chosen = enr ? (await supabase.from("child_subject").select("subject_id").eq("enrolment_id", enr.id)).data ?? [] : [];

@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { releasedIds } from "@/lib/devices";
 
 // deletePendingDevice is a server action: stand in for redirect, refresh and the session.
-const redirect = vi.fn((url: string) => { throw new Error(`REDIRECT ${url}`); });
-vi.mock("next/navigation", () => ({ redirect: (u: string) => redirect(u) }));
+const redirect = vi.fn((url: string, type?: string) => { throw new Error(`REDIRECT ${url} ${type}`); });
+vi.mock("next/navigation", () => ({ RedirectType: { push: "push", replace: "replace" }, redirect: (u: string, t?: string) => redirect(u, t) }));
 vi.mock("next/cache", () => ({ refresh: () => {} }));
 const eqs: [string, unknown][] = [];
 let deleted = false;
@@ -26,7 +26,7 @@ describe("deletePendingDevice", () => {
   beforeEach(() => { eqs.length = 0; deleted = false; redirect.mockClear(); result = { data: [{ id: ID }], error: null }; });
 
   it("deletes only that device, and only while it is still waiting to be set up", async () => {
-    await expect(deletePendingDevice(ID)).rejects.toThrow("REDIRECT /devices?notice=device_removed");
+    await expect(deletePendingDevice(ID)).rejects.toThrow("REDIRECT /devices?notice=device_removed replace");
     expect(eqs).toEqual([["device.id", ID], ["device.owner_status", "pending"]]);
   });
 

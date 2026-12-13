@@ -4,7 +4,7 @@
 // message, never a secret.
 import crypto from "node:crypto";
 import { refresh } from "next/cache";
-import { redirect } from "next/navigation";
+import { RedirectType, redirect } from "next/navigation";
 import { requireParent } from "@/lib/dal";
 import { buildPayload, byteaToBytes, signCommand } from "@/lib/commands";
 import { hotp, totp } from "@/lib/rules";
@@ -123,7 +123,7 @@ export async function removeDevice(deviceId: string): Promise<{ error?: string }
   const { supabase } = await requireParent();
   const { data, error } = await supabase.from("device").delete().eq("id", deviceId).select("id");
   if (error || !data?.length) return { error: "Could not remove the device. It may already be gone." };
-  redirect("/devices?notice=device_removed");
+  redirect("/devices?notice=device_removed", RedirectType.replace);  // replace: Back must not reopen the gone device
 }
 
 /** Deletes a device that was added but never set up (still pending). Its setup code goes with it. */
@@ -132,5 +132,5 @@ export async function deletePendingDevice(deviceId: string): Promise<{ error?: s
   const { supabase } = await requireParent();
   const { data, error } = await supabase.from("device").delete().eq("id", deviceId).eq("owner_status", "pending").select("id");
   if (error || !data?.length) return { error: "Could not delete the device. It may already be set up, or gone." };
-  redirect("/devices?notice=device_removed");
+  redirect("/devices?notice=device_removed", RedirectType.replace);  // replace: Back must not reopen the gone device
 }
