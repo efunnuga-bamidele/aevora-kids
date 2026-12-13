@@ -3,18 +3,20 @@ import { ProtectionNote } from "@/components/ProtectionNote";
 import Link from "next/link";
 import { requestTime, requireParent } from "@/lib/dal";
 import { PLATFORM_LABELS, STATUS_LABELS, relativeTime } from "@/lib/devices";
+import { Notice } from "@/components/Notice";
 import { AddDevice, NewCodeButton } from "@/components/DeviceEnrol";
 
-export default function DevicesPage() {
+export default function DevicesPage({ searchParams }: PageProps<"/devices">) {
   return (
     <>
       <h1>Devices</h1>
-      <Suspense fallback={<p className="muted">Loading devices…</p>}><Devices /></Suspense>
+      <Suspense fallback={<p className="muted">Loading devices…</p>}><Devices searchParams={searchParams} /></Suspense>
     </>
   );
 }
 
-async function Devices() {
+async function Devices({ searchParams }: { searchParams: PageProps<"/devices">["searchParams"] }) {
+  const sp = await searchParams;
   const { supabase } = await requireParent();
   const [children, devices] = await Promise.all([
     supabase.from("child").select("id, name").order("created_at"),
@@ -27,6 +29,7 @@ async function Devices() {
   if (children.data.length === 0) return <div className="card"><p>Add a child first, then you can add their devices.</p><Link href="/children/new">Add child</Link></div>;
   return (
     <>
+      <Notice code={sp.notice} />
       <AddDevice kids={children.data} />
       {children.data.map((c) => {
         const mine = devices.data.filter((d) => d.child_id === c.id);

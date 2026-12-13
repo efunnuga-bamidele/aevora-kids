@@ -1,6 +1,6 @@
 "use client";
 import { useActionState, useEffect, useState, useTransition } from "react";
-import { offlineCode, sendCommand, setOwnerStatus, smsCode } from "@/app/(app)/devices/actions";
+import { offlineCode, removeDevice, sendCommand, setOwnerStatus, smsCode } from "@/app/(app)/devices/actions";
 import { SMS_CHOICES, SMS_LABELS } from "@/lib/devices";
 
 export function CommandPanel({ deviceId, deviceName }: { deviceId: string; deviceName: string }) {
@@ -109,24 +109,40 @@ export function OfflineCode({ deviceId }: { deviceId: string }) {
   );
 }
 
-/** Mark lost / retire. */
+/** Mark lost / retire / remove. Remove asks twice: the button, then a confirm. */
 export function OwnerActions({ deviceId, status }: { deviceId: string; status: string }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string>();
+  const [removing, setRemoving] = useState(false);
   const act = (to: "lost" | "retired", question: string) => {
     if (!window.confirm(question)) return;
     start(async () => setError((await setOwnerStatus(deviceId, to)).error));
   };
-  if (status === "retired") return null;
+  const remove = () => start(async () => {
+    const r = await removeDevice(deviceId);  // on success the server redirects away
+    if (r?.error) { setError(r.error); setRemoving(false); }
+  });
   return (
     <div className="card">
       <h2>Lost or replaced?</h2>
       <div className="btns">
-        {status !== "lost" && (
+        {status !== "lost" && status !== "retired" && (
           <button className="btn secondary" disabled={pending} onClick={() => act("lost", "Mark this device as lost? Lock it too if you can.")}>Mark lost</button>
         )}
-        <button className="btn danger" disabled={pending} onClick={() => act("retired", "Retire this device? It will stop receiving commands. This cannot be undone here.")}>Retire</button>
+        {status !== "retired" && (
+          <button className="btn danger" disabled={pending} onClick={() => act("retired", "Retire this device? It will stop receiving commands. This cannot be undone here.")}>Retire</button>
+        )}
+        {!removing && <button className="btn secondary" disabled={pending} onClick={() => setRemoving(true)}>Remove device</button>}
       </div>
+      {removing && (
+        <>
+          <p>Remove this device from the family? It stops syncing and can&apos;t be controlled from here. If it showed as Protected, the app stays on the phone until the phone is factory reset.</p>
+          <div className="btns">
+            <button className="btn danger" disabled={pending} onClick={remove}>{pending ? "Removing…" : "Yes, remove it"}</button>
+            <button className="btn secondary" disabled={pending} onClick={() => setRemoving(false)}>Keep it</button>
+          </div>
+        </>
+      )}
       {error && <p className="error">{error}</p>}
     </div>
   );
