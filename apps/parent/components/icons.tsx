@@ -31,10 +31,10 @@ export const MailIcon = (p: P) => <Icon {...p}><rect x="3" y="5" width="18" heig
 /** The app icon (public/icons/icon.svg) inline, so the header and sign-in page need no extra download. */
 export function BrandMark({ size = 32 }: { size?: number }) {
   return (
-    <svg className="brand-mark" width={size} height={size} viewBox="0 0 512 512" aria-hidden="true" focusable="false">
-      <rect width="512" height="512" rx="112" fill="#12724a" />
-      <path d="M154 372 V148 L298 372 V148" fill="none" stroke="#fff" strokeWidth="64" strokeLinejoin="round" strokeLinecap="round" />
-      <circle cx="374" cy="148" r="32" fill="#f5c542" />
+    <svg className="brand-mark" width={size} height={size} viewBox="100 100 312 312" aria-hidden="true" focusable="false">
+      <rect x="100" y="100" width="312" height="312" rx="68" fill="#12724a" />
+      <path d="M150 232 L256 136 L362 232 V384 H150 Z" fill="none" stroke="#fff" strokeWidth="48" strokeLinejoin="round" />
+      <path d="M256 226 Q264 282 320 290 Q264 298 256 354 Q248 298 192 290 Q248 282 256 226 Z" fill="#f5c542" />
     </svg>
   );
 }

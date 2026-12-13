@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <title>Novrin Parent</title>
-  <!-- Novrin Parent app icon: a bold white "N" and a yellow dot on green. Everything sits inside the central 80% circle
-       so it also works as a maskable icon. -->
+  <!-- Novrin Parent app icon: white house and yellow star on green; Novrin Kids is the same drawing green on yellow. A house (home, safety) with a four-point star inside (learning). Everything sits inside the central
+       circle of radius 204.8 (80%), so it also works as an adaptive or maskable icon. -->
   <rect width="512" height="512" fill="#12724a"/>
-  <path d="M154 372 V148 L298 372 V148" fill="none" stroke="#ffffff" stroke-width="64" stroke-linejoin="round" stroke-linecap="round"/>
-  <circle cx="374" cy="148" r="32" fill="#f5c542"/>
+  <path d="M150 232 L256 136 L362 232 V384 H150 Z" fill="none" stroke="#ffffff" stroke-width="48" stroke-linejoin="round"/>
+  <path d="M256 226 Q264 282 320 290 Q264 298 256 354 Q248 298 192 290 Q248 282 256 226 Z" fill="#f5c542"/>
 </svg>

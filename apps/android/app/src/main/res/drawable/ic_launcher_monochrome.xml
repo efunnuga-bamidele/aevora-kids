@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 13 themed icons: the foreground shapes in one colour; the launcher tints them by alpha. -->
+<!-- Android 13 themed icons: the foreground shapes in one colour; the launcher tints them by alpha. The 512-unit drawing keeps everything inside a circle of radius 204.8 around its centre; scaling by 0.1611 maps
+     that circle onto the adaptive icon's 33dp safe zone, centred in the 108dp canvas (offset 54 - 256 * 0.1611 = 12.75). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
@@ -11,13 +12,12 @@
         android:translateX="12.75"
         android:translateY="12.75">
         <path
-            android:pathData="M144,372 V148 C220,148 216,372 292,372 V148"
-            android:strokeColor="#ffffff"
-            android:strokeWidth="64"
-            android:strokeLineCap="round"
+            android:pathData="M150,232 L256,136 L362,232 V384 H150 Z"
+            android:strokeColor="#000000"
+            android:strokeWidth="48"
             android:strokeLineJoin="round" />
         <path
-            android:fillColor="#ffffff"
-            android:pathData="M378,96 Q384,134 422,140 Q384,146 378,184 Q372,146 334,140 Q372,134 378,96 Z" />
+            android:fillColor="#000000"
+            android:pathData="M256,226 Q264,282 320,290 Q264,298 256,354 Q248,298 192,290 Q248,282 256,226 Z" />
     </group>
 </vector>

@@ -6,7 +6,13 @@
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>Novrin.Tray</RootNamespace>
     <AssemblyName>Novrin.Tray</AssemblyName>
+    <!-- The Novrin Kids house-and-star icon (Assets/novrin-kids.svg); also embedded for the tray. -->
+    <ApplicationIcon>Assets\novrin-kids.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\novrin-kids.ico" LogicalName="Novrin.Tray.novrin-kids.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Novrin.Agent.Core\Novrin.Agent.Core.csproj" />

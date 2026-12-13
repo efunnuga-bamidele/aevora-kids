@@ -38,11 +38,20 @@ internal sealed class TrayContext : ApplicationContext
     {
         var menu = new ContextMenuStrip();
         menu.Items.Add("Open Novrin", null, (_, _) => ShowForm());
-        _icon = new NotifyIcon { Icon = SystemIcons.Information, Text = "Novrin Kids", ContextMenuStrip = menu, Visible = true };
+        var appIcon = LoadAppIcon();
+        _form.Icon = appIcon;
+        _icon = new NotifyIcon { Icon = appIcon, Text = "Novrin Kids", ContextMenuStrip = menu, Visible = true };
         _icon.DoubleClick += (_, _) => ShowForm();
         _timer.Tick += async (_, _) => await RefreshAsync();
         _timer.Start();
         _ = RefreshAsync();
+    }
+
+    /// <summary>The Novrin Kids icon embedded in this exe; the generic Windows one if it is somehow missing.</summary>
+    private static Icon LoadAppIcon()
+    {
+        using var stream = typeof(TrayContext).Assembly.GetManifestResourceStream("Novrin.Tray.novrin-kids.ico");
+        return stream is null ? SystemIcons.Information : new Icon(stream);
     }
 
     private void ShowForm()

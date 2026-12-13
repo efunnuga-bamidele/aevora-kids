@@ -6,6 +6,7 @@
     <RootNamespace>Novrin.Agent</RootNamespace>
     <AssemblyName>Novrin.Agent</AssemblyName>
     <OutputType>Exe</OutputType>
+    <ApplicationIcon>..\Novrin.Tray\Assets\novrin-kids.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
