@@ -1,6 +1,4 @@
-using System.Diagnostics;
 using System.IO.Pipes;
-using System.Runtime.InteropServices;
 using Aevora.Agent.Core;
 
 namespace Aevora.Tray;
@@ -22,21 +20,6 @@ internal static class AgentClient
         {
             return null;
         }
-    }
-}
-
-internal static class Foreground
-{
-    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
-    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
-
-    public static string? ProcessName()
-    {
-        var hwnd = GetForegroundWindow();
-        if (hwnd == IntPtr.Zero) return null;
-        GetWindowThreadProcessId(hwnd, out uint pid);
-        try { using var p = Process.GetProcessById((int)pid); return p.ProcessName; }
-        catch (ArgumentException) { return null; }
     }
 }
 
@@ -63,10 +46,9 @@ internal sealed class TrayContext : ApplicationContext
         _form.Activate();
     }
 
-    /// <summary>Reports the foreground app (for fun-time counting) and refreshes the balance.</summary>
+    /// <summary>Refreshes the balance.</summary>
     private async Task RefreshAsync()
     {
-        if (Foreground.ProcessName() is { } name) await AgentClient.SendAsync(new PipeRequest("foreground", Process: name));
         var response = await AgentClient.SendAsync(new PipeRequest("status"));
         _form.ShowStatus(response?.Status);
         var text = response?.Status is { } s ? $"Aevora Kids: {s.Balance} min fun time" : "Aevora Kids: service not reachable";

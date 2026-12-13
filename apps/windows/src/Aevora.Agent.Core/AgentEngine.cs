@@ -19,7 +19,11 @@ public sealed record TimeRequest(DateTimeOffset At, int Minutes, string? Note);
 
 public sealed record AgentEvent(DateTimeOffset At, string Kind, string Detail);
 
-/// <summary>Persistence for the engine; the agent writes JSON files under %ProgramData%\Aevora.</summary>
+/// <summary>
+/// Persistence for the engine; the agent writes JSON files under %ProgramData%\Aevora. Saves may throw
+/// <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> (for example a child holding a file open);
+/// the engine keeps its state in memory and retries every tick.
+/// </summary>
 public interface IAgentStore
 {
     void SaveLedger(FunLedger ledger);
@@ -31,8 +35,12 @@ public interface IAgentStore
 public sealed class AgentEngine
 {
     public const int MaxPendingRequests = 20;
-    /// <summary>A tray foreground report older than this is ignored and the agent fails closed.</summary>
-    public static readonly TimeSpan ForegroundReportMaxAge = TimeSpan.FromSeconds(30);
+    /// <summary>Events kept in memory while the store cannot be written; the oldest are dropped beyond this.</summary>
+    public const int MaxQueuedEvents = JsonAgentStore.MaxEvents;
+    /// <summary>How often the agent calls <see cref="Tick"/>.</summary>
+    public static readonly TimeSpan TickInterval = TimeSpan.FromSeconds(2);
+    /// <summary>Longest gap between ticks that is charged as fun time; a longer gap means the PC was asleep or hibernating.</summary>
+    public static readonly TimeSpan MaxChargedElapsed = TickInterval * 2;
 
     private readonly object _lock = new();
     private readonly IAgentStore _store;
@@ -42,8 +50,10 @@ public sealed class AgentEngine
     private readonly List<TimeRequest> _requests;
     private AgentRules _rules;
     private DateTimeOffset? _overrideUntil;
-    private (string Name, DateTimeOffset At)? _foreground;
     private double _funSeconds;
+    private bool _ledgerDirty;
+    private bool _requestsDirty;
+    private readonly Queue<AgentEvent> _pendingEvents = new();
 
     public FunLedger Ledger { get; }
 
@@ -68,21 +78,27 @@ public sealed class AgentEngine
     {
         lock (_lock)
         {
-            string today = Local(now).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            if (Ledger.Day == today) return;
-            if (Ledger.Day.Length > 0)
-            {
-                int expired = Rewards.RolloverExpired(Ledger.Balance, _rules.Fun.RolloverCap);
-                if (expired > 0)
-                {
-                    Ledger.Balance -= expired;
-                    Ledger.Entries.Add(new(now, "spend", expired, "rollover_expired"));
-                }
-            }
-            Ledger.Day = today;
-            Ledger.UsedToday = 0;
-            _store.SaveLedger(Ledger);
+            RollDayCore(now);
+            Flush();
         }
+    }
+
+    private void RollDayCore(DateTimeOffset now)
+    {
+        string today = Local(now).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        if (Ledger.Day == today) return;
+        if (Ledger.Day.Length > 0)
+        {
+            int expired = Rewards.RolloverExpired(Ledger.Balance, _rules.Fun.RolloverCap);
+            if (expired > 0)
+            {
+                Ledger.Balance -= expired;
+                Ledger.Entries.Add(new(now, "spend", expired, "rollover_expired"));
+            }
+        }
+        Ledger.Day = today;
+        Ledger.UsedToday = 0;
+        _ledgerDirty = true;
     }
 
     public ScheduleMode Mode(DateTimeOffset now) { lock (_lock) return _rules.ModeAt(Local(now)); }
@@ -100,46 +116,97 @@ public sealed class AgentEngine
     }
 
     /// <summary>
-    /// Is a fun app in the foreground of the active child session? Uses the tray's report when fresh; without one
-    /// (tray closed or killed) any running fun app counts.
+    /// One agent tick: roll the day, spend fun time while any fun app runs in any child session, then decide every
+    /// process. Returns one action per process, in the same order. Save failures never stop the returned kills:
+    /// state stays in memory and is saved on a later tick.
     /// </summary>
-    public bool FunInForeground(DateTimeOffset now, IReadOnlyCollection<string> funAppsInActiveSession)
+    public ProcessAction[] Tick(DateTimeOffset now, TimeSpan elapsed, IReadOnlyList<ProcessInfo> processes, int selfPid, string windowsDir)
     {
         lock (_lock)
         {
-            if (funAppsInActiveSession.Count == 0) return false;
-            if (_foreground is { } f && now - f.At <= ForegroundReportMaxAge)
-            {
-                var name = AgentRules.NormaliseExe(f.Name);
-                return funAppsInActiveSession.Any(a => AgentRules.NormaliseExe(a) == name);
-            }
-            return true;
+            RollDayCore(now);
+            bool funRunning = processes.Any(p => _rules.AppliesToAccount(p.SessionUser) && _rules.CategoryOf(p.Name) == AppCategory.Fun);
+            AccountFunCore(now, funRunning, elapsed);
+            bool funAllowed = FunAllowed(now);
+            var actions = new ProcessAction[processes.Count];
+            for (int i = 0; i < processes.Count; i++)
+                actions[i] = ProcessPolicy.Decide(processes[i], _rules, funAllowed, selfPid, windowsDir);
+            Flush();
+            return actions;
         }
     }
 
-    /// <summary>Adds foreground seconds; every full minute spends one fun minute (none during a parent override).</summary>
-    public void AccountFun(DateTimeOffset now, bool funInForeground, TimeSpan elapsed)
+    /// <summary>
+    /// Adds fun-app seconds (at most <see cref="MaxChargedElapsed"/> per call, so sleep is not charged); every full
+    /// minute spends one fun minute (none during a parent override).
+    /// </summary>
+    public void AccountFun(DateTimeOffset now, bool funRunning, TimeSpan elapsed)
     {
         lock (_lock)
         {
-            if (!funInForeground || (_overrideUntil is { } u && now < u)) return;
-            _funSeconds += elapsed.TotalSeconds;
-            while (_funSeconds >= 60)
-            {
-                _funSeconds -= 60;
-                var local = Local(now);
-                bool bedtime = _rules.ModeAt(local) == ScheduleMode.Bedtime;
-                int spent = Rewards.SpendAllowed(Ledger.UsedToday, _rules.DailyCap(local), 1, Ledger.Balance, bedtime);
-                if (spent == 0) { _funSeconds = 0; break; }
-                Ledger.Balance -= spent;
-                Ledger.UsedToday += spent;
-                Ledger.Entries.Add(new(now, "spend", spent, "fun_time"));
-                _store.SaveLedger(Ledger);
-            }
+            AccountFunCore(now, funRunning, elapsed);
+            Flush();
         }
     }
 
-    public void RecordEvent(AgentEvent e) => _store.AppendEvent(e);
+    private void AccountFunCore(DateTimeOffset now, bool funRunning, TimeSpan elapsed)
+    {
+        if (!funRunning || (_overrideUntil is { } u && now < u)) return;
+        if (elapsed > MaxChargedElapsed) elapsed = MaxChargedElapsed;
+        if (elapsed < TimeSpan.Zero) elapsed = TimeSpan.Zero;
+        _funSeconds += elapsed.TotalSeconds;
+        while (_funSeconds >= 60)
+        {
+            _funSeconds -= 60;
+            var local = Local(now);
+            bool bedtime = _rules.ModeAt(local) == ScheduleMode.Bedtime;
+            int spent = Rewards.SpendAllowed(Ledger.UsedToday, _rules.DailyCap(local), 1, Ledger.Balance, bedtime);
+            if (spent == 0) { _funSeconds = 0; break; }
+            Ledger.Balance -= spent;
+            Ledger.UsedToday += spent;
+            Ledger.Entries.Add(new(now, "spend", spent, "fun_time"));
+            _ledgerDirty = true;
+        }
+    }
+
+    private void QueueEvent(AgentEvent e)
+    {
+        _pendingEvents.Enqueue(e);
+        while (_pendingEvents.Count > MaxQueuedEvents) _pendingEvents.Dequeue();
+    }
+
+    /// <summary>Saves whatever changed; on a store error keeps it pending for the next call. Caller holds the lock.</summary>
+    private void Flush()
+    {
+        try
+        {
+            if (_ledgerDirty) { _store.SaveLedger(Ledger); _ledgerDirty = false; }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        try
+        {
+            if (_requestsDirty) { _store.SaveRequests(_requests); _requestsDirty = false; }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        try
+        {
+            while (_pendingEvents.Count > 0)
+            {
+                _store.AppendEvent(_pendingEvents.Peek());
+                _pendingEvents.Dequeue();
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    public void RecordEvent(AgentEvent e)
+    {
+        lock (_lock)
+        {
+            QueueEvent(e);
+            Flush();
+        }
+    }
 
     public AgentStatus Status(DateTimeOffset now)
     {
@@ -160,8 +227,8 @@ public sealed class AgentEngine
             case "status":
                 return new(true, Status: Status(now));
 
-            case "foreground" when !string.IsNullOrWhiteSpace(req.Process):
-                lock (_lock) _foreground = (req.Process!, now);
+            case "foreground":
+                // Accepted for older trays but ignored: any user can send it, so it must not affect fun-time spending.
                 return new(true);
 
             case "ask_more_time" when req.Minutes is >= 1 and <= 240:
@@ -171,7 +238,8 @@ public sealed class AgentEngine
                     var note = req.Note is { Length: > 200 } n ? n[..200] : req.Note;
                     _requests.Add(new(now, req.Minutes.Value, note));
                     // TODO(slice: supabase-sync): send pending requests to the parent app and clear them when answered.
-                    _store.SaveRequests(_requests);
+                    _requestsDirty = true;
+                    Flush();
                 }
                 return new(true);
 
@@ -191,13 +259,15 @@ public sealed class AgentEngine
             var result = _guard.Attempt(now, () => code.Length == 6 && Codes.AcceptTotp(_totpSecret, now.ToUnixTimeSeconds(), code));
             if (result.TamperRaised)
             {
-                _store.AppendEvent(new(now, "tamper", $"{UnlockGuard.MaxFailures} wrong unlock codes; codes refused until {result.LockedUntil:O}"));
+                QueueEvent(new(now, "tamper", $"{UnlockGuard.MaxFailures} wrong unlock codes; codes refused until {result.LockedUntil:O}"));
+                Flush();
             }
             switch (result.Outcome)
             {
                 case UnlockOutcome.Accepted:
                     _overrideUntil = now + TimeSpan.FromMinutes(_rules.OfflineUnlockMinutes);
-                    _store.AppendEvent(new(now, "offline_unlock", $"parent override until {_overrideUntil:O}"));
+                    QueueEvent(new(now, "offline_unlock", $"parent override until {_overrideUntil:O}"));
+                    Flush();
                     return new(true, OverrideUntil: _overrideUntil);
                 case UnlockOutcome.LockedOut:
                     return new(false, "locked_out", LockedUntil: result.LockedUntil);

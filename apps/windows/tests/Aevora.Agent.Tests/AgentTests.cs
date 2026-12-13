@@ -14,6 +14,24 @@ internal sealed class MemoryStore : IAgentStore
     public void AppendEvent(AgentEvent e) => Events.Add(e);
 }
 
+/// <summary>A store that throws like a file a child holds open while <see cref="Fail"/> is set.</summary>
+internal sealed class FlakyStore : IAgentStore
+{
+    public bool Fail { get; set; } = true;
+    public (int Balance, int UsedToday)? SavedLedger { get; private set; }
+    public List<TimeRequest> Requests { get; private set; } = [];
+    public List<AgentEvent> Events { get; } = [];
+    public void SaveLedger(FunLedger ledger) { Throw(); SavedLedger = (ledger.Balance, ledger.UsedToday); }
+    public void SaveRequests(IReadOnlyList<TimeRequest> requests) { Throw(true); Requests = requests.ToList(); }
+    public void AppendEvent(AgentEvent e) { Throw(); Events.Add(e); }
+    private void Throw(bool access = false)
+    {
+        if (!Fail) return;
+        if (access) throw new UnauthorizedAccessException("denied");
+        throw new IOException("The process cannot access the file because it is being used by another process.");
+    }
+}
+
 public class ProcessPolicyTests
 {
     private const string Win = @"C:\Windows";
@@ -129,7 +147,7 @@ public class EngineTests
     public void ForegroundFunTimeSpendsOneMinutePerMinuteUntilBalanceIsGone()
     {
         var e = Engine(new MemoryStore(), balance: 2);
-        for (int i = 0; i < 45; i++) e.AccountFun(Wed5pm, funInForeground: true, TimeSpan.FromSeconds(2));
+        for (int i = 0; i < 45; i++) e.AccountFun(Wed5pm, funRunning: true, TimeSpan.FromSeconds(2));
         Assert.Equal(1, e.Ledger.Balance);
         Assert.Equal(1, e.Ledger.UsedToday);
         Assert.True(e.FunAllowed(Wed5pm));
@@ -160,15 +178,75 @@ public class EngineTests
         Assert.Contains(e.Ledger.Entries, x => x.Kind == "spend" && x.Minutes == 30 && x.Reason == "rollover_expired");
     }
 
-    [Fact]
-    public void TrayForegroundReportIsUsedWhenFreshOtherwiseFailsClosed()
+    private const string ChildRules = """{ "apps": { "fun": ["minecraft.exe"], "blocked": ["roblox.exe"] }, "child_accounts": ["tobi", "ada"] }""";
+    private const string Win = @"C:\Windows";
+    private static readonly TimeSpan Step = AgentEngine.TickInterval;
+
+    private static ProcessInfo Proc(string name, int session = 1, string user = "tobi", int pid = 100)
+        => new(pid, name, session, $@"C:\Games\{name}.exe", user);
+
+    private static ProcessAction[] Ticks(AgentEngine e, int count, IReadOnlyList<ProcessInfo> procs, Action? beforeEach = null)
     {
-        var e = Engine(new MemoryStore());
-        string[] running = ["minecraft"];
-        Assert.True(e.FunInForeground(Wed5pm, running));
-        e.Handle(new("foreground", Process: "WINWORD"), Wed5pm);
-        Assert.False(e.FunInForeground(Wed5pm.AddSeconds(10), running));
-        Assert.True(e.FunInForeground(Wed5pm.AddSeconds(31), running));
+        ProcessAction[] last = [];
+        for (int i = 0; i < count; i++) { beforeEach?.Invoke(); last = e.Tick(Wed5pm, Step, procs, 999, Win); }
+        return last;
+    }
+
+    [Fact]
+    public void SpendsWheneverAnyFunAppRunsInAnyChildSession()
+    {
+        // Spec change: fun time is charged whenever a fun app runs, in any child session, not only when it is in front.
+        var e = Engine(new MemoryStore(), rulesJson: ChildRules);
+        Ticks(e, 30, [Proc("notepad"), Proc("minecraft", session: 3, user: "ada")]);
+        Assert.Equal(9, e.Ledger.Balance);
+        Assert.Equal(1, e.Ledger.UsedToday);
+
+        Ticks(e, 30, [Proc("notepad"), Proc("minecraft", user: "parent")]);
+        Assert.Equal(9, e.Ledger.Balance);
+    }
+
+    [Fact]
+    public void FakeForegroundReportDoesNotStopSpending()
+    {
+        var e = Engine(new MemoryStore(), rulesJson: ChildRules);
+        Ticks(e, 30, [Proc("minecraft")], () => Assert.True(e.Handle(new("foreground", Process: "WINWORD"), Wed5pm).Ok));
+        Assert.Equal(9, e.Ledger.Balance);
+        Assert.Equal(1, e.Ledger.UsedToday);
+    }
+
+    [Fact]
+    public void SleepIsNotChargedAsFunTime()
+    {
+        var e = Engine(new MemoryStore(), rulesJson: ChildRules);
+        e.Tick(Wed5pm, TimeSpan.FromHours(1), [Proc("minecraft")], 999, Win);
+        Assert.Equal(10, e.Ledger.Balance);
+        Assert.Equal(0, e.Ledger.UsedToday);
+    }
+
+    [Fact]
+    public void SaveFailuresStillKillAndKeepSpendingUntilTheStoreRecovers()
+    {
+        var store = new FlakyStore();
+        var e = new AgentEngine(AgentRules.Parse(ChildRules), new FunLedger { Day = "2027-03-10", Balance = 1 }, [], Secret, store, Lagos);
+        ProcessInfo[] procs = [Proc("minecraft", pid: 1), Proc("roblox", pid: 2)];
+
+        var first = e.Tick(Wed5pm, Step, procs, 999, Win);
+        Assert.Equal(new[] { ProcessAction.Allow, ProcessAction.KillBlocked }, first);
+        var last = Ticks(e, 29, procs);
+        Assert.Equal(new[] { ProcessAction.KillFun, ProcessAction.KillBlocked }, last);
+        Assert.Equal(0, e.Ledger.Balance);
+        Assert.Equal(1, e.Ledger.UsedToday);
+        e.RecordEvent(new(Wed5pm, "test", "while locked"));
+        Assert.True(e.Handle(new("ask_more_time", Minutes: 15), Wed5pm).Ok);
+        Assert.Null(store.SavedLedger);
+        Assert.Empty(store.Events);
+        Assert.Empty(store.Requests);
+
+        store.Fail = false;
+        Assert.Equal(new[] { ProcessAction.KillFun, ProcessAction.KillBlocked }, e.Tick(Wed5pm, Step, procs, 999, Win));
+        Assert.Equal<(int, int)?>((0, 1), store.SavedLedger);
+        Assert.Equal("test", store.Events.Single().Kind);
+        Assert.Equal(15, store.Requests.Single().Minutes);
     }
 
     [Fact]

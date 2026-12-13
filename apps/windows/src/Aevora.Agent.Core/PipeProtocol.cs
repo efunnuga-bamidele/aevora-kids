@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace Aevora.Agent.Core;
 
-/// <summary>Type: "status", "unlock" (Code), "ask_more_time" (Minutes, Note), "foreground" (Process).</summary>
+/// <summary>Type: "status", "unlock" (Code), "ask_more_time" (Minutes, Note), "foreground" (Process; accepted from older trays but ignored).</summary>
 public sealed record PipeRequest(string Type, string? Code = null, int? Minutes = null, string? Note = null, string? Process = null);
 
 public sealed record AgentStatus(int Balance, int UsedToday, int DailyCap, string Mode, bool FunAllowed, DateTimeOffset? OverrideUntil, string PlanToday);
