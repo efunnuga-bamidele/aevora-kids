@@ -103,7 +103,7 @@ private const val SETUP_CODE_LENGTH = 8
 const val RELEASED_MESSAGE = "Novrin has been removed from this phone. You can uninstall it now."
 
 @Composable
-fun StatusScreen(s: Status, enrol: suspend (String) -> SetupResult, uninstall: () -> Unit) {
+fun StatusScreen(s: Status, enrol: suspend (String) -> SetupResult, uninstall: () -> Unit, openSetup: () -> Unit = {}) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             Modifier
@@ -120,6 +120,7 @@ fun StatusScreen(s: Status, enrol: suspend (String) -> SetupResult, uninstall: (
                     Text("Uninstall Novrin Kids")
                 }
             } else {
+                if (s.offerPhoneSetup) PhoneSetupCard(s.deviceOwner, openSetup)
                 // Shown only until the phone is enrolled (DEVICE_SYNC.md section 1).
                 if (s.enrolment == EnrolmentState.NOT_ENROLLED) SetupCodeEntry(enrol)
                 ProtectedCard(s)
@@ -236,6 +237,27 @@ private fun SectionCard(content: @Composable ColumnScope.() -> Unit) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+    }
+}
+
+/** Opens the on-phone setup checklist (no laptop); "Continue" once Novrin is the manager but accounts are left. */
+@Composable
+private fun PhoneSetupCard(deviceOwner: Boolean, openSetup: () -> Unit) {
+    SectionCard {
+        Text("Set up this phone", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+        Text(
+            if (deviceOwner) "Finish the last setup steps: sign your accounts back in."
+            else "For grown-ups: make Novrin the phone manager, step by step, without a laptop.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Button(
+            onClick = openSetup,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
+        ) {
+            Text(if (deviceOwner) "Continue the setup steps" else "Start the setup steps")
+        }
     }
 }
 

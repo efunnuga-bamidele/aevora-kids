@@ -55,7 +55,7 @@ This is only offered for a phone in use, not one marked lost. If the phone can n
 
 ### If the QR code does not work
 
-Use the USB method (technical section below) or ask whoever set up the app for you.
+Use the setup on the phone or the USB method (technical section below), or ask whoever set up the app for you.
 
 ---
 
@@ -176,6 +176,32 @@ node scripts/make-qr-payload.mjs provisioning-<tag>.json <8-digit-code>
 The checksum in the JSON must match the one `make-android-keystore.sh` printed for the release key. `make-qr-payload.mjs` (Node 22, no dependencies, works offline) checks the code is exactly 8 digits with no spaces, fills it in, and prints the QR text as one line of JSON. `node scripts/make-qr-payload.mjs --self-test` runs its built-in checks.
 
 Novrin Parent does the same in `apps/parent/lib/qr-payload.ts` (stricter: exact keys, component name and this repository's release download URL), fetching the latest release's JSON server-side (cached for an hour) and drawing the QR code in the browser. The script is for setup without Novrin Parent. **Never paste the output into a QR website**: it holds the live setup code. Render it with an offline tool on your own computer (for example `qrencode -t ansiutf8`), at setup time, and do not save the output.
+
+### Setup on the phone (no laptop)
+
+Android 11 and newer, phone already in use, nothing erased. The same rules as the USB route below apply (no
+accounts, one user, no other device owner); the app walks through them itself over **Wireless debugging**.
+
+1. Install Novrin Kids from the release APK and open it. Under **Set up this phone**, tap **Start the setup steps**.
+2. Follow the checklist top to bottom. Each step ticks itself once done; **Refresh** re-checks everything:
+   - *Android 11 or newer*: Android 10 phones are told to use the laptop route.
+   - *Xiaomi, Redmi, POCO only*: **Install via USB** and **USB debugging (Security settings)** on, ticked by hand
+     (they cannot be read), and done before the Mi account is signed out.
+   - *Developer options* (read from `Settings.Global.DEVELOPMENT_SETTINGS_ENABLED`).
+   - *Wireless debugging*: pair with the 6-digit code from **Pair device with pairing code**.
+   - *Sign out of every account*: lists each account (Google, WhatsApp, Mi account, Facebook, else the type) with
+     an **Open** button. The first list read is saved (type and name only, in the app's encrypted store) for the
+     sign-back-in step.
+   - *Only one user*.
+   - **Make Novrin the phone manager**: enabled only when every step above is done; runs `set-device-owner` over
+     the connection, then forgets the connection and starts the 1-hour **setup mode** (as after enrolment).
+   - *Sign accounts back in*: the saved list with a tick per account as it reappears. The list is deleted once
+     all are back, or when **I'm finished signing in** is tapped.
+   - *Link to Novrin Parent*: the usual setup-code entry.
+3. Switch Wireless debugging off afterwards (setup mode's end blocks debugging anyway).
+
+The checklist card disappears once Novrin is Device Owner and no accounts wait to be signed back in. If any step
+will not go through, use the USB route below.
 
 ### No-wipe setup: USB and adb
 
