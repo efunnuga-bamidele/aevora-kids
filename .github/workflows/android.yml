@@ -55,8 +55,8 @@ jobs:
           aapt2=$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort -V | tail -n 1)
           manifest=$("$aapt2" dump xmltree --file AndroidManifest.xml parent/build/outputs/apk/debug/parent-debug.apk)
           status=0
-          for want in 'package="org.aevora.parent"' 'autoVerify(0x[0-9a-f]*)=true' \
-            'host(0x[0-9a-f]*)="aevora-parent.vercel.app"' 'value(0x[0-9a-f]*)="https://aevora-parent.vercel.app/"'; do
+          for want in 'package="org.aevora.parent"' 'autoVerify\(0x[0-9a-f]+\)=true' \
+            'host\(0x[0-9a-f]+\)="aevora-parent.vercel.app"' 'value\(0x[0-9a-f]+\)="https://aevora-parent.vercel.app/"'; do
             if line=$(printf '%s\n' "$manifest" | grep -E -m1 "$want"); then
               echo "found: $(echo $line)"
             else
@@ -64,6 +64,7 @@ jobs:
               status=1
             fi
           done
+          [ "$status" -eq 0 ] || printf '%s\n' "$manifest"
           exit $status
 
       # Exercises the release path end to end with a throwaway key made by the owner's keystore script:
