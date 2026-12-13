@@ -2,6 +2,7 @@ package org.novrin.kids.policy
 
 import android.Manifest
 import org.novrin.kids.store.Settings
+import org.novrin.kids.store.StoreUnreadableException
 import org.novrin.kids.sync.Clock
 
 /** What an SMS command can make the device do. */
@@ -32,6 +33,11 @@ class PolicyManager(
      */
     fun applyProtections(): Boolean {
         if (!dpm.isDeviceOwner) return false
+        // Released but still Device Owner (the release was cut short): finish it, never lock the phone again.
+        if (isReleased()) {
+            release()
+            return false
+        }
         dpm.setUninstallBlocked(true)
         val now = clock.nowMillis()
         val setupMode = settings.isSetupMode(now)
@@ -42,6 +48,44 @@ class PolicyManager(
         }
         dpm.setUserControlDisabled(settings.isEnabled(Protection.APPS_CONTROL))
         return true
+    }
+
+    private fun isReleased(): Boolean = try {
+        settings.released
+    } catch (e: StoreUnreadableException) {
+        false
+    }
+
+    /**
+     * Removes Novrin's control so the phone is a normal phone again (the `release` command): marks [Settings.released],
+     * clears every user restriction, allows uninstall and force stop, releases every suspended app, hands the SMS
+     * permission back, then gives up Device Owner. Fail-safe: every step runs even when an earlier one throws, and
+     * Device Owner is always cleared last. Returns the steps that failed, for the log.
+     */
+    fun release(): List<String> {
+        val failed = mutableListOf<String>()
+        fun step(name: String, block: () -> Unit) {
+            try { block() } catch (e: RuntimeException) { failed += "$name: $e" }
+        }
+        step("mark released") { settings.released = true }
+        val ours = try { dpm.userRestrictions() } catch (e: RuntimeException) { failed += "read restrictions: $e"; emptySet() }
+        for (r in Protection.entries.map { it.restriction } + ours) step("clear $r") { dpm.clearUserRestriction(r) }
+        step("allow uninstall") { dpm.setUninstallBlocked(false) }
+        step("allow force stop") { dpm.setUserControlDisabled(false) }
+        step("release apps") {
+            val recorded = try { settings.suspendedPackages } catch (e: StoreUnreadableException) { emptySet() }
+            val held = dpm.suspendedPackages() + recorded
+            val stuck = dpm.setPackagesSuspended(held, false)
+            if (stuck.isNotEmpty()) failed += "release apps: still suspended $stuck"
+        }
+        step("forget lock") {
+            settings.locked = false
+            settings.bedtime = false
+            settings.suspendedPackages = emptySet()
+        }
+        step("hand back SMS permission") { dpm.resetRuntimePermission(Manifest.permission.RECEIVE_SMS) }
+        step("clear Device Owner") { dpm.clearDeviceOwner() }
+        return failed
     }
 
     /** Lets the SMS receiver work without asking the child. */

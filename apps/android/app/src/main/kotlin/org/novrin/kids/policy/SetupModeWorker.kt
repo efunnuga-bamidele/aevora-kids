@@ -45,6 +45,10 @@ class SetupModeWorker(context: Context, params: WorkerParameters) : CoroutineWor
             deviceInstallRestriction(context, Settings(KeystoreStore(context))).reapplyUnlessInstalling()
         }
 
+        fun cancelEnd(context: Context) {
+            WorkManager.getInstance(context).cancelUniqueWork(END)
+        }
+
         /** Schedules [reapply] for [until] (epoch millis), replacing an earlier schedule. Nothing if [until] has passed. */
         fun scheduleEnd(context: Context, until: Long, now: Long = System.currentTimeMillis()) {
             if (until <= now) return

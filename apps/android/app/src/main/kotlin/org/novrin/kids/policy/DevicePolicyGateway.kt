@@ -28,6 +28,12 @@ interface DevicePolicyGateway {
 
     fun grantRuntimePermission(permission: String): Boolean
 
+    /** Hands [permission] back to the user (grant state default), undoing [grantRuntimePermission]. */
+    fun resetRuntimePermission(permission: String)
+
+    /** Gives up Device Owner for good (`clearDeviceOwnerApp`); every policy call fails afterwards. */
+    fun clearDeviceOwner()
+
     /** Packages with a launcher icon. */
     fun launchablePackages(): Set<String>
 

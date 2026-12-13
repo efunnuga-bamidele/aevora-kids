@@ -193,7 +193,28 @@ class Settings(private val store: KeyValueStore) {
         get() = store.get(INSTALL_LIFTED_AT)?.toLong() ?: 0L
         set(value) = store.put(INSTALL_LIFTED_AT, value.takeIf { it != 0L }?.toString())
 
+    /**
+     * A `release` command removed Novrin's control from this phone: protections are never re-applied
+     * ([org.novrin.kids.policy.PolicyManager.applyProtections] finishes the release instead) and the status screen
+     * offers to uninstall. Kept by [forgetEnrolment].
+     */
+    var released: Boolean
+        get() = store.get(RELEASED)?.toBooleanStrict() ?: false
+        set(value) = store.put(RELEASED, value.toString())
+
+    /** Clears every secret and the enrolment, so this phone can no longer act on a command (SMS or sync). */
+    fun forgetEnrolment() {
+        for (k in listOf(
+            HOTP_SECRET, TOTP_SECRET, HOTP_LAST_USED, COMMAND_KEY, DEVICE_ID, CHILD_ID, DEVICE_EMAIL, DEVICE_PASSWORD,
+            ACCESS_TOKEN, REFRESH_TOKEN, ACCESS_EXPIRES, PENDING_ENROL_CODE, PARENT_NUMBERS, PARENT_NUMBERS_MISSING,
+            SETUP_MODE_UNTIL, LOCKED, BEDTIME, SUSPENDED, PENDING, UPLOAD_QUEUE, RULES_FETCHED_AT, INSTALL_LIFTED_AT,
+        ) + listOf("rule_set", "data_rule", "approved_contact").map { RULES_PREFIX + it }) {
+            store.put(k, null)
+        }
+    }
+
     private companion object {
+        const val RELEASED = "released"
         const val PARENT_NUMBERS = "parent_numbers"
         const val PARENT_NUMBERS_MISSING = "parent_numbers_missing"
         const val HOTP_SECRET = "hotp_secret"

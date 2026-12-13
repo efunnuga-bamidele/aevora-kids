@@ -23,7 +23,9 @@ class ReapplyReceiver : BroadcastReceiver() {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
             try { settings.rulesFetchedAt = 0L } catch (e: StoreUnreadableException) { /* nothing to sync */ }
         }
-        SyncWorker.syncNow(context)
+        // Released: no job is started again (applyProtections above finished an interrupted release).
+        val released = try { settings.released } catch (e: StoreUnreadableException) { false }
+        if (!released) SyncWorker.syncNow(context)
     }
 
     private companion object {

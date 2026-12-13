@@ -68,6 +68,12 @@ class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         private fun isUnmetered(cm: ConnectivityManager, net: Network): Boolean =
             cm.getNetworkCapabilities(net)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true
 
+        fun cancel(context: Context) {
+            val wm = WorkManager.getInstance(context)
+            wm.cancelUniqueWork(DAILY)
+            wm.cancelUniqueWork(NOW)
+        }
+
         /** Starts the daily check (kept if already scheduled) and one check as soon as Wi-Fi is available. */
         fun schedule(context: Context) {
             val wifi = Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build()

@@ -53,7 +53,9 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             } catch (e: RuntimeException) {
                 Log.w(TAG, "re-applying the protections failed", e)
             }
-            if (inputData.getBoolean(KEY_FAST, false) || isUnmetered()) scheduleFast(applicationContext, renew = inputData.getBoolean(KEY_FAST, false))
+            // Released: the jobs were cancelled and must stay so.
+            val released = try { settings.released } catch (e: RuntimeException) { false }
+            if (!released && (inputData.getBoolean(KEY_FAST, false) || isUnmetered())) scheduleFast(applicationContext, renew = inputData.getBoolean(KEY_FAST, false))
         }
     }
 
@@ -85,8 +87,17 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 SetupModeWorker.reapply(applicationContext)
                 SetupModeWorker.scheduleEnd(applicationContext, settings.setupModeUntil)
             }
+            val released: () -> Unit = {
+                policy.release().forEach { Log.w(TAG, "release step failed: $it") }
+                try {
+                    cancelAll(applicationContext)
+                } catch (e: RuntimeException) {
+                    Log.w(TAG, "release: cancelling the jobs failed", e)
+                }
+                Log.i(TAG, "released: Novrin no longer controls this phone")
+            }
             val outcome = SyncEngine(backend, settings, policy, Clock(System::currentTimeMillis), ::battery, { policy.isUninstallBlocked() },
-                ::isMetered, setupModeChanged).cycle()
+                ::isMetered, setupModeChanged, released).cycle()
             Log.i(TAG, "sync: $outcome")
         } catch (e: RuntimeException) {
             Log.w(TAG, "sync failed", e)
@@ -131,6 +142,14 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             )
             // Boot, provisioning and enrolment all come through here: also check for an app update (Wi-Fi only).
             UpdateWorker.schedule(context)
+        }
+
+        /** After a release: every job of the app (sync, update, setup-mode end) is cancelled. */
+        fun cancelAll(context: Context) {
+            val wm = WorkManager.getInstance(context)
+            for (name in listOf(PERIODIC, FAST, NOW)) wm.cancelUniqueWork(name)
+            UpdateWorker.cancel(context)
+            SetupModeWorker.cancelEnd(context)
         }
 
         /** The Wi-Fi loop. From inside the loop the next run is appended (REPLACE would cancel the running one). */

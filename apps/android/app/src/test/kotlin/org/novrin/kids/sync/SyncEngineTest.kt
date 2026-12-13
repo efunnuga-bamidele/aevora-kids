@@ -349,4 +349,129 @@ class SyncEngineTest {
         assertEquals(Protection.entries.map { it.restriction }.toSet(), dpm.restrictions)
         assertEquals(listOf(id(41) to "done"), acks())
     }
+
+    // ---------- release ----------
+
+    private fun releaseSetup(dpm: FakeGateway): Pair<PolicyManager, SyncEngine> {
+        val policy = PolicyManager(dpm, settings, { now })
+        policy.applyProtections()
+        policy.grantSmsPermission()
+        policy.lock()
+        val e = SyncEngine(Backend(FakeHttp.BASE, "pk", http, { now }, settings), settings, policy, { now },
+            setupModeChanged = { policy.applyProtections() }, released = { policy.release() })
+        return policy to e
+    }
+
+    @Test
+    fun `release clears every restriction, the uninstall block and the suspended apps, then clears Device Owner`() {
+        val dpm = FakeGateway(isDeviceOwner = true)
+        val (_, e) = releaseSetup(dpm)
+        dpm.restrictions += "no_old_version_restriction"
+        assertTrue(dpm.uninstallBlockedFlag && dpm.userControlDisabledFlag && dpm.suspended.isNotEmpty())
+        queue(json(signed(id(50), "release")))
+
+        assertEquals(SyncEngine.Outcome.RELEASED, e.cycle())
+
+        assertEquals(emptySet<String>(), dpm.restrictions)
+        assertFalse(dpm.uninstallBlockedFlag)
+        assertFalse(dpm.userControlDisabledFlag)
+        assertEquals(emptySet<String>(), dpm.suspended)
+        assertEquals(emptySet<String>(), dpm.granted)
+        assertTrue(dpm.deviceOwnerCleared)
+        assertEquals("clearDeviceOwner", dpm.log.last())
+        assertEquals(listOf(id(50) to "done"), acks())
+        assertTrue(settings.released)
+        assertFalse(settings.locked)
+        assertEquals(null, settings.commandKey)
+        assertEquals(null, settings.hotpSecret)
+        assertEquals(null, settings.deviceId)
+        assertEquals(null, settings.devicePassword)
+    }
+
+    @Test
+    fun `a failing undo step does not stop the others or clearing Device Owner`() {
+        val dpm = FakeGateway(isDeviceOwner = true)
+        val (policy, _) = releaseSetup(dpm)
+        dpm.failing += setOf("setUninstallBlocked", "setPackagesSuspended", "resetRuntimePermission")
+
+        val failed = policy.release()
+
+        assertEquals(3, failed.size, failed.toString())
+        assertEquals(emptySet<String>(), dpm.restrictions)
+        assertFalse(dpm.userControlDisabledFlag)
+        assertTrue(dpm.deviceOwnerCleared)
+    }
+
+    @Test
+    fun `the release is acked done before anything is undone`() {
+        val dpm = FakeGateway(isDeviceOwner = true)
+        val policy = PolicyManager(dpm, settings, { now })
+        policy.applyProtections()
+        var acksAtUndo = -1
+        val e = SyncEngine(Backend(FakeHttp.BASE, "pk", http, { now }, settings), settings, policy, { now },
+            released = { acksAtUndo = acks().size; policy.release() })
+        dpm.log.clear()
+        queue(json(signed(id(51), "release")))
+
+        e.cycle()
+
+        assertEquals(1, acksAtUndo)
+        assertTrue(dpm.restrictions.isEmpty() && dpm.deviceOwnerCleared)
+    }
+
+    @Test
+    fun `a release whose ack fails still releases the phone`() {
+        val dpm = FakeGateway(isDeviceOwner = true)
+        val (_, e) = releaseSetup(dpm)
+        http.on("POST", "/rest/v1/rpc/device_ack_command", 500, "{}")
+        queue(json(signed(id(52), "release")))
+
+        assertEquals(SyncEngine.Outcome.RELEASED, e.cycle())
+
+        assertTrue(dpm.deviceOwnerCleared)
+        assertEquals(null, settings.commandKey)
+    }
+
+    @Test
+    fun `after a release no further command runs, in the same batch or a later cycle`() {
+        queue(json(signed(id(53), "release")), json(signed(id(54), "lock")))
+        var released = 0
+        val e = SyncEngine(Backend(FakeHttp.BASE, "pk", http, { now }, settings), settings, actions, { now }, released = { released++ })
+
+        assertEquals(SyncEngine.Outcome.RELEASED, e.cycle())
+        queue(json(signed(id(55), "lock")))
+        assertEquals(SyncEngine.Outcome.NOT_ENROLLED, e.cycle())
+
+        assertEquals(1, released)
+        assertEquals(emptyList<String>(), actions.calls)
+        assertEquals(listOf(id(53) to "done"), acks())
+    }
+
+    @Test
+    fun `a release with an extra key or past its expiry is refused and changes nothing`() {
+        val dpm = FakeGateway(isDeviceOwner = true)
+        val (_, e) = releaseSetup(dpm)
+        queue(json(signed(id(56), "release", extra = mapOf("minutes" to 5))), json(signed(id(57), "release", expires = "2027-03-10T12:00:00Z")))
+
+        e.cycle()
+
+        assertEquals(listOf(id(56) to "failed", id(57) to "failed"), acks())
+        assertFalse(dpm.deviceOwnerCleared)
+        assertFalse(settings.released)
+        assertEquals(Protection.entries.map { it.restriction }.toSet(), dpm.restrictions)
+    }
+
+    @Test
+    fun `a release cut short before Device Owner was cleared is finished by the next re-apply, never re-locked`() {
+        val dpm = FakeGateway(isDeviceOwner = true)
+        val policy = PolicyManager(dpm, settings, { now })
+        policy.applyProtections()
+        settings.released = true // the process died here
+
+        assertFalse(policy.applyProtections())
+
+        assertEquals(emptySet<String>(), dpm.restrictions)
+        assertFalse(dpm.uninstallBlockedFlag)
+        assertTrue(dpm.deviceOwnerCleared)
+    }
 }

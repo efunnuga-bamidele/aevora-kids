@@ -45,8 +45,13 @@ class SyncEngine(
     private val metered: () -> Boolean = { false },
     /** After a `setup_mode` command changed [Settings.setupModeUntil]: re-apply the protections and schedule the end. */
     private val setupModeChanged: () -> Unit = {},
+    /**
+     * After a `release` command was acked: undo every Device Owner policy and give up Device Owner
+     * ([org.novrin.kids.policy.PolicyManager.release]), and cancel the app's jobs. The engine then forgets the enrolment.
+     */
+    private val released: () -> Unit = {},
 ) {
-    enum class Outcome { NOT_ENROLLED, OK, OFFLINE, AUTH_FAILED }
+    enum class Outcome { NOT_ENROLLED, OK, OFFLINE, AUTH_FAILED, RELEASED }
 
     fun cycle(): Outcome = synchronized(SyncLock) {
         if (settings.enrolmentState != EnrolmentState.ENROLLED) return Outcome.NOT_ENROLLED
@@ -54,7 +59,9 @@ class SyncEngine(
         val childId = settings.childId ?: return Outcome.NOT_ENROLLED
         try {
             step { heartbeat() }
-            step { commands(deviceId) }
+            var releasedNow = false
+            step { releasedNow = commands(deviceId) }
+            if (releasedNow) return Outcome.RELEASED
             if (rulesDue(metered(), settings.rulesFetchedAt, clock.nowMillis())) step { rules(childId) }
             uploads()
             Outcome.OK
@@ -75,8 +82,9 @@ class SyncEngine(
         backend.rest("POST", "/rest/v1/rpc/device_heartbeat", body.toString())
     }
 
-    private fun commands(deviceId: String) {
-        val key = settings.commandKey ?: return
+    /** Returns true when a `release` command ran: nothing more is done, not even the commands after it. */
+    private fun commands(deviceId: String): Boolean {
+        val key = settings.commandKey ?: return false
         val json = backend.rest("GET", "/rest/v1/command?device_id=eq.$deviceId&status=eq.queued&order=created_at.asc" +
             "&select=id,device_id,kind,payload,signature")
         for (o in Json.parseToJsonElement(json).jsonArray.map { it.jsonObject }) {
@@ -101,6 +109,10 @@ class SyncEngine(
             val provisional = if (verified) "done" else "failed"
             // Recorded before running, so neither a crash part-way nor another run can ever run it again.
             settings.markCommandHandled(id, provisional)
+            if (verified && cmd.kind == "release") {
+                release(id)
+                return true
+            }
             val status = if (!verified) {
                 // TODO(slice: tamper alerts): upload tamper events to the parent.
                 settings.tamperEvents = settings.tamperEvents + 1
@@ -111,6 +123,18 @@ class SyncEngine(
             if (status != provisional) settings.markCommandHandled(id, status)
             ack(id, status)
         }
+        return false
+    }
+
+    /**
+     * Acks first, so the parent sees the release: afterwards this phone holds no credentials to report with. A failed ack
+     * does not stop the release; the parent asked for it, and a phone left half-controlled is the worse outcome.
+     */
+    private fun release(id: String) {
+        try { ack(id, "done") } catch (e: IOException) { /* released anyway */ }
+        try { settings.released = true } catch (e: RuntimeException) { /* PolicyManager.release marks it again */ }
+        try { released() } catch (e: RuntimeException) { /* each undo step is already guarded; forget the enrolment regardless */ }
+        try { settings.forgetEnrolment() } catch (e: RuntimeException) { /* the store cannot be read: no secret is usable either */ }
     }
 
     private fun ack(id: String, status: String) {
