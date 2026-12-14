@@ -7,6 +7,7 @@ import org.novrin.parent.auth.EncryptedFileSessionStore
 import org.novrin.parent.auth.KeystoreCipher
 import org.novrin.parent.auth.SignIn
 import org.novrin.parent.data.ChildrenRepository
+import org.novrin.parent.data.DataRepository
 import org.novrin.parent.data.DevicesRepository
 import org.novrin.parent.data.HomeRepository
 import org.novrin.parent.data.JsonCache
@@ -28,6 +29,7 @@ class AppDeps(app: Application) {
     val home = HomeRepository(supabase, cache)
     val devices = DevicesRepository(supabase, cache)
     val schedule = ScheduleRepository(supabase, devices)
+    val data = DataRepository(supabase, schedule)
     val children = ChildrenRepository(supabase, cache)
     val requests = RequestsRepository(supabase, devices)
 }
