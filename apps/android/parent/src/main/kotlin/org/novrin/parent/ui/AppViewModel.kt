@@ -43,6 +43,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _controls = MutableStateFlow<ControlsScreenState?>(null)
     /** The Phone controls page on top of the tabs, or null. */
     val controls: StateFlow<ControlsScreenState?> = _controls.asStateFlow()
+    private val _data = MutableStateFlow<DataScreenState?>(null)
+    /** The Data limits page on top of the tabs, or null. */
+    val data: StateFlow<DataScreenState?> = _data.asStateFlow()
 
     private val _signedIn = MutableStateFlow<Boolean?>(null)
     val signedIn: StateFlow<Boolean?> = _signedIn.asStateFlow()
@@ -65,6 +68,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _device.value = null
         _schedule.value = null
         _controls.value = null
+        _data.value = null
         _tab.value = tab
     }
 
@@ -96,6 +100,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun closeControls() {
         _controls.value = null
+    }
+
+    /** Opens Data limits, on [childId] if given (else the first child). */
+    fun openData(childId: String? = null) {
+        _data.value = DataScreenState(deps.data, viewModelScope, ::forgetEverything, initialChildId = childId)
+    }
+
+    fun closeData() {
+        _data.value = null
     }
 
     fun sendCode(email: String) = signInStep { signIn.sendCode(email) }
@@ -159,6 +172,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _device.value = null
         _schedule.value = null
         _controls.value = null
+        _data.value = null
         devices.reset()
         children.reset()
         requests.reset()

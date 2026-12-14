@@ -55,7 +55,7 @@ import org.novrin.parent.domain.Devices
 
 /** The Children tab: the list, a child's page, or the add / edit form, with one snackbar for results. */
 @Composable
-fun ChildrenScreen(holder: ChildrenState, openDevice: (String) -> Unit, onOpenSchedule: (String) -> Unit, onOpenControls: (String) -> Unit) {
+fun ChildrenScreen(holder: ChildrenState, openDevice: (String) -> Unit, onOpenSchedule: (String) -> Unit, onOpenControls: (String) -> Unit, onOpenData: (String) -> Unit) {
     val page by holder.page.collectAsState()
     val form by holder.form.collectAsState()
     val message by holder.message.collectAsState()
@@ -71,7 +71,7 @@ fun ChildrenScreen(holder: ChildrenState, openDevice: (String) -> Unit, onOpenSc
         val p = page
         when {
             f != null -> ChildFormScreen(f, holder)
-            p != null -> ChildPage(p, holder, openDevice, onOpenSchedule, onOpenControls)
+            p != null -> ChildPage(p, holder, openDevice, onOpenSchedule, onOpenControls, onOpenData)
             else -> ChildrenList(holder)
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
@@ -168,6 +168,7 @@ private fun ChildrenList(holder: ChildrenState) {
 @Composable
 private fun ChildPage(
     page: ChildrenState.PageState, holder: ChildrenState, openDevice: (String) -> Unit, onOpenSchedule: (String) -> Unit, onOpenControls: (String) -> Unit,
+    onOpenData: (String) -> Unit,
 ) {
     LaunchedEffect(page.childId) { holder.refreshPage() }
     Column(Modifier.fillMaxSize()) {
@@ -195,6 +196,9 @@ private fun ChildPage(
                 }
                 item {
                     Button({ onOpenControls(d.child.id) }, Modifier.fillMaxWidth().height(52.dp)) { Text("Phone controls") }
+                }
+                item {
+                    Button({ onOpenData(d.child.id) }, Modifier.fillMaxWidth().height(52.dp)) { Text("Data limits") }
                 }
                 item { ChildDevices(d, openDevice) }
             }

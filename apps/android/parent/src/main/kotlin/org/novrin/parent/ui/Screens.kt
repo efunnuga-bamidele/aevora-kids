@@ -147,13 +147,15 @@ private fun MainScreen(vm: AppViewModel) {
     val controls by vm.controls.collectAsState()
     BackHandler(enabled = device == null && schedule != null) { vm.closeSchedule() }
     BackHandler(enabled = device == null && schedule == null && controls != null) { vm.closeControls() }
+    val data by vm.data.collectAsState()
+    BackHandler(enabled = device == null && schedule == null && controls == null && data != null) { vm.closeData() }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             NavigationBar {
                 for (t in Tab.entries) {
                     NavigationBarItem(
-                        selected = t == tab && device == null && schedule == null && controls == null, onClick = { vm.select(t) },
+                        selected = t == tab && device == null && schedule == null && controls == null && data == null, onClick = { vm.select(t) },
                         icon = {
                             val waiting = if (t == Tab.REQUESTS) requestsState.page?.pending?.size ?: homeState.data?.let { (it as? HomeData.Family)?.pending?.size } ?: 0 else 0
                             if (waiting > 0) BadgedBox(badge = { Badge { Text("$waiting") } }) { Icon(Icons.of(t), contentDescription = null) }
@@ -173,10 +175,11 @@ private fun MainScreen(vm: AppViewModel) {
             }
             schedule?.let { ScheduleScreen(it, vm::closeSchedule); return@Box }
             controls?.let { ControlsScreen(it, vm::closeControls); return@Box }
+            data?.let { DataScreen(it, vm::closeData); return@Box }
             when (tab) {
                 Tab.HOME -> HomeScreen(vm)
                 Tab.DEVICES -> DevicesScreen(vm.devices, vm::openDevice)
-                Tab.CHILDREN -> ChildrenScreen(vm.children, vm::openDevice, onOpenSchedule = { vm.openSchedule(it) }, onOpenControls = { vm.openControls(it) })
+                Tab.CHILDREN -> ChildrenScreen(vm.children, vm::openDevice, onOpenSchedule = { vm.openSchedule(it) }, onOpenControls = { vm.openControls(it) }, onOpenData = { vm.openData(it) })
                 Tab.REQUESTS -> RequestsScreen(vm.requests)
                 Tab.MORE -> MoreScreen(vm)
                 else -> ComingSoon(tab)
@@ -369,7 +372,7 @@ private fun MoreScreen(vm: AppViewModel) {
     fun site(path: String): () -> Unit = { openInBrowser(context, "https://${Links.SITE_HOST}$path") }
     val links = listOf(
         Triple("Curriculum", "What each child is learning this term", site("/curriculum")),
-        Triple("Data limits", "Mobile data allowance per child", site("/data")),
+        Triple("Data limits", "Mobile data allowance per child", { vm.openData() }),
         Triple("Phone controls", "Apps, installing, camera and safe browsing", { vm.openControls() }),
         Triple("Schedule and apps", "Bedtime, school times, fun time and app categories", { vm.openSchedule() }),
         Triple("Settings", "Parent numbers and SMS commands", site("/settings")),
