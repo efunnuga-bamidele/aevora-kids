@@ -164,6 +164,7 @@ private fun MainScreen(vm: AppViewModel) {
             when (tab) {
                 Tab.HOME -> HomeScreen(vm)
                 Tab.DEVICES -> DevicesScreen(vm.devices, vm::openDevice)
+                Tab.CHILDREN -> ChildrenScreen(vm.children, vm::openDevice, onOpenSchedule = { vm.openSchedule(it) })
                 Tab.MORE -> ComingSoon(tab) {
                     Button({ vm.openSchedule() }, Modifier.fillMaxWidth().height(52.dp)) { Text("Schedule and apps") }
                     OutlinedButton({ vm.signOut() }, Modifier.fillMaxWidth().height(52.dp)) { Text("Sign out") }
