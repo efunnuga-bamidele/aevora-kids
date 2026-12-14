@@ -161,6 +161,7 @@ private fun MainScreen(vm: AppViewModel) {
             when (tab) {
                 Tab.HOME -> HomeScreen(vm)
                 Tab.DEVICES -> DevicesScreen(vm.devices, vm::openDevice)
+                Tab.CHILDREN -> ChildrenScreen(vm.children, vm::openDevice, onOpenSchedule = { /* TODO: wired to the Schedule screen by the orchestrator */ })
                 Tab.MORE -> ComingSoon(tab) {
                     OutlinedButton({ vm.signOut() }, Modifier.fillMaxWidth().height(52.dp)) { Text("Sign out") }
                     Text("Novrin Parent ${BuildConfig.VERSION_NAME}", color = MaterialTheme.colorScheme.onSurfaceVariant)
