@@ -46,6 +46,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _data = MutableStateFlow<DataScreenState?>(null)
     /** The Data limits page on top of the tabs, or null. */
     val data: StateFlow<DataScreenState?> = _data.asStateFlow()
+    private val _morePage = MutableStateFlow<MorePage?>(null)
+    /** Settings or Curriculum on top of the tabs, or null. */
+    val morePage: StateFlow<MorePage?> = _morePage.asStateFlow()
 
     private val _signedIn = MutableStateFlow<Boolean?>(null)
     val signedIn: StateFlow<Boolean?> = _signedIn.asStateFlow()
@@ -69,6 +72,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _schedule.value = null
         _controls.value = null
         _data.value = null
+        _morePage.value = null
         _tab.value = tab
     }
 
@@ -110,6 +114,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun closeData() {
         _data.value = null
     }
+
+    fun openSettings() { _morePage.value = MorePage.Settings(SettingsState(deps.settings, viewModelScope, ::forgetEverything)) }
+
+    fun openCurriculum() { _morePage.value = MorePage.Curriculum(CurriculumState(deps.curriculum, viewModelScope, ::forgetEverything)) }
+
+    fun closeMorePage() { _morePage.value = null }
 
     fun sendCode(email: String) = signInStep { signIn.sendCode(email) }
 
@@ -173,6 +183,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _schedule.value = null
         _controls.value = null
         _data.value = null
+        _morePage.value = null
         devices.reset()
         children.reset()
         requests.reset()
