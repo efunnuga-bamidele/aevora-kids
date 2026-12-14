@@ -138,14 +138,16 @@ private fun SignInScreen(vm: AppViewModel) {
 private fun MainScreen(vm: AppViewModel) {
     val tab by vm.tab.collectAsState()
     val device by vm.device.collectAsState()
+    val schedule by vm.schedule.collectAsState()
     BackHandler(enabled = device != null) { vm.closeDevice() }
+    BackHandler(enabled = device == null && schedule != null) { vm.closeSchedule() }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             NavigationBar {
                 for (t in Tab.entries) {
                     NavigationBarItem(
-                        selected = t == tab && device == null, onClick = { vm.select(t) },
+                        selected = t == tab && device == null && schedule == null, onClick = { vm.select(t) },
                         icon = { Icon(Icons.of(t), contentDescription = null) }, label = { Text(t.label) },
                     )
                 }
@@ -158,10 +160,12 @@ private fun MainScreen(vm: AppViewModel) {
                 DeviceScreen(open, vm::closeDevice)
                 return@Box
             }
+            schedule?.let { ScheduleScreen(it, vm::closeSchedule); return@Box }
             when (tab) {
                 Tab.HOME -> HomeScreen(vm)
                 Tab.DEVICES -> DevicesScreen(vm.devices, vm::openDevice)
                 Tab.MORE -> ComingSoon(tab) {
+                    Button({ vm.openSchedule() }, Modifier.fillMaxWidth().height(52.dp)) { Text("Schedule and apps") }
                     OutlinedButton({ vm.signOut() }, Modifier.fillMaxWidth().height(52.dp)) { Text("Sign out") }
                     Text("Novrin Parent ${BuildConfig.VERSION_NAME}", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

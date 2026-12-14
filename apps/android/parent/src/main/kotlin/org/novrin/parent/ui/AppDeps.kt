@@ -9,6 +9,7 @@ import org.novrin.parent.auth.SignIn
 import org.novrin.parent.data.DevicesRepository
 import org.novrin.parent.data.HomeRepository
 import org.novrin.parent.data.JsonCache
+import org.novrin.parent.data.ScheduleRepository
 import org.novrin.parent.data.Supabase
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -24,4 +25,5 @@ class AppDeps(app: Application) {
     val signIn = SignIn(supabase)
     val home = HomeRepository(supabase, cache)
     val devices = DevicesRepository(supabase, cache)
+    val schedule = ScheduleRepository(supabase, devices)
 }
