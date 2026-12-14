@@ -8,6 +8,8 @@ kotlin {
 }
 
 dependencies {
+    // Schedules.parse reads the rule_set row (the app already ships this library).
+    implementation(libs.kotlinx.serialization.json)
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.kotlinx.serialization.json)

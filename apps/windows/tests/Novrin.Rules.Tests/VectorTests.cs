@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 
@@ -132,6 +133,45 @@ public class DataVectorTests
     }
 }
 
+public class ScheduleVectorTests
+{
+    private const string F = "schedule.json";
+
+    public static TheoryData<int, string> DecideCases => Vectors.Cases(F, "decide");
+    public static TheoryData<int, string> BedtimeUntilCases => Vectors.Cases(F, "bedtime_until");
+
+    /// <summary>The named rule_set row, read through the same tolerant parser the agent uses.</summary>
+    private static ScheduleRuleSet RuleSet(string name) => Schedules.Parse(Vectors.File(F).GetProperty("rule_sets").GetProperty(name));
+
+    private static DateTime Local(string s) => DateTime.ParseExact(s, "yyyy-MM-dd'T'HH:mm", CultureInfo.InvariantCulture);
+
+    [Theory, MemberData(nameof(DecideCases))]
+    public void DecideMatchesVector(int i, string _)
+    {
+        var v = Vectors.Case(F, "decide", i);
+        var st = v.GetProperty("state");
+        var state = new ScheduleState(
+            st.OptBool("locked") ?? false,
+            st.OptString("bedtime_until") is { } until ? Local(until) : null,
+            st.OptInt("bonus_minutes_today") ?? 0,
+            st.OptInt("fun_minutes_used_today") ?? 0);
+        var e = v.GetProperty("expect");
+        var expected = new ScheduleDecision(e.GetProperty("decision").GetString()!, e.OptString("reason"), e.GetProperty("mode").GetString()!,
+            e.GetProperty("fun_minutes_left").GetInt32(), e.OptString("mode_ends_at") is { } ends ? Local(ends) : null);
+        var actual = Schedules.Decide(RuleSet(v.GetProperty("rule_set").GetString()!), v.GetProperty("app").GetString()!,
+            v.OptBool("always_allowed") ?? false, Local(v.GetProperty("now").GetString()!), state);
+        Assert.Equal(expected, actual);
+    }
+
+    [Theory, MemberData(nameof(BedtimeUntilCases))]
+    public void BedtimeUntilMatchesVector(int i, string _)
+    {
+        var v = Vectors.Case(F, "bedtime_until", i);
+        Assert.Equal(Local(v.GetProperty("expect").GetString()!),
+            Schedules.BedtimeUntil(RuleSet(v.GetProperty("rule_set").GetString()!).Slots, Local(v.GetProperty("now").GetString()!)));
+    }
+}
+
 public class CommandVectorTests
 {
     private const string F = "commands.json";
@@ -169,6 +209,7 @@ public class VectorCoverageTests
         ["rewards.json"] = ["earned_minutes", "spend_allowed", "rollover_expired"],
         ["data.json"] = ["rules", "cases"],
         ["commands.json"] = ["sign", "verify"],
+        ["schedule.json"] = ["decide", "bedtime_until"],
     };
 
     [Fact]
