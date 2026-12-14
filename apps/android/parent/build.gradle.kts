@@ -66,6 +66,8 @@ android {
     testOptions {
         unitTests.all { test ->
             test.useJUnitPlatform()
+            // The shared vectors at the repo root, so signing and codes are checked against what the phones verify.
+            test.systemProperty("novrin.testVectorsDir", rootProject.layout.projectDirectory.dir("../../shared/test-vectors").asFile.absolutePath)
             test.testLogging {
                 events("passed", "skipped", "failed")
                 exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
@@ -87,6 +89,8 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
+    // The shared rules (docs/specs/SHARED_RULES.md): command signing and HOTP/TOTP, the same code the phones verify with.
+    implementation(project(":rules"))
 
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)

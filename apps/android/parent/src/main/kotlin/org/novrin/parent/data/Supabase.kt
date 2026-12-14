@@ -22,7 +22,7 @@ class HttpException(val code: Int, val errorCode: String?) : IOException("HTTP $
 class SignedOutException : IOException("signed out")
 
 /**
- * Supabase Auth (email code) and PostgREST reads with the parent's own session, the same calls the website makes
+ * Supabase Auth (email code), PostgREST reads and writes and RPCs with the parent's own session, the same calls the website makes
  * through supabase-js. Blocking: call from a background thread. Tokens and emails are never logged.
  */
 class Supabase(
@@ -75,15 +75,33 @@ class Supabase(
     }
 
     /** GET a PostgREST path such as "/rest/v1/child?select=id". Refreshes the session first if it is about to end, and once more on a 401. */
-    fun get(pathAndQuery: String): String {
+    fun get(pathAndQuery: String): String = authed(pathAndQuery) { it.get() }
+
+    /** POST (insert) to a PostgREST path; [prefer] is the Prefer header, such as "return=representation". */
+    fun post(pathAndQuery: String, body: String, prefer: String? = null): String =
+        authed(pathAndQuery, prefer) { it.post(body.toRequestBody(jsonType)) }
+
+    /** PATCH (update) the rows a PostgREST path's filters match. */
+    fun patch(pathAndQuery: String, body: String, prefer: String? = null): String =
+        authed(pathAndQuery, prefer) { it.patch(body.toRequestBody(jsonType)) }
+
+    /** DELETE the rows a PostgREST path's filters match. */
+    fun delete(pathAndQuery: String, prefer: String? = null): String = authed(pathAndQuery, prefer) { it.delete() }
+
+    /** Calls a database function, as supabase.rpc(name, args) does. */
+    fun rpc(name: String, args: JsonObject): String = post("/rest/v1/rpc/$name", args.toString())
+
+    /** Sends one request with the parent's session; on a 401 refreshes the session and sends it once more. */
+    private fun authed(pathAndQuery: String, prefer: String? = null, method: (Request.Builder) -> Request.Builder): String {
+        fun request() = method(Request.Builder().url(base + pathAndQuery)).apply { if (prefer != null) header("Prefer", prefer) }
         val s = freshSession()
         try {
-            return send(Request.Builder().url(base + pathAndQuery).get(), s.accessToken)
+            return send(request(), s.accessToken)
         } catch (e: HttpException) {
             if (e.code != 401) throw e
         }
         val renewed = refresh(s)
-        return send(Request.Builder().url(base + pathAndQuery).get(), renewed.accessToken)
+        return send(request(), renewed.accessToken)
     }
 
     private fun freshSession(): Session {
