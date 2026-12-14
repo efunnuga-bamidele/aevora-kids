@@ -131,12 +131,13 @@ class DeviceControlsApplier(
             val wasOff = settings.controlsSuspended
             val notSuspended = dpm.setPackagesSuspended(off, true)
             val lifted = wasOff - off
-            if (settings.locked || settings.bedtime) {
+            if (settings.locked) {
                 // The phone is locked: they stay suspended, now held by the lock, so UNLOCK releases them.
                 settings.suspendedPackages = settings.suspendedPackages + lifted
                 settings.controlsSuspended = off - notSuspended
             } else {
-                val stuck = dpm.setPackagesSuspended(lifted, false)
+                // One the schedule blocks stays suspended, now held by the schedule alone.
+                val stuck = dpm.setPackagesSuspended(lifted - settings.scheduleSuspended, false)
                 settings.controlsSuspended = (off - notSuspended) + stuck
             }
         }

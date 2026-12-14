@@ -30,6 +30,10 @@ class RecordingActions : DeviceActions {
     override fun unlock() { calls += "unlock" }
 
     override fun startBedtime() { calls += "bedtime" }
+
+    override fun endBedtime() { calls += "endBedtime" }
+
+    override fun addBonus(minutes: Int) { calls += "bonus $minutes" }
 }
 
 class FakeGateway(override var isDeviceOwner: Boolean) : DevicePolicyGateway {

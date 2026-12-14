@@ -125,9 +125,9 @@ class PolicyManagerTest {
         val dpm = FakeGateway(isDeviceOwner = true).apply { unsuspendable = setOf("com.video") }
         val policy = PolicyManager(dpm, settings)
 
-        policy.startBedtime()
+        policy.lock()
         assertEquals(setOf("com.game"), settings.suspendedPackages)
-        assertTrue(settings.bedtime)
+        assertTrue(settings.locked)
     }
 
     @Test

@@ -111,7 +111,7 @@ class SyncEngineTest {
         val c = signed(id(2), "bonus", extra = mapOf("minutes" to 5))
         queue(json(c.copy(payload = c.payload + ("minutes" to 240))))
         engine.cycle()
-        assertEquals(emptyList<String>(), settings.pendingCommands)
+        assertEquals(emptyList<String>(), actions.calls)
         assertEquals(listOf(id(2) to "failed"), acks())
         assertEquals(1, settings.tamperEvents)
     }
@@ -134,10 +134,10 @@ class SyncEngineTest {
     }
 
     @Test
-    fun `a bonus command is recorded like the SMS one`() {
+    fun `a bonus command adds the minutes like the SMS one`() {
         queue(json(signed(id(5), "bonus", extra = mapOf("minutes" to 30))))
         engine.cycle()
-        assertEquals(listOf("$now|BONUS|30"), settings.pendingCommands)
+        assertEquals(listOf("bonus 30"), actions.calls)
     }
 
     private val dataRules = """[{"kind":"strict_allow","network":"mobile","app":"com.whatsapp","limit_mb":null},""" +
@@ -316,9 +316,10 @@ class SyncEngineTest {
         queue(json(signed(cmd, "bonus", extra = mapOf("minutes" to 30))))
         val signalling = HttpClient { r -> http.send(r).also { if (r.url.endsWith("/rpc/device_ack_command")) firstDone.countDown() } }
         // Separate engines, settings and backends over one store, as two WorkManager jobs would have.
+        val shared = RecordingActions()
         fun newEngine(): SyncEngine {
             val s = Settings(store)
-            return SyncEngine(Backend(FakeHttp.BASE, "pk", signalling, { now }, s), s, RecordingActions(), { now })
+            return SyncEngine(Backend(FakeHttp.BASE, "pk", signalling, { now }, s), s, shared, { now })
         }
         val pool = Executors.newFixedThreadPool(2)
         try {
@@ -327,7 +328,7 @@ class SyncEngineTest {
         } finally {
             pool.shutdownNow()
         }
-        assertEquals(listOf("$now|BONUS|30"), Settings(store).pendingCommands)
+        assertEquals(listOf("bonus 30"), shared.calls.toList())
     }
 
     /**

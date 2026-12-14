@@ -3,6 +3,7 @@ package org.novrin.kids.store
 import org.novrin.kids.policy.Protection
 import org.novrin.kids.setup.StoreSetupNotes
 import java.time.LocalDate
+import java.time.LocalDateTime
 
 /** Whether this phone holds its SMS command secret. Shown on the status screen. */
 enum class EnrolmentState { ENROLLED, NOT_ENROLLED, STORE_UNREADABLE }
@@ -108,9 +109,39 @@ class Settings(private val store: KeyValueStore) {
         get() = store.get(LOCKED)?.toBooleanStrict() ?: false
         set(value) = store.put(LOCKED, value.toString())
 
-    var bedtime: Boolean
-        get() = store.get(BEDTIME)?.toBooleanStrict() ?: false
-        set(value) = store.put(BEDTIME, value.toString())
+    /** A BEDTIME command is in force (until [bedtimeUntil]); the schedule evaluation clears it once that has passed. */
+    val bedtime: Boolean get() = bedtimeUntil != null
+
+    /** Local Africa/Lagos time a BEDTIME command ends at (SHARED_RULES.md 4.4); null when none. */
+    var bedtimeUntil: LocalDateTime?
+        get() = store.get(BEDTIME_UNTIL)?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() }
+        set(value) = store.put(BEDTIME_UNTIL, value?.toString())
+
+    /** Packages the schedule (SHARED_RULES.md 4.3) suspended, so only those are released when it lifts them. */
+    var scheduleSuspended: Set<String>
+        get() = packageSet(SCHEDULE_SUSPENDED)
+        set(value) = store.put(SCHEDULE_SUSPENDED, value.sorted().joinToString(",").ifEmpty { null })
+
+    /** Bonus fun minutes (`BONUS N`) for [date], an Africa/Lagos date; 0 for any other date. */
+    fun funBonusMinutes(date: LocalDate): Int = datedInt(FUN_BONUS, date)
+
+    /** Adds [minutes] to [date]'s fun bonus. A bonus kept for any other date is dropped. */
+    fun addFunBonus(date: LocalDate, minutes: Int) = store.put(FUN_BONUS, "$date|${funBonusMinutes(date) + minutes}")
+
+    /** Fun minutes used on [date] as last measured; 0 for any other date. */
+    fun funMinutesUsed(date: LocalDate): Int = datedInt(FUN_USED, date)
+
+    fun setFunMinutesUsed(date: LocalDate, minutes: Int) = store.put(FUN_USED, "$date|$minutes")
+
+    /** Clears the schedule's command state (bedtime, bonus, usage) and its suspended list, for a release. */
+    fun forgetSchedule() {
+        for (k in listOf(BEDTIME_UNTIL, SCHEDULE_SUSPENDED, FUN_BONUS, FUN_USED)) store.put(k, null)
+    }
+
+    private fun datedInt(key: String, date: LocalDate): Int {
+        val v = store.get(key) ?: return 0
+        return if (v.substringBefore('|') == date.toString()) v.substringAfter('|').toIntOrNull() ?: 0 else 0
+    }
 
     /** Packages this app suspended for LOCK/BEDTIME, so UNLOCK releases exactly those. */
     var suspendedPackages: Set<String>
@@ -297,7 +328,7 @@ class Settings(private val store: KeyValueStore) {
         for (k in listOf(
             HOTP_SECRET, TOTP_SECRET, HOTP_LAST_USED, COMMAND_KEY, DEVICE_ID, CHILD_ID, DEVICE_EMAIL, DEVICE_PASSWORD,
             ACCESS_TOKEN, REFRESH_TOKEN, ACCESS_EXPIRES, PENDING_ENROL_CODE, PARENT_NUMBERS, PARENT_NUMBERS_MISSING,
-            SETUP_MODE_UNTIL, LOCKED, BEDTIME, SUSPENDED, DATA_OFF, DATA_BONUS, PENDING, UPLOAD_QUEUE, RULES_FETCHED_AT, INSTALL_LIFTED_AT,
+            SETUP_MODE_UNTIL, LOCKED, BEDTIME, BEDTIME_UNTIL, FUN_BONUS, FUN_USED, SUSPENDED, DATA_OFF, DATA_BONUS, PENDING, UPLOAD_QUEUE, RULES_FETCHED_AT, INSTALL_LIFTED_AT,
             APPS_UPLOADED_AT, APPS_UPLOADED_DIGEST,
         ) + listOf("rule_set", "data_rule", "approved_contact").map { RULES_PREFIX + it }) {
             store.put(k, null)
@@ -319,6 +350,10 @@ class Settings(private val store: KeyValueStore) {
         const val MAX_SETUP_MODE_MS = (240 + 5) * 60_000L
         const val LOCKED = "locked"
         const val BEDTIME = "bedtime"
+        const val BEDTIME_UNTIL = "bedtime_until"
+        const val SCHEDULE_SUSPENDED = "schedule_suspended"
+        const val FUN_BONUS = "fun_bonus"
+        const val FUN_USED = "fun_used"
         const val SUSPENDED = "suspended_packages"
         const val DATA_OFF = "data_off"
         const val DATA_BONUS = "data_bonus"

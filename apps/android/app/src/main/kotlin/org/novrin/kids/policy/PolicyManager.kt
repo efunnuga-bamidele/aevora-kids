@@ -2,9 +2,19 @@ package org.novrin.kids.policy
 
 import android.Manifest
 import android.os.UserManager
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import org.novrin.kids.data.DataDecisions
+import org.novrin.kids.rules.ScheduleDecision
+import org.novrin.kids.rules.ScheduleMode
+import org.novrin.kids.rules.ScheduleRuleSet
+import org.novrin.kids.rules.ScheduleState
+import org.novrin.kids.rules.Schedules
 import org.novrin.kids.store.Settings
 import org.novrin.kids.store.StoreUnreadableException
 import org.novrin.kids.sync.Clock
+import java.time.Instant
+import java.time.LocalDateTime
 
 /** What an SMS command can make the device do. */
 interface DeviceActions {
@@ -13,6 +23,28 @@ interface DeviceActions {
     fun unlock()
 
     fun startBedtime()
+
+    /** Ends a BEDTIME command early (a signed `bedtime` with `on` false). */
+    fun endBedtime()
+
+    /** `BONUS N`: adds [minutes] to today's fun allowance (SHARED_RULES.md 4.5). */
+    fun addBonus(minutes: Int)
+}
+
+/** What the child's status screen shows, and when the schedule must be evaluated again. Times are Africa/Lagos. */
+data class ScheduleStatus(val mode: ScheduleMode, val funMinutesLeft: Int, val nextBoundary: LocalDateTime)
+
+/** When the schedule's decisions can next change on their own (SHARED_RULES.md 4). */
+object ScheduleTiming {
+    /** The earliest after [now] of: the current slot's end, [bedtimeUntil], the next slot start, the next local midnight. */
+    fun nextBoundary(rules: ScheduleRuleSet, bedtimeUntil: LocalDateTime?, now: LocalDateTime): LocalDateTime {
+        val endsAt = Schedules.modeAt(rules.slots, now).second
+        val starts = rules.slots.flatMap { slot ->
+            (0L..1L).map { now.toLocalDate().plusDays(it) }.filter { it.dayOfWeek.value in slot.days }.map { it.atTime(slot.from) }
+        }
+        val midnight = now.toLocalDate().plusDays(1).atStartOfDay()
+        return (listOfNotNull(endsAt, bedtimeUntil) + starts + midnight).filter { it > now }.min()
+    }
 }
 
 /**
@@ -51,7 +83,55 @@ class PolicyManager(
         }
         dpm.setUserControlDisabled(settings.isEnabled(Protection.APPS_CONTROL))
         applyDeviceControls()
+        try {
+            applySchedule()
+        } catch (e: RuntimeException) {
+            PolicyLog.info("schedule: $e")
+        }
         return true
+    }
+
+    /** Now in Africa/Lagos, the schedule's time zone. */
+    private fun lagosNow(): LocalDateTime = LocalDateTime.ofInstant(Instant.ofEpochMilli(clock.nowMillis()), DataDecisions.LAGOS)
+
+    /** The schedule part of the cached `rule_set` (an array with the child's row, or that row alone); defaults if none. */
+    private fun scheduleRules(): ScheduleRuleSet {
+        val json = settings.cachedRules("rule_set") ?: return ScheduleRuleSet()
+        val row = runCatching { (Json.parseToJsonElement(json) as? JsonArray)?.firstOrNull()?.toString() }.getOrNull() ?: json
+        return Schedules.parse(row)
+    }
+
+    /**
+     * Enforces the schedule (SHARED_RULES.md 4.3): every launchable app and every categorised one is decided, the
+     * blocked ones suspended and recorded in [Settings.scheduleSuspended]. Apps [NeverTouch] protects (this app, the
+     * always-allowed ones, system essentials) are always allowed, whatever their category. Each suspension owner (LOCK's
+     * [Settings.suspendedPackages], the parent's [Settings.controlsSuspended], this) records its own packages, and an app
+     * is released only when no other owner holds it. A BEDTIME command that has ended is cleared here. Fun minutes used
+     * are [Settings.funMinutesUsed], as last measured. Null, changing nothing, when not Device Owner or released.
+     */
+    fun applySchedule(): ScheduleStatus? {
+        if (!dpm.isDeviceOwner || isReleased()) return null
+        val now = lagosNow()
+        if (settings.bedtimeUntil?.let { it <= now } == true) settings.bedtimeUntil = null
+        val rules = scheduleRules()
+        val today = now.toLocalDate()
+        // LOCK suspends with its own record, so it is left out here.
+        val state = ScheduleState(
+            bedtimeUntil = settings.bedtimeUntil,
+            bonusMinutesToday = settings.funBonusMinutes(today),
+            funMinutesUsedToday = settings.funMinutesUsed(today),
+        )
+        val never = NeverTouch(DeviceControls.SELF, dpm.alwaysAllowedPackages(), dpm.neverTouchFacts())
+        val blocked = (dpm.launchablePackages() + rules.appCategories.keys).filter {
+            Schedules.decide(rules, it, !never.allows(it), now, state).decision == ScheduleDecision.Decision.BLOCK
+        }.toSet()
+        // Not installed (a category for an app not on this phone) or refused: not recorded.
+        val failed = dpm.setPackagesSuspended(blocked, true)
+        val others = settings.suspendedPackages + settings.controlsSuspended
+        val stuck = dpm.setPackagesSuspended(settings.scheduleSuspended - blocked - others, false)
+        settings.scheduleSuspended = (blocked - failed) + stuck
+        val shown = Schedules.decide(rules, "", false, now, state) // an unlisted (fun) app: the mode and fun time left
+        return ScheduleStatus(shown.mode, shown.funMinutesLeft, ScheduleTiming.nextBoundary(rules, settings.bedtimeUntil, now))
     }
 
     /**
@@ -93,17 +173,17 @@ class PolicyManager(
         step("allow force stop") { dpm.setUserControlDisabled(false) }
         step("undo device controls") { failed += DeviceControlsApplier(dpm, settings).undo() }
         step("release apps") {
-            val recorded = try { settings.suspendedPackages + settings.controlsSuspended } catch (e: StoreUnreadableException) { emptySet() }
+            val recorded = try { settings.suspendedPackages + settings.controlsSuspended + settings.scheduleSuspended } catch (e: StoreUnreadableException) { emptySet() }
             val held = dpm.suspendedPackages() + recorded
             val stuck = dpm.setPackagesSuspended(held, false)
             if (stuck.isNotEmpty()) failed += "release apps: still suspended $stuck"
         }
         step("forget lock") {
             settings.locked = false
-            settings.bedtime = false
             settings.suspendedPackages = emptySet()
             settings.controlsSuspended = emptySet()
         }
+        step("forget schedule") { settings.forgetSchedule() }
         step("forget phone setup") { settings.forgetPhoneSetup() }
         step("turn location back off") {
             if (settings.locationTurnedOn) {
@@ -168,22 +248,37 @@ class PolicyManager(
     }
 
     /**
-     * Releases every app that is suspended on the phone, not only the ones recorded in [Settings]: if that
-     * record is lost, the phone must still unlock (factory reset is blocked, so nothing else would). Apps the parent
-     * turned off ([Settings.controlsSuspended]) stay suspended.
+     * Ends LOCK and a BEDTIME command. Releases every app that is suspended on the phone, not only the ones recorded in
+     * [Settings]: if that record is lost, the phone must still unlock (factory reset is blocked, so nothing else would).
+     * Apps the parent turned off ([Settings.controlsSuspended]) and those the schedule blocks now stay suspended.
      */
     override fun unlock() {
         settings.locked = false
-        settings.bedtime = false
+        settings.bedtimeUntil = null
         if (!dpm.isDeviceOwner) return
-        val held = dpm.suspendedPackages() + settings.suspendedPackages - settings.controlsSuspended
+        // First, so the schedule records what it blocks now before LOCK lets go.
+        try { applySchedule() } catch (e: RuntimeException) { PolicyLog.info("schedule: $e") }
+        val held = dpm.suspendedPackages() + settings.suspendedPackages - settings.controlsSuspended - settings.scheduleSuspended
         val failed = dpm.setPackagesSuspended(held, false)
         settings.suspendedPackages = failed
     }
 
-    // TODO(slice: study UI + schedules): bedtime should end on its own at the scheduled wake time.
+    /** SHARED_RULES.md 4.4: bedtime until the end of the bedtime slot in force or within 12 hours, else 06:00; it ends by itself then. */
     override fun startBedtime() {
-        if (suspendApps()) settings.bedtime = true
+        if (!dpm.isDeviceOwner) return
+        settings.bedtimeUntil = Schedules.bedtimeUntil(scheduleRules().slots, lagosNow())
+        applySchedule()
+        dpm.lockNow()
+    }
+
+    override fun endBedtime() {
+        settings.bedtimeUntil = null
+        applySchedule()
+    }
+
+    override fun addBonus(minutes: Int) {
+        settings.addFunBonus(lagosNow().toLocalDate(), minutes)
+        applySchedule()
     }
 
     /** Returns false, changing nothing, when not Device Owner. */

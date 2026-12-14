@@ -66,9 +66,10 @@ class SmsCommandProcessor(
                 "OFF" -> settings.dataOff = true
                 else -> settings.addDataBonus(DataDecisions.lagosDate(now()), a.removePrefix("+").toLong())
             }
-            // TODO(slice: learn-to-earn ledger): BONUS adds a reward_ledger entry.
+            // Parsed: N 1..240, today's fun bonus (Africa/Lagos).
+            SmsCommand.BONUS -> actions.addBonus(parsed.argument!!.toInt())
             // TODO(slice: SMS status reply): STATUS texts a short status back to this parent number only.
-            SmsCommand.BONUS, SmsCommand.STATUS ->
+            SmsCommand.STATUS ->
                 settings.recordPending(now(), command.name, parsed.argument)
         }
         return Outcome.Executed(command, parsed.argument)

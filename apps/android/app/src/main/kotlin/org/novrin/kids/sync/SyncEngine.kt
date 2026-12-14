@@ -157,11 +157,10 @@ class SyncEngine(
             "unlock" -> actions.unlock()
             "bedtime" -> when {
                 p["on"] == true -> actions.startBedtime()
-                settings.locked -> settings.bedtime = false // still locked: keep the apps suspended
-                else -> actions.unlock()
+                else -> actions.endBedtime() // a LOCK in force stays
             }
-            // TODO(slice: learn-to-earn ledger): act on BONUS, as for SMS.
-            "bonus" -> settings.recordPending(clock.nowMillis(), "BONUS", p["minutes"].toString())
+            // Verified: an integer 1..240, today's fun bonus (Africa/Lagos).
+            "bonus" -> actions.addBonus((p.getValue("minutes") as Number).toInt())
             // Verified: mode on or off, or add with an integer mb 1..2048 (today's bonus, Africa/Lagos).
             "data" -> when (p["mode"]) {
                 "on" -> settings.dataOff = false
