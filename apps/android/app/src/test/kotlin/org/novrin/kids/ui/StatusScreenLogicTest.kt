@@ -1,11 +1,14 @@
 package org.novrin.kids.ui
 
 import org.novrin.kids.policy.Protection
+import org.novrin.kids.policy.ScheduleStatus
+import org.novrin.kids.rules.ScheduleMode
 import org.novrin.kids.store.EnrolmentState
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import java.time.Instant
+import java.time.LocalDateTime
 import java.time.ZoneOffset
 
 class StatusScreenLogicTest {
@@ -59,6 +62,22 @@ class StatusScreenLogicTest {
             "Setup mode until this phone is set up: accounts can be added and USB debugging is allowed",
             setupModeLine(allGood.copy(setupMode = true, enrolment = EnrolmentState.NOT_ENROLLED), ZoneOffset.UTC),
         )
+    }
+
+    @Test
+    fun `the schedule line names the mode and the fun time left, or the bedtime command's end`() {
+        fun line(mode: ScheduleMode) = scheduleLine(allGood.copy(schedule = ScheduleStatus(mode, 35, LocalDateTime.of(2027, 3, 8, 14, 0))))
+        assertEquals("Now: Free time · Fun time left: 35 min", line(ScheduleMode.FREE))
+        assertEquals("Now: School · Fun time left: 35 min", line(ScheduleMode.SCHOOL))
+        assertEquals("Now: Homework · Fun time left: 35 min", line(ScheduleMode.HOMEWORK))
+        assertEquals("Now: Quiet time · Fun time left: 35 min", line(ScheduleMode.QUIET))
+        assertEquals("Now: Bedtime", line(ScheduleMode.BEDTIME))
+        val command = allGood.copy(
+            bedtimeUntil = LocalDateTime.of(2027, 3, 9, 6, 0),
+            schedule = ScheduleStatus(ScheduleMode.FREE, 35, LocalDateTime.of(2027, 3, 9, 6, 0)),
+        )
+        assertEquals("Bedtime until 06:00", scheduleLine(command))
+        assertNull(scheduleLine(allGood))
     }
 
     @Test

@@ -29,8 +29,8 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.novrin.kids.policy.AndroidDevicePolicyGateway
-import org.novrin.kids.policy.PolicyManager
+import org.novrin.kids.policy.PhoneSchedule
+import org.novrin.kids.policy.ScheduleStatus
 import org.novrin.kids.policy.Protection
 import org.novrin.kids.policy.SetupModeWorker
 import org.novrin.kids.setup.ALLOW_LOCAL_NETWORK
@@ -63,6 +63,10 @@ data class Status(
     val released: Boolean = false,
     /** Show the "Set up this phone" card that opens the on-phone setup checklist. */
     val offerPhoneSetup: Boolean = false,
+    /** A BEDTIME command in force ([Settings.bedtimeUntil]), Africa/Lagos. */
+    val bedtimeUntil: java.time.LocalDateTime? = null,
+    /** The schedule now ([PolicyManager.scheduleStatus]); null when not applied (not Device Owner). */
+    val schedule: ScheduleStatus? = null,
 )
 
 /** The checklist is offered until Novrin is Device Owner, and after that only while accounts wait to be signed back in. */
@@ -234,7 +238,7 @@ class MainActivity : ComponentActivity() {
 
     private fun refresh() {
         val settings = Settings(KeystoreStore(this))
-        val policy = PolicyManager(AndroidDevicePolicyGateway(this), settings)
+        val policy = PhoneSchedule.policy(this, settings)
         // Re-apply on every open so the flags and the device agree (no-op unless Device Owner).
         policy.applyProtections()
         policy.grantSmsPermission()
@@ -259,6 +263,8 @@ class MainActivity : ComponentActivity() {
                 parentNumbersMissing = settings.parentNumbersMissing,
                 locked = settings.locked,
                 bedtime = settings.bedtime,
+                bedtimeUntil = settings.bedtimeUntil,
+                schedule = policy.scheduleStatus,
                 setupMode = settings.isSetupMode(System.currentTimeMillis()),
                 setupModeUntil = settings.setupModeUntil,
                 released = settings.released,

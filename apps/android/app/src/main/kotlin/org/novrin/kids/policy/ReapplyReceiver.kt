@@ -30,7 +30,7 @@ class ReapplyReceiver : BroadcastReceiver() {
 
     private fun reapply(context: Context, action: String?) {
         val settings = Settings(KeystoreStore(context))
-        val policy = PolicyManager(AndroidDevicePolicyGateway(context), settings)
+        val policy = PhoneSchedule.policy(context, settings)
         // Both calls are no-ops unless Device Owner.
         val applied = policy.applyProtections()
         if (applied) policy.grantSmsPermission()

@@ -218,7 +218,7 @@ class SetupChecklistTest {
         val done = checklist.makeManager()
         // Wireless debugging goes off while the connection still works, then the key is forgotten.
         assertEquals(
-            listOf(SetupCommands.SET_DEVICE_OWNER, SetupCommands.DISABLE_ADB_WIFI, "forget"),
+            listOf(SetupCommands.SET_DEVICE_OWNER, SetupCommands.ALLOW_USAGE_ACCESS, SetupCommands.DISABLE_ADB_WIFI, "forget"),
             shell.calls.dropWhile { it != SetupCommands.SET_DEVICE_OWNER },
         )
         assertEquals(listOf("onDeviceOwner"), device.calls)
@@ -448,7 +448,7 @@ class SetupChecklistTest {
         device.owner = true
         shell.paired = true
         checklist.refresh()
-        assertEquals(listOf("connect", SetupCommands.DISABLE_ADB_WIFI, "forget"), shell.calls)
+        assertEquals(listOf("connect", SetupCommands.ALLOW_USAGE_ACCESS, SetupCommands.DISABLE_ADB_WIFI, "forget"), shell.calls)
         assertEquals(listOf("onDeviceOwner"), device.calls)
         assertFalse(notes.cleanupPending)
         checklist.refresh()

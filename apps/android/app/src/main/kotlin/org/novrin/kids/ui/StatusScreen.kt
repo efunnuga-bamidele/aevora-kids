@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import org.novrin.kids.R
+import org.novrin.kids.rules.ScheduleMode
 import org.novrin.kids.store.EnrolmentState
 import org.novrin.kids.sync.Enroller
 import java.time.Instant
@@ -95,6 +96,23 @@ fun setupModeLine(s: Status, zone: ZoneId = ZoneId.systemDefault()): String? {
     return "Setup mode until $until: accounts can be added and USB debugging is allowed"
 }
 
+/**
+ * The schedule line under the big card: "Now: Free time · Fun time left: 35 min", or "Bedtime until 06:00" while a
+ * BEDTIME command is in force; null when the schedule is not applied.
+ */
+fun scheduleLine(s: Status): String? {
+    s.bedtimeUntil?.let { return "Bedtime until ${DateTimeFormatter.ofPattern("HH:mm").format(it)}" }
+    val now = s.schedule ?: return null
+    val name = when (now.mode) {
+        ScheduleMode.BEDTIME -> return "Now: Bedtime"
+        ScheduleMode.QUIET -> "Quiet time"
+        ScheduleMode.SCHOOL -> "School"
+        ScheduleMode.HOMEWORK -> "Homework"
+        ScheduleMode.FREE -> "Free time"
+    }
+    return "Now: $name · Fun time left: ${now.funMinutesLeft} min"
+}
+
 /** Keeps only the digits 0-9 of what was typed or pasted, at most the 8 a setup code has. */
 fun cleanSetupCode(raw: String): String = raw.filter { it in '0'..'9' }.take(SETUP_CODE_LENGTH)
 
@@ -115,6 +133,7 @@ fun StatusScreen(s: Status, enrol: suspend (String) -> SetupResult, uninstall: (
         ) {
             Header()
             MoodCard(moodOf(s))
+            if (!s.released) scheduleLine(s)?.let { Text(it, style = MaterialTheme.typography.titleMedium, modifier = Modifier.fillMaxWidth()) }
             if (s.released) {
                 // Nothing else applies any more: the only thing left to do is uninstall.
                 Button(onClick = uninstall, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {

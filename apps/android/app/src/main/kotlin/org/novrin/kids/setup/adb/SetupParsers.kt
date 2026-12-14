@@ -8,8 +8,11 @@ object SetupCommands {
     const val SET_DEVICE_OWNER = "dpm set-device-owner org.novrin.kids/.admin.NovrinAdminReceiver"
     const val GET_ADB_WIFI = "settings get global adb_wifi_enabled"
     const val DISABLE_ADB_WIFI = "settings put global adb_wifi_enabled 0"
+    /** Usage access for fun time (SHARED_RULES.md 4): Device Owner does not get it, and nothing else can grant it. */
+    const val ALLOW_USAGE_ACCESS = "appops set org.novrin.kids GET_USAGE_STATS allow"
 
-    val ALLOWED: Set<String> = setOf(DUMPSYS_ACCOUNT, LIST_USERS, LIST_OWNERS, SET_DEVICE_OWNER, GET_ADB_WIFI, DISABLE_ADB_WIFI)
+    val ALLOWED: Set<String> =
+        setOf(DUMPSYS_ACCOUNT, LIST_USERS, LIST_OWNERS, SET_DEVICE_OWNER, GET_ADB_WIFI, DISABLE_ADB_WIFI, ALLOW_USAGE_ACCESS)
 }
 
 data class AccountEntry(val type: String, val name: String) {

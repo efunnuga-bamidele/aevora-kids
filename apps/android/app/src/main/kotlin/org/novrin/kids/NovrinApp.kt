@@ -9,6 +9,7 @@ import android.os.Build
 import android.util.Log
 import org.novrin.kids.data.DataFirewall
 import org.novrin.kids.policy.PackageChange
+import org.novrin.kids.policy.PhoneSchedule
 import org.novrin.kids.policy.SetupModeWorker
 import kotlin.concurrent.thread
 
@@ -28,6 +29,8 @@ class NovrinApp : Application() {
         // System broadcasts still reach a not-exported receiver.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) registerReceiver(PackageReceiver(), filter, Context.RECEIVER_NOT_EXPORTED)
         else registerReceiver(PackageReceiver(), filter)
+        // The fun-time tick follows the screen (SCREEN_ON/OFF reach run-time receivers only).
+        PhoneSchedule.start(this)
     }
 
     private class PackageReceiver : BroadcastReceiver() {

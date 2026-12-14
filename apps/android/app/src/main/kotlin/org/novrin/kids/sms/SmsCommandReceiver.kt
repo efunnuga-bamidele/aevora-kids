@@ -6,8 +6,7 @@ import android.content.Intent
 import android.provider.Telephony
 import android.util.Log
 import org.novrin.kids.data.DataFirewall
-import org.novrin.kids.policy.AndroidDevicePolicyGateway
-import org.novrin.kids.policy.PolicyManager
+import org.novrin.kids.policy.PhoneSchedule
 import org.novrin.kids.store.KeystoreStore
 import org.novrin.kids.store.Settings
 
@@ -21,7 +20,8 @@ class SmsCommandReceiver : BroadcastReceiver() {
         val body = parts.joinToString("") { it.messageBody ?: "" }
 
         val settings = Settings(KeystoreStore(context))
-        val policy = PolicyManager(AndroidDevicePolicyGateway(context), settings)
+        // BEDTIME, BONUS and UNLOCK re-apply the schedule, which re-arms its alarm and tick.
+        val policy = PhoneSchedule.policy(context, settings)
         val outcome = SmsCommandProcessor(settings, policy).process(sender, body)
         // DATA ON/OFF/+N may change what the firewall blocks.
         if (outcome != SmsCommandProcessor.Outcome.IgnoredNotParent) DataFirewall.evaluateAsync(context)

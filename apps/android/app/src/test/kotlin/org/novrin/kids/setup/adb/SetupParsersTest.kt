@@ -142,4 +142,18 @@ class SetupParsersTest {
         assertFalse("pm uninstall org.novrin.kids" in SetupCommands.ALLOWED)
         assertFalse("dumpsys account; reboot" in SetupCommands.ALLOWED)
     }
+
+    @Test
+    fun `usage access is allowed as one exact command and nothing like it`() {
+        assertTrue("appops set org.novrin.kids GET_USAGE_STATS allow" in SetupCommands.ALLOWED)
+        for (bad in listOf(
+            "appops set org.novrin.kids GET_USAGE_STATS deny",
+            "appops set com.other GET_USAGE_STATS allow",
+            "appops set org.novrin.kids SYSTEM_ALERT_WINDOW allow",
+            "appops set org.novrin.kids GET_USAGE_STATS allow; reboot",
+            "appops set org.novrin.kids GET_USAGE_STATS allow ",
+            "appops set --user 0 org.novrin.kids GET_USAGE_STATS allow",
+        )) assertFalse(bad in SetupCommands.ALLOWED, bad)
+        assertEquals(7, SetupCommands.ALLOWED.size)
+    }
 }

@@ -10,6 +10,7 @@ import org.novrin.kids.setup.adb.PairResult
 import org.novrin.kids.setup.adb.SetupShell
 import org.novrin.kids.setup.adb.SetupShellException
 import org.novrin.kids.setup.adb.ShellResult
+import org.novrin.kids.setup.adb.allowUsageAccess
 import org.novrin.kids.setup.adb.disableWirelessDebugging
 import org.novrin.kids.setup.adb.listAccounts
 import org.novrin.kids.setup.adb.setDeviceOwner
@@ -340,7 +341,11 @@ class SetupChecklist(
     private suspend fun finish(connected: Boolean) {
         // The adb door closes again before the key that opens it is deleted (forget makes the shell unusable).
         val off = try {
-            (connected || shell.connect() == ConnectResult.Ok) && run { shell.disableWirelessDebugging(); true }
+            (connected || shell.connect() == ConnectResult.Ok) && run {
+                grantUsageAccess()
+                shell.disableWirelessDebugging()
+                true
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -351,6 +356,18 @@ class SetupChecklist(
         shell.forget()
         device.onDeviceOwner()
         notes.cleanupPending = false
+    }
+
+    /** Usage access (fun time) while debugging is still on. Its failure never fails setup: fun time then counts 0 used. */
+    private suspend fun grantUsageAccess() {
+        try {
+            val exit = shell.allowUsageAccess()
+            if (exit != 0) org.novrin.kids.policy.PolicyLog.info("usage access: appops exited with $exit")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            org.novrin.kids.policy.PolicyLog.info("usage access: $e")
+        }
     }
 
     suspend fun setXiaomiDone(done: Boolean): Checklist {

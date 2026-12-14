@@ -57,7 +57,15 @@ class PolicyManager(
     private val clock: Clock = Clock(System::currentTimeMillis),
     /** Runs the blocking Private DNS step: off the main thread when called on it ([PrivateDnsThread]). */
     private val runPrivateDns: (() -> Unit) -> Unit = PrivateDnsThread::run,
+    /** Measures today's fun minutes before each schedule evaluation; null keeps the last measure ([Settings.funMinutesUsed]). */
+    private val usage: UsageSource? = null,
+    /** Told every [applySchedule] result: the phone arms its boundary alarm and fun-time tick from it. */
+    private val onScheduleApplied: (ScheduleStatus) -> Unit = {},
 ) : DeviceActions {
+
+    /** The last [applySchedule] result in this instance, for the status screen. */
+    var scheduleStatus: ScheduleStatus? = null
+        private set
 
     val isDeviceOwner: Boolean get() = dpm.isDeviceOwner
 
@@ -115,13 +123,14 @@ class PolicyManager(
         if (settings.bedtimeUntil?.let { it <= now } == true) settings.bedtimeUntil = null
         val rules = scheduleRules()
         val today = now.toLocalDate()
+        val never = NeverTouch(DeviceControls.SELF, dpm.alwaysAllowedPackages(), dpm.neverTouchFacts())
+        usage?.let { measureFunMinutes(it, rules, never, now) }
         // LOCK suspends with its own record, so it is left out here.
         val state = ScheduleState(
             bedtimeUntil = settings.bedtimeUntil,
             bonusMinutesToday = settings.funBonusMinutes(today),
             funMinutesUsedToday = settings.funMinutesUsed(today),
         )
-        val never = NeverTouch(DeviceControls.SELF, dpm.alwaysAllowedPackages(), dpm.neverTouchFacts())
         val blocked = (dpm.launchablePackages() + rules.appCategories.keys).filter {
             Schedules.decide(rules, it, !never.allows(it), now, state).decision == ScheduleDecision.Decision.BLOCK
         }.toSet()
@@ -131,7 +140,22 @@ class PolicyManager(
         val stuck = dpm.setPackagesSuspended(settings.scheduleSuspended - blocked - others, false)
         settings.scheduleSuspended = (blocked - failed) + stuck
         val shown = Schedules.decide(rules, "", false, now, state) // an unlisted (fun) app: the mode and fun time left
-        return ScheduleStatus(shown.mode, shown.funMinutesLeft, ScheduleTiming.nextBoundary(rules, settings.bedtimeUntil, now))
+        val status = ScheduleStatus(shown.mode, shown.funMinutesLeft, ScheduleTiming.nextBoundary(rules, settings.bedtimeUntil, now))
+        scheduleStatus = status
+        try { onScheduleApplied(status) } catch (e: RuntimeException) { PolicyLog.info("schedule timers: $e") }
+        return status
+    }
+
+    /**
+     * Stores today's fun minutes used ([FunUsage.minutesUsed] since Lagos midnight). When the phone will not say (no usage
+     * access), the last measure stands: 0 on a day with none.
+     */
+    private fun measureFunMinutes(usage: UsageSource, rules: ScheduleRuleSet, never: NeverTouch, now: LocalDateTime) {
+        val from = now.toLocalDate().atStartOfDay(DataDecisions.LAGOS).toInstant().toEpochMilli()
+        val to = clock.nowMillis()
+        val events = usage.events(from, to) ?: return
+        val used = FunUsage.minutesUsed(events, from, to, rules.appCategories) { !never.allows(it) }
+        if (used != settings.funMinutesUsed(now.toLocalDate())) settings.setFunMinutesUsed(now.toLocalDate(), used)
     }
 
     /**

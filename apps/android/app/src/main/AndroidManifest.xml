@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Fun time used (SHARED_RULES.md 4): UsageStatsManager. Not granted by Device Owner; the on-phone setup sets the
+         GET_USAGE_STATS app-op over Wireless debugging. -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
     <!-- Supabase sync (docs/specs/DEVICE_SYNC.md); the network state picks the Wi-Fi or mobile-data rate. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -130,6 +134,11 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <!-- The schedule's boundary alarm. Reached only through the app's own explicit PendingIntent. -->
+        <receiver
+            android:name=".policy.ScheduleAlarmReceiver"
+            android:exported="false" />
 
         <!-- Self-update install status. Reached only through the app's own explicit PendingIntent. -->
         <receiver

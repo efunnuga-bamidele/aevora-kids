@@ -22,7 +22,7 @@ import org.novrin.kids.data.DataFirewall
 import org.novrin.kids.data.DataFirewallWorker
 import org.novrin.kids.policy.AndroidDevicePolicyGateway
 import org.novrin.kids.policy.AndroidDnsProbe
-import org.novrin.kids.policy.PolicyManager
+import org.novrin.kids.policy.PhoneSchedule
 import org.novrin.kids.policy.SafeBrowsingWatch
 import org.novrin.kids.policy.SetupModeWorker
 import org.novrin.kids.store.KeystoreStore
@@ -90,7 +90,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 }
             }
             val gateway = AndroidDevicePolicyGateway(applicationContext)
-            val policy = PolicyManager(gateway, settings)
+            val policy = PhoneSchedule.policy(applicationContext, settings, gateway)
             val setupModeChanged = {
                 SetupModeWorker.reapply(applicationContext)
                 SetupModeWorker.scheduleEnd(applicationContext, settings.setupModeUntil)

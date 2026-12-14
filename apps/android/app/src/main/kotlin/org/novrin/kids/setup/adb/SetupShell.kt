@@ -72,6 +72,9 @@ suspend fun SetupShell.setDeviceOwner(): DeviceOwnerResult {
     return SetupParsers.deviceOwnerResult(out.stdout, out.exitCode)
 }
 
+/** Lets Novrin read app usage (fun time); the exit code, 0 on success. */
+suspend fun SetupShell.allowUsageAccess(): Int = output(SetupCommands.ALLOW_USAGE_ACCESS).exitCode
+
 /** Whether Wireless debugging is on (`adb_wifi_enabled`). */
 suspend fun SetupShell.wirelessDebuggingEnabled(): Boolean =
     output(SetupCommands.GET_ADB_WIFI).stdout.trim() == "1"
