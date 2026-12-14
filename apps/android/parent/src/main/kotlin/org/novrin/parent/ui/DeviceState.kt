@@ -12,11 +12,17 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.novrin.parent.auth.SignIn
+import org.novrin.parent.data.CodeOutcome
+import org.novrin.parent.data.CommandRow
 import org.novrin.parent.data.DeviceDetail
+import org.novrin.parent.data.DevicesRepository
+import org.novrin.parent.data.EnrolCode
 import org.novrin.parent.data.DevicesSource
 import org.novrin.parent.data.Outcome
 import org.novrin.parent.data.SignedOutException
 import org.novrin.parent.domain.DeviceCommands
+import org.novrin.parent.domain.Devices
+import java.time.OffsetDateTime
 import java.io.IOException
 import kotlin.coroutines.CoroutineContext
 
@@ -57,13 +63,70 @@ object DeviceActions {
     )
 }
 
+/** The website's "Lost or replaced?" and "Delete" questions (components/DeviceControls.tsx OwnerActions, DeviceEnrol.tsx). */
+enum class OwnerAction(val confirm: Confirm) {
+    LOST(Confirm("Mark lost", "Mark this device as lost? Lock it too if you can.", "Yes, mark lost", "Cancel")),
+    RETIRE(Confirm("Retire", "Retire this device? It will stop receiving commands. This cannot be undone here.", "Yes, retire", "Cancel", danger = true)),
+    REMOVE(
+        Confirm(
+            "Remove device",
+            "Remove this device from the family? It stops syncing and can't be controlled from here. " +
+                "If it showed as Protected, the app stays on the phone until the phone is factory reset.",
+            "Yes, remove it", "Keep it", danger = true,
+        ),
+    ),
+    DELETE_PENDING(
+        Confirm(
+            "Delete this device",
+            "Delete this device? It was never set up, so nothing changes on any phone or laptop. Its setup code stops working.",
+            "Yes, delete", "Keep it", danger = true,
+        ),
+    ),
+}
+
+/** One line of the command history: "Bonus 30 min", "5 min ago", and its status chip. */
+data class HistoryLineUi(val id: String, val label: String, val time: String, val status: Devices.Health)
+
+/** The command history, latest first, in the website's words. */
+fun commandHistory(commands: List<CommandRow>, nowMs: Long): List<HistoryLineUi> =
+    commands.sortedByDescending { OffsetDateTime.parse(it.createdAt).toInstant() }.map {
+        HistoryLineUi(it.id, DeviceCommands.describe(it.kind, it.payloadValues()), Devices.relativeTime(it.createdAt, nowMs), DeviceCommands.commandStatus(it.status))
+    }
+
+/** A set-up code as shown: "1234 5678" and "Expires in 29:59. Use it once.", or the expired line (then New code is the way on). */
+data class SetupCodeUi(val code: String, val line: String, val expired: Boolean)
+
+fun setupCode(code: EnrolCode, nowMs: Long): SetupCodeUi {
+    val left = DeviceCommands.countdown(OffsetDateTime.parse(code.expiresAt).toInstant().toEpochMilli(), nowMs)
+    return SetupCodeUi(
+        DeviceCommands.formatEnrolCode(code.code),
+        if (left != null) "Expires in $left. Use it once." else "This code has expired. Get a new one.",
+        expired = left == null,
+    )
+}
+
+/** What "Open SMS app" hands to Android: an ACTION_SENDTO to [uri] with [body] as the message. */
+data class SmsIntentData(val uri: String, val body: String)
+
+/** The SMS app's address for the device's number ("smsto:" with no number, so the parent picks it), and the exact text. */
+fun smsIntent(number: String?, text: String) = SmsIntentData("smsto:" + number?.filter { it.isDigit() || it == '+' }.orEmpty(), text)
+
+/** The offline unlock code while shown: the code (null while loading), when it changes (device clock), or an error. */
+data class OfflineCodeUi(val code: String? = null, val untilMs: Long? = null, val error: String? = null)
+
 /** One device's page: its data (re-read on the auto-refresh timing), the controls, the confirm question and the result to show. */
 class DeviceScreenState(
     val deviceId: String,
     private val source: DevicesSource,
     private val scope: CoroutineScope,
     private val onSignedOut: suspend () -> Unit,
+    /** The code from Add a device, shown at once on the new device's page. */
+    initialCode: EnrolCode? = null,
+    /** Called once the device is removed or deleted: the app goes back to Devices. */
+    private val onLeft: () -> Unit = {},
     private val io: CoroutineContext = Dispatchers.IO,
+    private val nowMs: () -> Long = System::currentTimeMillis,
+    private val sleep: suspend (Long) -> Unit = { delay(it) },
 ) {
     data class State(
         val detail: DeviceDetail? = null,
@@ -77,9 +140,21 @@ class DeviceScreenState(
         val confirming: DeviceAction? = null,
         /** A result to show once, as a snackbar. */
         val message: String? = null,
+        /** The set-up code being shown, for a device not set up yet. */
+        val code: EnrolCode? = null,
+        val codeBusy: Boolean = false,
+        /** The offline unlock code, while the parent has asked to see it; null when hidden. */
+        val offline: OfflineCodeUi? = null,
+        /** The SMS text to send ("NOVRIN LOCK 123456"), once made. */
+        val sms: String? = null,
+        val smsBusy: Boolean = false,
+        /** The lost / retire / remove / delete question waiting for the parent's yes. */
+        val asking: OwnerAction? = null,
+        val ownerBusy: Boolean = false,
     )
 
-    private val _state = MutableStateFlow(State())
+    private val _state = MutableStateFlow(State(code = initialCode))
+    private var offlineJob: Job? = null
     val state: StateFlow<State> = _state.asStateFlow()
 
     fun refresh(): Job? {
@@ -134,6 +209,9 @@ class DeviceScreenState(
 
     fun messageShown() = _state.update { it.copy(message = null) }
 
+    /** Shows [text] once, as a snackbar. */
+    fun say(text: String) = _state.update { it.copy(message = text) }
+
     private fun issue(action: DeviceAction): Job? {
         if (_state.value.sending != null) return null
         _state.update { it.copy(sending = action.kind) }
@@ -151,6 +229,114 @@ class DeviceScreenState(
             } catch (_: SignedOutException) {
                 onSignedOut()
             }
+        }
+    }
+
+    /** "New code": a fresh set-up code for a device not set up yet (the old one stops working). */
+    fun newCode(): Job? {
+        val s = _state.value
+        val d = s.detail ?: return null
+        if (s.codeBusy) return null
+        _state.update { it.copy(codeBusy = true) }
+        return scope.launch {
+            guard({ _state.update { it.copy(codeBusy = false) } }) {
+                when (val r = withContext(io) { source.renewCode(d.device, d.child) }) {
+                    is CodeOutcome.Ok -> _state.update { it.copy(codeBusy = false, code = r.code) }
+                    is CodeOutcome.Failed -> _state.update { it.copy(codeBusy = false, message = r.message) }
+                }
+            }
+        }
+    }
+
+    fun hideCode() = _state.update { it.copy(code = null) }
+
+    /** "Show offline code": reads the device's secret once and works the code out again at each 30-s boundary until hidden. */
+    fun showOfflineCode(): Job? {
+        if (offlineJob?.isActive == true) return null
+        _state.update { it.copy(offline = OfflineCodeUi()) }
+        return scope.launch {
+            guard({ _state.update { it.copy(offline = OfflineCodeUi(error = SignIn.OFFLINE)) } }) {
+                val secret = withContext(io) { source.totpSecret(deviceId) }
+                if (secret == null) {
+                    _state.update { it.copy(offline = OfflineCodeUi(error = "Could not make a code. Please try again.")) }
+                    return@guard
+                }
+                while (true) {
+                    val now = nowMs()
+                    val (code, left) = DevicesRepository.offlineCode(secret, now)
+                    _state.update { it.copy(offline = OfflineCodeUi(code, now + left)) }
+                    sleep(left)
+                }
+            }
+        }.also { offlineJob = it }
+    }
+
+    fun hideOfflineCode() = leave()
+
+    /** Leaving the page (or the app going to the background): the offline code is hidden and forgotten. */
+    fun leave() {
+        offlineJob?.cancel()
+        offlineJob = null
+        _state.update { it.copy(offline = null) }
+    }
+
+    /** "Get SMS code": the exact text for [choice] (DeviceCommands.SMS_CHOICES), with a fresh one-time code. */
+    fun makeSms(choice: String, amount: String): Job? {
+        if (_state.value.smsBusy) return null
+        _state.update { it.copy(smsBusy = true, sms = null) }
+        return scope.launch {
+            guard({ _state.update { it.copy(smsBusy = false) } }) {
+                when (val r = withContext(io) { source.smsText(deviceId, choice, amount) }) {
+                    is Outcome.Done -> _state.update { it.copy(smsBusy = false, sms = r.message) }
+                    is Outcome.Failed -> _state.update { it.copy(smsBusy = false, message = r.message) }
+                }
+            }
+        }
+    }
+
+    /** A tap on Mark lost, Retire, Remove device or Delete: nothing changes until [confirmOwner]. */
+    fun ask(action: OwnerAction) = _state.update { it.copy(asking = action) }
+
+    fun cancelAsk() = _state.update { it.copy(asking = null) }
+
+    fun confirmOwner(): Job? {
+        val s = _state.value
+        val action = s.asking ?: return null
+        val d = s.detail ?: return null
+        if (s.ownerBusy) return null
+        _state.update { it.copy(asking = null, ownerBusy = true) }
+        return scope.launch {
+            guard({ _state.update { it.copy(ownerBusy = false) } }) {
+                val r = withContext(io) {
+                    when (action) {
+                        OwnerAction.LOST -> source.setOwnerStatus(deviceId, "lost")
+                        OwnerAction.RETIRE -> source.setOwnerStatus(deviceId, "retired")
+                        OwnerAction.REMOVE -> source.removeDevice(deviceId)
+                        OwnerAction.DELETE_PENDING -> source.deletePending(d.device)
+                    }
+                }
+                when (r) {
+                    is Outcome.Failed -> _state.update { it.copy(ownerBusy = false, message = r.message) }
+                    is Outcome.Done -> {
+                        _state.update { it.copy(ownerBusy = false) }
+                        if (action == OwnerAction.REMOVE || action == OwnerAction.DELETE_PENDING) onLeft() else load()
+                    }
+                }
+            }
+        }
+    }
+
+    /** Runs [block]; a lost session signs out, no connection says so and calls [offline]. */
+    private suspend fun guard(offline: () -> Unit, block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: SignedOutException) {
+            onSignedOut()
+        } catch (_: IOException) {
+            offline()
+            _state.update { it.copy(message = it.message ?: SignIn.OFFLINE) }
         }
     }
 }

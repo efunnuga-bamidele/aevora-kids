@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.novrin.parent.Tab
 import org.novrin.parent.auth.SignIn
+import org.novrin.parent.data.EnrolCode
 import org.novrin.parent.data.HomeData
 import org.novrin.parent.data.SignedOutException
 import java.io.IOException
@@ -28,7 +29,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val signIn = deps.signIn
 
     /** The Devices tab. */
-    val devices = DevicesListState(deps.devices, viewModelScope, ::forgetEverything, onCreated = { openDevice(it.deviceId) })
+    val devices = DevicesListState(deps.devices, viewModelScope, ::forgetEverything, onCreated = { openDevice(it.deviceId, it) })
     private val _device = MutableStateFlow<DeviceScreenState?>(null)
     /** The device page on top of the tabs, or null. */
     val device: StateFlow<DeviceScreenState?> = _device.asStateFlow()
@@ -55,8 +56,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _tab.value = tab
     }
 
-    fun openDevice(id: String) {
-        _device.value = DeviceScreenState(id, deps.devices, viewModelScope, ::forgetEverything)
+    /** Opens a device's page; [code] is the set-up code just made by Add a device, shown there at once. */
+    fun openDevice(id: String, code: EnrolCode? = null) {
+        _device.value = DeviceScreenState(
+            id, deps.devices, viewModelScope, ::forgetEverything, initialCode = code,
+            onLeft = { closeDevice(); devices.refresh() },
+        )
     }
 
     fun closeDevice() {

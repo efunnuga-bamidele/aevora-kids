@@ -41,6 +41,18 @@ internal class FakeDevices : DevicesSource {
         added += child to platform
         return CodeOutcome.Ok(EnrolCode("new-device", platform, child.name, "12345678", "2026-12-13T12:30:00Z"))
     }
+    var renewed: CodeOutcome = CodeOutcome.Ok(EnrolCode("d1", "android", "Tobi", "87654321", "2026-12-13T13:00:00Z"))
+    var ownerOutcome: Outcome = Outcome.Done()
+    var smsOutcome: Outcome = Outcome.Done("NOVRIN LOCK 123456")
+    var totp: ByteArray? = null
+    /** Each device-page write, as "renew", "delete-pending", "status:lost", "remove", "sms:BONUS:30". */
+    val writes = mutableListOf<String>()
+    override fun renewCode(device: DeviceRow, childName: String?) = renewed.also { writes += "renew" }
+    override fun deletePending(device: DeviceRow) = ownerOutcome.also { writes += "delete-pending" }
+    override fun setOwnerStatus(deviceId: String, status: String) = ownerOutcome.also { writes += "status:$status" }
+    override fun removeDevice(deviceId: String) = ownerOutcome.also { writes += "remove" }
+    override fun smsText(deviceId: String, choice: String, amount: String) = smsOutcome.also { writes += "sms:$choice:$amount" }
+    override fun totpSecret(deviceId: String) = totp.also { writes += "totp" }
 }
 
 internal fun device(id: String, child: String, status: String = "active", seen: String? = hoursAgo(0.1), battery: Int? = null, protected: Boolean? = null, model: String? = null, platform: String = "android") =

@@ -1,6 +1,8 @@
 package org.novrin.parent.ui
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -40,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -232,8 +235,15 @@ fun DeviceScreen(holder: DeviceScreenState, back: () -> Unit) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(holder) {
         if (state.detail == null) holder.refresh()
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { holder.autoRefresh() }
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            try {
+                holder.autoRefresh()
+            } finally {
+                holder.leave()  // the offline code never outlives the page being on screen
+            }
+        }
     }
+    DisposableEffect(holder) { onDispose { holder.leave() } }
     LaunchedEffect(state.message) {
         val m = state.message ?: return@LaunchedEffect
         snackbar.showSnackbar(m, withDismissAction = true, duration = SnackbarDuration.Long)
@@ -266,28 +276,42 @@ fun DeviceScreen(holder: DeviceScreenState, back: () -> Unit) {
                     val busy = state.sending != null
                     if (d.controllable) item { ControlsCard(d, busy, holder::request) }
                     if (d.controllable && d.device.platform == "android") item { LocateCard(d, busy, now, holder::request) }
-                    if (d.controllable && d.device.platform == "android" && d.device.ownerStatus == "active") {
-                        item { SetupModeCard(busy, holder::request) }
-                        item { ReleaseCard(busy, holder::request) }
+                    if (d.device.ownerStatus == "pending") item { SetupCodeCard(state, holder) }
+                    if (d.device.ownerStatus != "pending") {
+                        item {
+                            Column {
+                                Text("Manage device", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                                Text("For setting it up, or when it is offline, lost or replaced.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        if (d.controllable && d.device.platform == "android" && d.device.ownerStatus == "active") item { SetupModeCard(busy, holder::request) }
+                        if (d.controllable) {
+                            item { OfflineCodeCard(state.offline, holder) }
+                            item { SmsCard(state, holder) }
+                        }
+                        item { LostCard(d.device.ownerStatus, state.ownerBusy, holder::ask) }
+                        if (d.controllable && d.device.platform == "android" && d.device.ownerStatus == "active") item { ReleaseCard(busy, holder::request) }
                     }
+                    item { HistoryCard(commandHistory(d.commands, now)) }
                 }
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
-    state.confirming?.confirm?.let { c ->
+    (state.confirming?.confirm ?: state.asking?.confirm)?.let { c ->
+        val cancel = { holder.cancel(); holder.cancelAsk() }
         AlertDialog(
-            onDismissRequest = holder::cancel,
+            onDismissRequest = cancel,
             title = { Text(c.title) },
             text = { Text(c.text) },
             confirmButton = {
                 Button(
-                    { holder.confirm() },
+                    { if (state.asking != null) holder.confirmOwner() else holder.confirm() },
                     colors = if (c.danger) ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError)
                     else ButtonDefaults.buttonColors(),
                 ) { Text(c.yes) }
             },
-            dismissButton = { TextButton(holder::cancel) { Text(c.no) } },
+            dismissButton = { TextButton(cancel) { Text(c.no) } },
         )
     }
 }
@@ -403,5 +427,143 @@ private fun ReleaseCard(busy: Boolean, send: (DeviceAction) -> Unit) {
             { send(DeviceActions.release) }, Modifier.fillMaxWidth(), enabled = !busy,
             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
         ) { Text(DeviceActions.RELEASE_TITLE) }
+    }
+}
+
+@Composable
+private fun CardTitle(text: String) = Text(text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+
+/** A device added but not set up: its set-up code with a countdown, New code, and Delete. */
+@Composable
+private fun SetupCodeCard(state: DeviceScreenState.State, holder: DeviceScreenState) {
+    val now = rememberNow(1_000)
+    AppCard {
+        val code = state.code
+        if (code == null) {
+            CardTitle("Set-up code")
+            Text("Get a code to set this device up. Each code works once, for 30 minutes.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            val ui = setupCode(code, now)
+            CardTitle("Set-up code" + (code.childName?.let { " for $it" } ?: ""))
+            Text(ui.code, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+            Text(ui.line, color = if (ui.expired) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            if (!ui.expired) {
+                if (code.platform == "windows") {
+                    Text("On the laptop, sign in to your own administrator account. Open PowerShell as Administrator in the Novrin folder and run the installer with this code.")
+                } else {
+                    Text("On the phone, open Novrin Kids and type this code under Enter setup code. To set up a new phone with the QR code, open Devices on the website.")
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button({ holder.newCode() }, Modifier.weight(1f), enabled = !state.codeBusy) { Text(if (state.codeBusy) "Creating code…" else "New code") }
+            if (code != null) OutlinedButton(holder::hideCode, Modifier.weight(1f)) { Text("Done") }
+        }
+        OutlinedButton(
+            { holder.ask(OwnerAction.DELETE_PENDING) }, Modifier.fillMaxWidth(), enabled = !state.ownerBusy,
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+        ) { Text("Delete this device") }
+    }
+}
+
+/** The offline unlock code: shown on request, new every 30 seconds, hidden when the page is left. */
+@Composable
+private fun OfflineCodeCard(offline: OfflineCodeUi?, holder: DeviceScreenState) {
+    AppCard {
+        CardTitle("Offline unlock code")
+        Text("Type this on the device's lock screen when it cannot reach the internet. It changes every 30 seconds.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (offline == null) {
+            OutlinedButton({ holder.showOfflineCode() }, Modifier.fillMaxWidth()) { Text("Show offline code") }
+            return@AppCard
+        }
+        if (offline.error != null) {
+            Text(offline.error, color = MaterialTheme.colorScheme.error)
+        } else {
+            val now = rememberNow(1_000)
+            val secs = offline.untilMs?.let { maxOf(0L, (it - now + 999) / 1000) }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text(offline.code ?: "……", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+                if (secs != null) CircularProgressIndicator(progress = { secs / 30f }, modifier = Modifier.size(28.dp))
+            }
+            if (secs != null) Text("New code in $secs s", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        OutlinedButton(holder::hideOfflineCode, Modifier.fillMaxWidth()) { Text("Hide code") }
+    }
+}
+
+/** The SMS code: pick a command, get the exact text, then open the SMS app with it or copy it. */
+@Composable
+private fun SmsCard(state: DeviceScreenState.State, holder: DeviceScreenState) {
+    val context = LocalContext.current
+    var choice by rememberSaveable { mutableStateOf("LOCK") }
+    var amount by rememberSaveable { mutableStateOf("") }
+    AppCard {
+        CardTitle("SMS code")
+        Text("No internet on the device? Send this text message to its SIM from your registered number. Each code works once.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        DeviceCommands.SMS_CHOICES.forEach { (key, label) -> Choice(label, choice == key) { choice = key } }
+        if (choice == "BONUS" || choice == "DATA_ADD") {
+            NumberField(amount, { amount = it }, if (choice == "BONUS") "Minutes (1–240)" else "MB (1–2048)", Modifier.fillMaxWidth())
+        }
+        Button({ holder.makeSms(choice, amount) }, Modifier.fillMaxWidth(), enabled = !state.smsBusy) { Text(if (state.smsBusy) "Making code…" else "Get SMS code") }
+        state.sms?.let { text ->
+            Text("Send exactly:", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button({
+                    val sms = smsIntent(null, text)  // the device's SIM number is not stored, so the parent picks the contact
+                    try {
+                        context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse(sms.uri)).putExtra("sms_body", sms.body))
+                    } catch (_: ActivityNotFoundException) {
+                        holder.say("No SMS app found. Copy the text instead.")
+                    }
+                }, Modifier.weight(1f)) { Text("Open SMS app") }
+                OutlinedButton({
+                    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("SMS code", text))
+                    holder.say("Copied.")
+                }, Modifier.weight(1f)) { Text("Copy") }
+            }
+        }
+    }
+}
+
+/** "Lost or replaced?": Mark lost, Retire and Remove device, each asked first. */
+@Composable
+private fun LostCard(status: String, busy: Boolean, ask: (OwnerAction) -> Unit) {
+    AppCard {
+        CardTitle("Lost or replaced?")
+        if (status != "retired") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (status != "lost") OutlinedButton({ ask(OwnerAction.LOST) }, Modifier.weight(1f), enabled = !busy) { Text("Mark lost") }
+                OutlinedButton(
+                    { ask(OwnerAction.RETIRE) }, Modifier.weight(1f), enabled = !busy,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text("Retire") }
+            }
+        }
+        Section("Remove device")
+        Text("Takes it off your family. It stops syncing and can't be controlled from here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedButton(
+            { ask(OwnerAction.REMOVE) }, Modifier.fillMaxWidth(), enabled = !busy,
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+        ) { Text("Remove device") }
+    }
+}
+
+/** The commands sent to this device, latest first. */
+@Composable
+private fun HistoryCard(lines: List<HistoryLineUi>) {
+    AppCard {
+        CardTitle("Command history")
+        if (lines.isEmpty()) Text("No commands sent yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        lines.forEachIndexed { i, line ->
+            if (i > 0) HorizontalDivider()
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(line.label)
+                    Text(line.time, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                StatusChip(line.status)
+            }
+        }
     }
 }

@@ -95,6 +95,12 @@ interface DevicesSource {
     fun detail(id: String): DeviceDetail?
     fun sendCommand(deviceId: String, kind: String, input: Map<String, String> = emptyMap()): Outcome
     fun addDevice(child: ChildNameRow, platform: String): CodeOutcome
+    fun renewCode(device: DeviceRow, childName: String?): CodeOutcome
+    fun deletePending(device: DeviceRow): Outcome
+    fun setOwnerStatus(deviceId: String, status: String): Outcome
+    fun removeDevice(deviceId: String): Outcome
+    fun smsText(deviceId: String, choice: String, amount: String): Outcome
+    fun totpSecret(deviceId: String): ByteArray?
 }
 
 /**
@@ -156,7 +162,7 @@ class DevicesRepository(
     }
 
     /** The full SMS text to send, with the next one-time HOTP code for this device. */
-    fun smsText(deviceId: String, choice: String, amount: String): Outcome = writing("Could not make a code. Please try again.") {
+    override fun smsText(deviceId: String, choice: String, amount: String): Outcome = writing("Could not make a code. Please try again.") {
         val body = when (val b = DeviceCommands.smsBody(choice, amount)) {
             is DeviceCommands.Sms.Error -> return@writing Outcome.Failed(b.message)
             is DeviceCommands.Sms.Ok -> b.body
@@ -169,7 +175,7 @@ class DevicesRepository(
     }
 
     /** The device's TOTP secret, read when the parent asks to see the offline code (kept only while it is shown). */
-    fun totpSecret(deviceId: String): ByteArray? =
+    override fun totpSecret(deviceId: String): ByteArray? =
         json.decodeFromString<List<TotpRow>>(supabase.get("/rest/v1/device_secret?select=totp_secret&device_id=eq.$deviceId")).firstOrNull()
             ?.let { DeviceCommands.byteaToBytes(it.totpSecret) }
 
@@ -183,14 +189,14 @@ class DevicesRepository(
     }
 
     /** A fresh code for a device still waiting to be set up (replaces the old code). */
-    fun renewCode(device: DeviceRow, childName: String?): CodeOutcome = coding("Could not create a code. The device may already be set up.") {
+    override fun renewCode(device: DeviceRow, childName: String?): CodeOutcome = coding("Could not create a code. The device may already be set up.") {
         val row = json.decodeFromString<List<NewCodeRow>>(supabase.rpc("renew_enrolment_code", buildJsonObject { put("p_device_id", device.id) })).firstOrNull()
             ?: return@coding CodeOutcome.Failed(("Could not create a code. The device may already be set up."))
         CodeOutcome.Ok(EnrolCode(device.id, device.platform, childName, row.code, row.expiresAt))
     }
 
     /** Deletes a device that was added but never set up. Only a pending device: the filter is on the server too. */
-    fun deletePending(device: DeviceRow): Outcome {
+    override fun deletePending(device: DeviceRow): Outcome {
         val failed = "Could not delete the device. It may already be set up, or gone."
         if (device.ownerStatus != "pending") return Outcome.Failed(failed)
         return writing(failed) {
@@ -200,7 +206,7 @@ class DevicesRepository(
     }
 
     /** Marks a device lost or retired. */
-    fun setOwnerStatus(deviceId: String, status: String): Outcome = writing("Could not change the device.") {
+    override fun setOwnerStatus(deviceId: String, status: String): Outcome = writing("Could not change the device.") {
         if (status != "lost" && status != "retired") return@writing Outcome.Failed("Could not change the device.")
         val changed = json.decodeFromString<List<IdRow>>(
             supabase.patch("/rest/v1/device?id=eq.$deviceId&owner_status=neq.retired&select=id", buildJsonObject { put("owner_status", status) }.toString(), prefer = "return=representation"),
@@ -209,7 +215,7 @@ class DevicesRepository(
     }
 
     /** Removes a device from the family (any status). */
-    fun removeDevice(deviceId: String): Outcome = writing("Could not remove the device. It may already be gone.") {
+    override fun removeDevice(deviceId: String): Outcome = writing("Could not remove the device. It may already be gone.") {
         val gone = json.decodeFromString<List<IdRow>>(supabase.delete("/rest/v1/device?id=eq.$deviceId&select=id", prefer = "return=representation"))
         if (gone.isEmpty()) Outcome.Failed("Could not remove the device. It may already be gone.") else Outcome.Done()
     }
