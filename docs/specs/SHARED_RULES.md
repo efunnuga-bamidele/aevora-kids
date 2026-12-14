@@ -85,3 +85,41 @@ Bonus data (`DATA +N`, or approved "more data" requests) raises **today's** limi
 - `limit_reached`: a block from steps 4–6 starts (once per rule per period).
 
 MB means 1,000,000 bytes everywhere.
+
+---
+
+## 4. Schedules, app categories and fun time
+
+### 4.1 Inputs (from `rule_set`, one row per child)
+- `modes.slots`: a list of `{kind, days, from, to}`.
+  - `kind`: `bedtime` | `quiet` (dinner, siesta) | `school` | `homework` | `free`.
+  - `days`: weekdays 1–7 (1 = Monday) on which the slot **starts**.
+  - `from` / `to`: `"HH:MM"`, local time (Africa/Lagos). `from` is inclusive, `to` exclusive. If `to` ≤ `from` the slot runs past midnight into the next day (e.g. bedtime 21:00–06:00 on Sunday covers Sunday 21:00 to Monday 05:59).
+  - Invalid slots (unknown kind, bad time, no days) are ignored.
+- `app_categories`: `{"<app id>": "always" | "study" | "fun" | "blocked"}`. An app with no entry is **fun**.
+- `daily_caps`: `{"fun_school_day": minutes, "fun_weekend": minutes}`. Defaults 60 and 120. School days are Monday–Friday, the weekend is Saturday–Sunday.
+- State on the device: `locked` (LOCK command), `bedtime_until` (BEDTIME command, see 4.4), today's bonus minutes (BONUS command), and today's fun minutes used.
+
+### 4.2 The mode now
+The mode at a moment is the highest-precedence slot covering it: `bedtime` > `quiet` > `school` > `homework` > `free`. With no slot covering it, the mode is `free`.
+
+### 4.3 Decision for an app at a moment
+Always-allowed apps (the device's own app, phone, SMS, contacts, clock and the system essentials each platform names) are never blocked, whatever the rules. For any other app, the first rule that blocks wins:
+
+1. **Locked** (`locked`) → block, reason `locked`.
+2. **Bedtime** (`bedtime_until` in the future, or the mode is `bedtime`) → block unless category `always`, reason `bedtime`.
+3. **Category `blocked`** → block, reason `blocked`.
+4. **Mode `quiet`** → block unless `always`, reason `quiet`.
+5. **Mode `school` or `homework`** → allow `always` and `study`; block `fun`, reason `school` / `homework`.
+6. **Mode `free`** → allow `always` and `study`. Allow `fun` only while fun minutes used today < today's allowance, else block, reason `fun_time_used`.
+7. Otherwise allow.
+
+**Today's fun allowance** = `fun_school_day` or `fun_weekend` for today + today's bonus minutes (+ earned minutes once the study app exists, §2). Days, bonus and usage reset at local midnight.
+
+The decision also reports `fun_minutes_left` (allowance − used, never below 0) and `mode_ends_at` (the local time the current slot ends, or null for `free` with no slot).
+
+### 4.4 Bedtime command and wake-up
+`BEDTIME` (SMS or signed command) starts bedtime now and sets `bedtime_until` to the end of the next `bedtime` slot that is in force now or starts within 12 hours; if there is none, to 06:00 the next morning. Bedtime ends by itself at `bedtime_until`. `UNLOCK` ends it at once. A scheduled bedtime slot ends at its `to` time.
+
+### 4.5 Bonus
+`BONUS N` (1–240) adds N minutes to **today's** fun allowance only.
