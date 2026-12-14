@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_CAPS, MAX_CATEGORY_ENTRIES, MAX_SLOTS, categoryRows, isCategoryShown, parseCaps, parseCategories, parseScheduleForm,
+  MAX_CATEGORY_ENTRIES, NO_CAPS, MAX_SLOTS, categoryRows, isCategoryShown, parseCaps, parseCategories, parseScheduleForm,
   parseSlot, parseSlots, pastMidnight, patchSchedule, type ScheduleChange, type Slot,
 } from "@/lib/schedule-rules";
 
@@ -27,6 +27,7 @@ describe("parseSlots", () => {
   it("ignores invalid slots: unknown kind, bad time, no days", () => {
     expect(parseSlots({ slots: [
       { ...bedtime, kind: "party" }, { ...bedtime, from: "24:00" }, { ...bedtime, to: "6:00" }, { ...bedtime, days: [] },
+      { ...bedtime, to: bedtime.from },
       { ...bedtime, days: [0, 8, "1"] }, { ...bedtime, days: "1" }, null, "x", school,
     ] })).toEqual([school]);
     for (const m of [null, {}, { slots: "x" }, [], 3]) expect(parseSlots(m)).toEqual([]);
@@ -52,12 +53,14 @@ describe("parseCategories and parseCaps", () => {
     expect(Object.keys(parseCategories(Object.fromEntries(pkgs(600).map((p) => [p, "blocked"]))))).toHaveLength(MAX_CATEGORY_ENTRIES);
   });
 
-  it("reads caps with defaults 60 and 120 for missing or invalid values", () => {
-    expect(DEFAULT_CAPS).toEqual({ fun_school_day: 60, fun_weekend: 120 });
-    expect(parseCaps(null)).toEqual(DEFAULT_CAPS);
+  it("reads a missing or invalid cap as no limit (null)", () => {
+    expect(NO_CAPS).toEqual({ fun_school_day: null, fun_weekend: null });
+    expect(parseCaps(null)).toEqual(NO_CAPS);
+    expect(parseCaps({})).toEqual(NO_CAPS);
     expect(parseCaps({ fun_school_day: 30, fun_weekend: 0 })).toEqual({ fun_school_day: 30, fun_weekend: 0 });
-    expect(parseCaps({ fun_school_day: 721, fun_weekend: 1.5 })).toEqual(DEFAULT_CAPS);
-    expect(parseCaps({ fun_school_day: "30", fun_weekend: -1 })).toEqual(DEFAULT_CAPS);
+    expect(parseCaps({ fun_school_day: 30 })).toEqual({ fun_school_day: 30, fun_weekend: null });
+    expect(parseCaps({ fun_school_day: 721, fun_weekend: 1.5 })).toEqual(NO_CAPS);
+    expect(parseCaps({ fun_school_day: "30", fun_weekend: -1 })).toEqual(NO_CAPS);
   });
 });
 
@@ -65,10 +68,18 @@ describe("parseScheduleForm", () => {
   it("reads fun time minutes 0 to 720", () => {
     expect(parseScheduleForm(form({ change: "caps", fun_school_day: "45", fun_weekend: "720" })))
       .toEqual({ ok: true, value: { change: "caps", caps: { fun_school_day: 45, fun_weekend: 720 } } });
-    for (const bad of ["721", "-1", "1.5", "", "abc"]) {
+    for (const bad of ["721", "-1", "1.5", "abc"]) {
       const r = parseScheduleForm(form({ change: "caps", fun_school_day: bad, fun_weekend: "60" }));
       expect(r.ok ? null : r.errors.fun_school_day).toMatch(/0 to 720/);
     }
+  });
+
+  it("reads an empty fun time field as no limit", () => {
+    expect(parseScheduleForm(form({ change: "caps", fun_school_day: "", fun_weekend: " " })))
+      .toEqual({ ok: true, value: { change: "caps", caps: NO_CAPS } });
+    expect(parseScheduleForm(form({ change: "caps", fun_school_day: "0", fun_weekend: "" })))
+      .toEqual({ ok: true, value: { change: "caps", caps: { fun_school_day: 0, fun_weekend: null } } });
+    expect(parseScheduleForm(form({ change: "caps" }))).toEqual({ ok: true, value: { change: "caps", caps: NO_CAPS } });
   });
 
   it("reads a slot and rejects bad times, no days, bad days and unknown kinds", () => {
@@ -116,7 +127,15 @@ describe("patchSchedule", () => {
 
   it("starts from nothing when the child has no rules yet", () => {
     expect(patch(null, { change: "add_slot", slot: bedtime })).toEqual({ modes: { slots: [bedtime] } });
-    expect(patch(null, { change: "caps", caps: DEFAULT_CAPS })).toEqual({ daily_caps: DEFAULT_CAPS });
+    expect(patch(null, { change: "caps", caps: { fun_school_day: 60, fun_weekend: 120 } }))
+      .toEqual({ daily_caps: { fun_school_day: 60, fun_weekend: 120 } });
+    expect(patch(null, { change: "caps", caps: NO_CAPS })).toEqual({ daily_caps: {} });
+  });
+
+  it("removes a cap set to no limit, keeping the other keys", () => {
+    expect(patch(stored, { change: "caps", caps: { fun_school_day: null, fun_weekend: 45 } }))
+      .toEqual({ daily_caps: { fun_weekend: 45, other: true } });
+    expect(patch(stored, { change: "caps", caps: NO_CAPS })).toEqual({ daily_caps: { other: true } });
   });
 
   it("removes the matching slot only", () => {

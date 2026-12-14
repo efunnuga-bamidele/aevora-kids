@@ -214,7 +214,7 @@ class SharedVectorsTest {
             assertEquals(expect.str("decision"), d.decision.wire)
             assertEquals(expect.str("reason"), d.reason?.wire)
             assertEquals(expect.str("mode"), d.mode.wire)
-            assertEquals(expect.getValue("fun_minutes_left").jsonPrimitive.int, d.funMinutesLeft)
+            assertEquals(expect.getValue("fun_minutes_left").jsonPrimitive.intOrNull, d.funMinutesLeft)
             assertEquals(localTime(expect.str("mode_ends_at")), d.modeEndsAt)
         }
     }

@@ -66,9 +66,11 @@ async function Schedule({ searchParams }: { searchParams: PageProps<"/schedule">
   const hidden = (change: string) => (
     <><input type="hidden" name="change" value={change} />{showSystem && <input type="hidden" name="system" value="1" />}</>
   );
-  const minutesInput = (name: string, value: number) => (
-    <input id={name} name={name} type="number" inputMode="numeric" min={0} max={MAX_CAP_MINUTES} step={1} required defaultValue={value} />
+  // Empty means no limit: the fun cap is opt-in (SHARED_RULES §4.1).
+  const minutesInput = (name: string, value: number | null) => (
+    <input id={name} name={name} type="number" inputMode="numeric" min={0} max={MAX_CAP_MINUTES} step={1} placeholder="No limit" defaultValue={value ?? ""} />
   );
+  const capText = (value: number | null) => (value === null ? "No limit" : `${value} minutes`);
   const categorySelect = (id: string, value: Category) => (
     <select id={id} name="category" defaultValue={value}>
       {CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}
@@ -86,10 +88,10 @@ async function Schedule({ searchParams }: { searchParams: PageProps<"/schedule">
       <h2>Fun time per day</h2>
       <ActionForm action={save} submitLabel="Save">
         {hidden("caps")}
-        <p className="muted">Fun apps (games, videos…) can be used for this long each day, plus any Bonus you send. Studying will add more once lessons are ready.</p>
-        <label htmlFor="fun_school_day">School days, Monday to Friday (minutes)</label>
+        <p className="muted">Fun apps (games, videos…) can be used for this long each day in Free time, plus any Bonus you send. Leave a box empty for no limit. Studying will add more once lessons are ready.</p>
+        <label htmlFor="fun_school_day">School days, Monday to Friday (minutes) · now: {capText(caps.fun_school_day)}</label>
         {minutesInput("fun_school_day", caps.fun_school_day)}
-        <label htmlFor="fun_weekend">Weekend, Saturday and Sunday (minutes)</label>
+        <label htmlFor="fun_weekend">Weekend, Saturday and Sunday (minutes) · now: {capText(caps.fun_weekend)}</label>
         {minutesInput("fun_weekend", caps.fun_weekend)}
       </ActionForm>
 

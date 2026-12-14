@@ -157,7 +157,7 @@ public class ScheduleVectorTests
             st.OptInt("fun_minutes_used_today") ?? 0);
         var e = v.GetProperty("expect");
         var expected = new ScheduleDecision(e.GetProperty("decision").GetString()!, e.OptString("reason"), e.GetProperty("mode").GetString()!,
-            e.GetProperty("fun_minutes_left").GetInt32(), e.OptString("mode_ends_at") is { } ends ? Local(ends) : null);
+            e.GetProperty("fun_minutes_left") is { ValueKind: JsonValueKind.Null } ? null : e.GetProperty("fun_minutes_left").GetInt32(), e.OptString("mode_ends_at") is { } ends ? Local(ends) : null);
         var actual = Schedules.Decide(RuleSet(v.GetProperty("rule_set").GetString()!), v.GetProperty("app").GetString()!,
             v.OptBool("always_allowed") ?? false, Local(v.GetProperty("now").GetString()!), state);
         Assert.Equal(expected, actual);

@@ -4,28 +4,25 @@ using System.Text.RegularExpressions;
 
 namespace Novrin.Rules;
 
-/// <summary>One valid <c>modes.slots</c> entry. Kind is bedtime, quiet, school, homework or free. Days (1 = Monday) are the days the slot starts; To &lt;= From runs past midnight.</summary>
+/// <summary>One valid <c>modes.slots</c> entry. Kind is bedtime, quiet, school, homework or free. Days (1 = Monday) are the days the slot starts; To before From runs past midnight.</summary>
 public sealed record ScheduleSlot(string Kind, IReadOnlySet<int> Days, TimeOnly From, TimeOnly To);
 
-/// <summary>The schedule part of a <c>rule_set</c> row, as read by <see cref="Schedules.Parse"/>. Categories are always, study, fun or blocked.</summary>
+/// <summary>The schedule part of a <c>rule_set</c> row, as read by <see cref="Schedules.Parse"/>. Categories are always, study, fun or blocked. A null cap means no fun limit on that kind of day.</summary>
 public sealed record ScheduleRuleSet(
     IReadOnlyList<ScheduleSlot> Slots,
     IReadOnlyDictionary<string, string> AppCategories,
-    int FunSchoolDay = Schedules.DefaultFunSchoolDay,
-    int FunWeekend = Schedules.DefaultFunWeekend);
+    int? FunSchoolDay = null,
+    int? FunWeekend = null);
 
 /// <summary>Device state the commands set. BedtimeUntil is local Africa/Lagos time. Bonus and usage are for today.</summary>
 public sealed record ScheduleState(bool Locked = false, DateTime? BedtimeUntil = null, int BonusMinutesToday = 0, int FunMinutesUsedToday = 0);
 
-/// <summary>Reason is null when allowed. ModeEndsAt is null for free with no slot.</summary>
-public sealed record ScheduleDecision(string Decision, string? Reason, string Mode, int FunMinutesLeft, DateTime? ModeEndsAt);
+/// <summary>Reason is null when allowed. FunMinutesLeft is null when today has no fun cap. ModeEndsAt is null for free with no slot.</summary>
+public sealed record ScheduleDecision(string Decision, string? Reason, string Mode, int? FunMinutesLeft, DateTime? ModeEndsAt);
 
 /// <summary>SHARED_RULES.md section 4. All times are local Africa/Lagos (no daylight saving), so plain <see cref="DateTime"/> arithmetic.</summary>
 public static class Schedules
 {
-    public const int DefaultFunSchoolDay = 60;
-    public const int DefaultFunWeekend = 120;
-
     /// <summary>Slot kinds and modes, highest precedence first.</summary>
     public static readonly IReadOnlyList<string> Kinds = ["bedtime", "quiet", "school", "homework", "free"];
     private static readonly HashSet<string> Categories = new(StringComparer.Ordinal) { "always", "study", "fun", "blocked" };
@@ -33,8 +30,9 @@ public static class Schedules
 
     /// <summary>
     /// Tolerant read of a <c>rule_set</c> row (<c>modes.slots</c>, <c>app_categories</c>, <c>daily_caps</c>). Invalid slots
-    /// are ignored (days entries that are not 1-7 are dropped; a slot with none left is invalid), unknown categories are
-    /// ignored (the app is then fun), and a cap that is not a whole number 0-1440 takes its default.
+    /// are ignored (days entries that are not 1-7 are dropped; a slot with none left is invalid; From equal to To is
+    /// invalid), unknown categories are ignored (the app is then fun), and a cap that is missing or not a whole number
+    /// 0-1440 is null (no fun limit).
     /// </summary>
     public static ScheduleRuleSet Parse(JsonElement row)
     {
@@ -50,7 +48,7 @@ public static class Schedules
                 var days = Prop(s, "days", JsonValueKind.Array) is { } d
                     ? d.EnumerateArray().Select(x => WholeIn(x, 1, 7)).OfType<int>().ToHashSet()
                     : new HashSet<int>();
-                if (kind is null || !Kinds.Contains(kind) || days.Count == 0 || from is null || to is null || !HhMm.IsMatch(from) || !HhMm.IsMatch(to)) continue;
+                if (kind is null || !Kinds.Contains(kind) || days.Count == 0 || from is null || to is null || !HhMm.IsMatch(from) || !HhMm.IsMatch(to) || from == to) continue;
                 slots.Add(new ScheduleSlot(kind, days, Time(from), Time(to)));
             }
         }
@@ -63,8 +61,8 @@ public static class Schedules
             }
         }
         var caps = Prop(row, "daily_caps", JsonValueKind.Object);
-        int Cap(string name, int fallback) => caps is { } o && o.TryGetProperty(name, out var v) ? WholeIn(v, 0, 1440) ?? fallback : fallback;
-        return new ScheduleRuleSet(slots, categories, Cap("fun_school_day", DefaultFunSchoolDay), Cap("fun_weekend", DefaultFunWeekend));
+        int? Cap(string name) => caps is { } o && o.TryGetProperty(name, out var v) ? WholeIn(v, 0, 1440) : null;
+        return new ScheduleRuleSet(slots, categories, Cap("fun_school_day"), Cap("fun_weekend"));
     }
 
     private static JsonElement? Prop(JsonElement o, string name, JsonValueKind kind)
@@ -103,8 +101,8 @@ public static class Schedules
         return (mode, covering.Where(r => r.Kind == mode).Max(r => r.End));
     }
 
-    /// <summary>Today's fun allowance: the school-day or weekend cap for the date plus today's bonus.</summary>
-    public static int FunAllowance(ScheduleRuleSet rules, DateTime date, int bonusMinutesToday)
+    /// <summary>Today's fun allowance: the school-day or weekend cap for the date plus today's bonus, or null if that day has no cap.</summary>
+    public static int? FunAllowance(ScheduleRuleSet rules, DateTime date, int bonusMinutesToday)
         => (date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ? rules.FunWeekend : rules.FunSchoolDay) + bonusMinutesToday;
 
     /// <summary>
@@ -113,10 +111,10 @@ public static class Schedules
     /// </summary>
     public static ScheduleDecision Decide(ScheduleRuleSet rules, string app, bool alwaysAllowed, DateTime now, ScheduleState state)
     {
-        int allowance = FunAllowance(rules, now, state.BonusMinutesToday);
+        int? allowance = FunAllowance(rules, now, state.BonusMinutesToday);
         int used = state.FunMinutesUsedToday;
         var (mode, endsAt) = ModeAt(rules.Slots, now);
-        ScheduleDecision Out(string? reason) => new(reason is null ? "allow" : "block", reason, mode, Math.Max(0, allowance - used), endsAt);
+        ScheduleDecision Out(string? reason) => new(reason is null ? "allow" : "block", reason, mode, allowance is { } a ? Math.Max(0, a - used) : null, endsAt);
 
         if (alwaysAllowed) return Out(null);
         var category = rules.AppCategories.TryGetValue(app, out var c) ? c : "fun";
@@ -126,7 +124,7 @@ public static class Schedules
         if (category == "blocked") return Out("blocked");
         if (mode == "quiet" && category != "always") return Out("quiet");
         if ((mode == "school" || mode == "homework") && category == "fun") return Out(mode);
-        if (mode == "free" && category == "fun" && used >= allowance) return Out("fun_time_used");
+        if (mode == "free" && category == "fun" && allowance is { } cap && used >= cap) return Out("fun_time_used");
         return Out(null);
     }
 

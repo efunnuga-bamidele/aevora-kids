@@ -1,5 +1,5 @@
 {
-  "description": "SHARED_RULES.md section 4. Times are local Africa/Lagos, YYYY-MM-DDTHH:MM. 2027-03-10 is a Wednesday (3), 2027-03-11 Thursday (4), 2027-03-12 Friday (5), 2027-03-13 Saturday (6), 2027-03-14 Sunday (7), 2027-03-15 Monday (1). rule_sets are rule_set rows as stored; each case names one. A case's state fields default to locked false, bedtime_until null, bonus 0, used 0; always_allowed defaults to false. Choices the spec leaves open, pinned here: days entries that are not whole numbers 1-7 are dropped and the slot is ignored only if none remain; a cap that is not a whole number 0-1440 takes its default; when several slots of the winning kind cover now, mode_ends_at is the latest of their ends; mode and mode_ends_at come from the slots only (a BEDTIME command blocks with reason bedtime but does not change mode); bedtime_until equal to now has ended; bedtime_until picks a bedtime slot in force now (latest end), else the earliest one starting after now and no more than 12 hours ahead (12 hours exactly counts), else the first 06:00 after now.",
+  "description": "SHARED_RULES.md section 4. Times are local Africa/Lagos, YYYY-MM-DDTHH:MM. 2027-03-10 is a Wednesday (3), 2027-03-11 Thursday (4), 2027-03-12 Friday (5), 2027-03-13 Saturday (6), 2027-03-14 Sunday (7), 2027-03-15 Monday (1). rule_sets are rule_set rows as stored; each case names one. A case's state fields default to locked false, bedtime_until null, bonus 0, used 0; always_allowed defaults to false. Choices the spec leaves open, pinned here: days entries that are not whole numbers 1-7 are dropped and the slot is ignored only if none remain; the fun cap is opt-in: a daily_caps value that is missing or not a whole number 0-1440 means no fun limit on that kind of day (fun allowed in free time, fun_minutes_left null, bonus has no effect); a slot with from equal to to is ignored; when several slots of the winning kind cover now, mode_ends_at is the latest of their ends; mode and mode_ends_at come from the slots only (a BEDTIME command blocks with reason bedtime but does not change mode); bedtime_until equal to now has ended; bedtime_until picks a bedtime slot in force now (latest end), else the earliest one starting after now and no more than 12 hours ahead (12 hours exactly counts), else the first 06:00 after now.",
   "rule_sets": {
     "family": {
       "modes": {
@@ -42,12 +42,24 @@
         ]
       },
       "app_categories": {},
-      "daily_caps": {}
+      "daily_caps": { "fun_school_day": 60, "fun_weekend": 120 }
     },
     "broken": {
       "modes": { "slots": "nope" },
       "app_categories": ["youtube"],
       "daily_caps": { "fun_school_day": "lots", "fun_weekend": -5 }
+    },
+    "caps": {
+      "daily_caps": { "fun_school_day": 60, "fun_weekend": 120 }
+    },
+    "no_caps": {
+      "modes": { "slots": [{ "kind": "school", "days": [1, 2, 3, 4, 5], "from": "08:00", "to": "14:00" }] },
+      "app_categories": { "classapp": "study" }
+    },
+    "school_cap_only": {
+      "modes": { "slots": [{ "kind": "bedtime", "days": [1, 2, 3, 4, 5, 6, 7], "from": "15:00", "to": "15:00" }] },
+      "app_categories": {},
+      "daily_caps": { "fun_school_day": 30 }
     }
   },
   "decide": [
@@ -171,12 +183,42 @@
     { "name": "precedence: bedtime over quiet", "rule_set": "stack", "app": "game", "now": "2027-03-10T13:15",
       "state": {},
       "expect": { "decision": "block", "reason": "bedtime", "mode": "bedtime", "fun_minutes_left": 60, "mode_ends_at": "2027-03-10T13:30" } },
-    { "name": "invalid caps take the school-day default (60)", "rule_set": "broken", "app": "game", "now": "2027-03-10T12:00",
+    { "name": "explicit school-day cap 60: one minute left", "rule_set": "caps", "app": "game", "now": "2027-03-10T12:00",
       "state": { "fun_minutes_used_today": 59 },
       "expect": { "decision": "allow", "reason": null, "mode": "free", "fun_minutes_left": 1, "mode_ends_at": null } },
-    { "name": "invalid caps take the weekend default (120)", "rule_set": "broken", "app": "youtube", "now": "2027-03-13T12:00",
+    { "name": "explicit weekend cap 120: used up", "rule_set": "caps", "app": "youtube", "now": "2027-03-13T12:00",
       "state": { "fun_minutes_used_today": 120 },
-      "expect": { "decision": "block", "reason": "fun_time_used", "mode": "free", "fun_minutes_left": 0, "mode_ends_at": null } }
+      "expect": { "decision": "block", "reason": "fun_time_used", "mode": "free", "fun_minutes_left": 0, "mode_ends_at": null } },
+    { "name": "no daily_caps: fun allowed in free time with no limit", "rule_set": "no_caps", "app": "game", "now": "2027-03-10T15:30",
+      "state": { "fun_minutes_used_today": 600 },
+      "expect": { "decision": "allow", "reason": null, "mode": "free", "fun_minutes_left": null, "mode_ends_at": null } },
+    { "name": "no daily_caps at the weekend: no limit", "rule_set": "no_caps", "app": "game", "now": "2027-03-13T15:30",
+      "state": { "fun_minutes_used_today": 600 },
+      "expect": { "decision": "allow", "reason": null, "mode": "free", "fun_minutes_left": null, "mode_ends_at": null } },
+    { "name": "no cap: bonus has no effect on the decision", "rule_set": "no_caps", "app": "game", "now": "2027-03-10T15:30",
+      "state": { "fun_minutes_used_today": 600, "bonus_minutes_today": 30 },
+      "expect": { "decision": "allow", "reason": null, "mode": "free", "fun_minutes_left": null, "mode_ends_at": null } },
+    { "name": "no cap: school still blocks fun", "rule_set": "no_caps", "app": "game", "now": "2027-03-10T10:00",
+      "state": {},
+      "expect": { "decision": "block", "reason": "school", "mode": "school", "fun_minutes_left": null, "mode_ends_at": "2027-03-10T14:00" } },
+    { "name": "invalid caps mean no limit on a school day", "rule_set": "broken", "app": "game", "now": "2027-03-10T12:00",
+      "state": { "fun_minutes_used_today": 600 },
+      "expect": { "decision": "allow", "reason": null, "mode": "free", "fun_minutes_left": null, "mode_ends_at": null } },
+    { "name": "invalid caps mean no limit at the weekend", "rule_set": "broken", "app": "youtube", "now": "2027-03-13T12:00",
+      "state": { "fun_minutes_used_today": 600 },
+      "expect": { "decision": "allow", "reason": null, "mode": "free", "fun_minutes_left": null, "mode_ends_at": null } },
+    { "name": "cap only for school days: a school day is limited", "rule_set": "school_cap_only", "app": "game", "now": "2027-03-10T16:00",
+      "state": { "fun_minutes_used_today": 30 },
+      "expect": { "decision": "block", "reason": "fun_time_used", "mode": "free", "fun_minutes_left": 0, "mode_ends_at": null } },
+    { "name": "cap only for school days: bonus applies on a school day", "rule_set": "school_cap_only", "app": "game", "now": "2027-03-10T16:00",
+      "state": { "fun_minutes_used_today": 30, "bonus_minutes_today": 10 },
+      "expect": { "decision": "allow", "reason": null, "mode": "free", "fun_minutes_left": 10, "mode_ends_at": null } },
+    { "name": "cap only for school days: the weekend has no limit", "rule_set": "school_cap_only", "app": "game", "now": "2027-03-13T16:00",
+      "state": { "fun_minutes_used_today": 300 },
+      "expect": { "decision": "allow", "reason": null, "mode": "free", "fun_minutes_left": null, "mode_ends_at": null } },
+    { "name": "a slot with from equal to to is ignored (not 24 hours)", "rule_set": "school_cap_only", "app": "game", "now": "2027-03-10T15:00",
+      "state": {},
+      "expect": { "decision": "allow", "reason": null, "mode": "free", "fun_minutes_left": 30, "mode_ends_at": null } }
   ],
   "bedtime_until": [
     { "name": "bedtime slot in force: its end", "rule_set": "family", "now": "2027-03-10T23:00", "expect": "2027-03-11T06:00" },
@@ -187,6 +229,7 @@
     { "name": "short slot in force", "rule_set": "stack", "now": "2027-03-10T13:15", "expect": "2027-03-10T13:30" },
     { "name": "no bedtime slots, evening: 06:00 next morning", "rule_set": "broken", "now": "2027-03-10T20:00", "expect": "2027-03-11T06:00" },
     { "name": "no bedtime slots, after midnight: 06:00 this morning", "rule_set": "broken", "now": "2027-03-11T01:00", "expect": "2027-03-11T06:00" },
-    { "name": "no bedtime slots, at 06:00: 06:00 the day after", "rule_set": "broken", "now": "2027-03-10T06:00", "expect": "2027-03-11T06:00" }
+    { "name": "no bedtime slots, at 06:00: 06:00 the day after", "rule_set": "broken", "now": "2027-03-10T06:00", "expect": "2027-03-11T06:00" },
+    { "name": "a bedtime slot with from equal to to is ignored", "rule_set": "school_cap_only", "now": "2027-03-10T14:00", "expect": "2027-03-11T06:00" }
   ]
 }

@@ -27,15 +27,15 @@ enum class AppCategory(val wire: String) {
     }
 }
 
-/** One valid `modes.slots` entry. [days] are 1 (Monday) to 7 on which the slot starts; [to] <= [from] runs past midnight. */
+/** One valid `modes.slots` entry. [days] are 1 (Monday) to 7 on which the slot starts; [to] before [from] runs past midnight. */
 data class ScheduleSlot(val kind: ScheduleMode, val days: Set<Int>, val from: LocalTime, val to: LocalTime)
 
-/** The schedule part of a `rule_set` row, as read by [Schedules.parse]. */
+/** The schedule part of a `rule_set` row, as read by [Schedules.parse]. A null cap means no fun limit on that kind of day. */
 data class ScheduleRuleSet(
     val slots: List<ScheduleSlot> = emptyList(),
     val appCategories: Map<String, AppCategory> = emptyMap(),
-    val funSchoolDay: Int = Schedules.DEFAULT_FUN_SCHOOL_DAY,
-    val funWeekend: Int = Schedules.DEFAULT_FUN_WEEKEND,
+    val funSchoolDay: Int? = null,
+    val funWeekend: Int? = null,
 )
 
 /** Device state the commands set. [bedtimeUntil] is local Africa/Lagos time. Bonus and usage are for today. */
@@ -46,12 +46,12 @@ data class ScheduleState(
     val funMinutesUsedToday: Int = 0,
 )
 
-/** [reason] is null when allowed. [modeEndsAt] is null for free with no slot. */
+/** [reason] is null when allowed. [funMinutesLeft] is null when today has no fun cap. [modeEndsAt] is null for free with no slot. */
 data class ScheduleDecision(
     val decision: Decision,
     val reason: Reason?,
     val mode: ScheduleMode,
-    val funMinutesLeft: Int,
+    val funMinutesLeft: Int?,
     val modeEndsAt: LocalDateTime?,
 ) {
     enum class Decision(val wire: String) { ALLOW("allow"), BLOCK("block") }
@@ -63,14 +63,13 @@ data class ScheduleDecision(
 
 /** SHARED_RULES.md section 4. All times are local Africa/Lagos (no daylight saving), so plain [LocalDateTime] arithmetic. */
 object Schedules {
-    const val DEFAULT_FUN_SCHOOL_DAY = 60
-    const val DEFAULT_FUN_WEEKEND = 120
     private val HH_MM = Regex("^([01]\\d|2[0-3]):[0-5]\\d$")
 
     /**
-     * Tolerant read of a `rule_set` row (`modes.slots`, `app_categories`, `daily_caps`); unreadable JSON gives the defaults.
-     * Invalid slots are ignored (days entries that are not 1-7 are dropped; a slot with none left is invalid), unknown
-     * categories are ignored (the app is then fun), and a cap that is not a whole number 0-1440 takes its default.
+     * Tolerant read of a `rule_set` row (`modes.slots`, `app_categories`, `daily_caps`); unreadable JSON gives no slots, no
+     * categories and no caps. Invalid slots are ignored (days entries that are not 1-7 are dropped; a slot with none left is
+     * invalid; from equal to to is invalid), unknown categories are ignored (the app is then fun), and a cap that is missing
+     * or not a whole number 0-1440 is null (no fun limit).
      */
     fun parse(ruleSetRow: String): ScheduleRuleSet {
         val row = runCatching { Json.parseToJsonElement(ruleSetRow) }.getOrNull() as? JsonObject ?: return ScheduleRuleSet()
@@ -80,7 +79,7 @@ object Schedules {
             val days = (s["days"] as? JsonArray).orEmpty().mapNotNull { it.wholeIn(1, 7) }.toSet()
             val from = s.string("from")?.takeIf { HH_MM.matches(it) } ?: return@mapNotNull null
             val to = s.string("to")?.takeIf { HH_MM.matches(it) } ?: return@mapNotNull null
-            if (days.isEmpty()) null else ScheduleSlot(kind, days, LocalTime.parse(from), LocalTime.parse(to))
+            if (days.isEmpty() || from == to) null else ScheduleSlot(kind, days, LocalTime.parse(from), LocalTime.parse(to))
         }
         val categories = (row["app_categories"] as? JsonObject).orEmpty()
             .mapNotNull { (app, c) -> AppCategory.fromWire((c as? JsonPrimitive)?.takeIf { it.isString }?.content)?.let { app to it } }
@@ -89,8 +88,8 @@ object Schedules {
         return ScheduleRuleSet(
             slots = slots,
             appCategories = categories,
-            funSchoolDay = caps?.get("fun_school_day")?.wholeIn(0, 1440) ?: DEFAULT_FUN_SCHOOL_DAY,
-            funWeekend = caps?.get("fun_weekend")?.wholeIn(0, 1440) ?: DEFAULT_FUN_WEEKEND,
+            funSchoolDay = caps?.get("fun_school_day")?.wholeIn(0, 1440),
+            funWeekend = caps?.get("fun_weekend")?.wholeIn(0, 1440),
         )
     }
 
@@ -122,9 +121,9 @@ object Schedules {
         return mode to covering.filter { it.kind == mode }.maxOf { it.end }
     }
 
-    /** Today's fun allowance: the school-day or weekend cap for [date] plus today's bonus. */
-    fun funAllowance(rules: ScheduleRuleSet, date: LocalDate, bonusMinutesToday: Int): Int =
-        (if (date.dayOfWeek.value >= 6) rules.funWeekend else rules.funSchoolDay) + bonusMinutesToday
+    /** Today's fun allowance: the school-day or weekend cap for [date] plus today's bonus, or null if that day has no cap. */
+    fun funAllowance(rules: ScheduleRuleSet, date: LocalDate, bonusMinutesToday: Int): Int? =
+        (if (date.dayOfWeek.value >= 6) rules.funWeekend else rules.funSchoolDay)?.plus(bonusMinutesToday)
 
     /**
      * Section 4.3: the decision for [app] at local time [now]. [alwaysAllowed] is the platform's own list (its app, phone,
@@ -136,7 +135,7 @@ object Schedules {
         val (mode, endsAt) = modeAt(rules.slots, now)
         fun out(reason: ScheduleDecision.Reason?) = ScheduleDecision(
             if (reason == null) ScheduleDecision.Decision.ALLOW else ScheduleDecision.Decision.BLOCK,
-            reason, mode, maxOf(0, allowance - used), endsAt,
+            reason, mode, allowance?.let { maxOf(0, it - used) }, endsAt,
         )
         if (alwaysAllowed) return out(null)
         val category = rules.appCategories[app] ?: AppCategory.FUN
@@ -148,7 +147,7 @@ object Schedules {
         if (category == AppCategory.FUN) {
             if (mode == ScheduleMode.SCHOOL) return out(ScheduleDecision.Reason.SCHOOL)
             if (mode == ScheduleMode.HOMEWORK) return out(ScheduleDecision.Reason.HOMEWORK)
-            if (mode == ScheduleMode.FREE && used >= allowance) return out(ScheduleDecision.Reason.FUN_TIME_USED)
+            if (mode == ScheduleMode.FREE && allowance != null && used >= allowance) return out(ScheduleDecision.Reason.FUN_TIME_USED)
         }
         return out(null)
     }

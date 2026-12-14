@@ -12,8 +12,9 @@ export type Slot = { kind: SlotKind; days: number[]; from: string; to: string };
 export const CATEGORIES = ["always", "study", "fun", "blocked"] as const;
 export type Category = (typeof CATEGORIES)[number];
 
-export type DailyCaps = { fun_school_day: number; fun_weekend: number };
-export const DEFAULT_CAPS: DailyCaps = { fun_school_day: 60, fun_weekend: 120 };
+/** Fun minutes per day; null is no limit (the cap is opt-in, SHARED_RULES §4.1). */
+export type DailyCaps = { fun_school_day: number | null; fun_weekend: number | null };
+export const NO_CAPS: DailyCaps = { fun_school_day: null, fun_weekend: null };
 export const MAX_CAP_MINUTES = 720;
 export const MAX_SLOTS = 50;
 export const MAX_CATEGORY_ENTRIES = 500;
@@ -24,12 +25,12 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 const raw = (json: unknown): Record<string, unknown> => (isObject(json) ? json : {});
 const usable = (p: string) => isPackageName(p) && p !== NOVRIN_PACKAGE;
 
-/** A stored slot as the phones read it, or null if it is invalid (unknown kind, bad time, no valid day). */
+/** A stored slot as the phones read it, or null if it is invalid (unknown kind, bad time, from equal to to, no valid day). */
 export function parseSlot(v: unknown): Slot | null {
   if (!isObject(v)) return null;
   const { kind, days, from, to } = v;
   if (!(SLOT_KINDS as readonly unknown[]).includes(kind)) return null;
-  if (typeof from !== "string" || typeof to !== "string" || !TIME_RE.test(from) || !TIME_RE.test(to)) return null;
+  if (typeof from !== "string" || typeof to !== "string" || !TIME_RE.test(from) || !TIME_RE.test(to) || from === to) return null;
   if (!Array.isArray(days)) return null;
   const valid = [...new Set(days.filter((d): d is number => Number.isInteger(d) && d >= 1 && d <= 7))].sort((a, b) => a - b);
   if (valid.length === 0) return null;
@@ -52,13 +53,13 @@ export function parseCategories(json: unknown): Record<string, Exclude<Category,
   return out;
 }
 
-const minutes = (v: unknown, fallback: number) =>
-  Number.isInteger(v) && (v as number) >= 0 && (v as number) <= MAX_CAP_MINUTES ? (v as number) : fallback;
+const minutes = (v: unknown) =>
+  Number.isInteger(v) && (v as number) >= 0 && (v as number) <= MAX_CAP_MINUTES ? (v as number) : null;
 
-/** Tolerant read of rule_set.daily_caps: a missing or invalid value is its default. */
+/** Tolerant read of rule_set.daily_caps: a missing or invalid value is null (no limit). */
 export function parseCaps(json: unknown): DailyCaps {
   const o = raw(json);
-  return { fun_school_day: minutes(o.fun_school_day, DEFAULT_CAPS.fun_school_day), fun_weekend: minutes(o.fun_weekend, DEFAULT_CAPS.fun_weekend) };
+  return { fun_school_day: minutes(o.fun_school_day), fun_weekend: minutes(o.fun_weekend) };
 }
 
 /** One change a parent submits from the Schedule and apps page. */
@@ -90,15 +91,18 @@ function slotField(form: FormData, get: (k: string) => string): { ok: true; slot
   return { ok: true, slot: { kind: kind as SlotKind, days: dayNums, from, to } };
 }
 
-function capField(get: (k: string) => string, name: keyof DailyCaps, errors: Errors): number {
+/** An empty field is no limit (null). */
+function capField(get: (k: string) => string, name: keyof DailyCaps, errors: Errors): number | null {
   const v = get(name);
+  if (v === "") return null;
   const n = /^\d+$/.test(v) ? Number(v) : NaN;
   if (!(n <= MAX_CAP_MINUTES)) errors[name] = `Enter whole minutes from 0 to ${MAX_CAP_MINUTES}.`;
   return n;
 }
 
 /**
- * Checks one submitted change. Form fields: change, and by change: fun_school_day + fun_weekend (minutes) for caps;
+ * Checks one submitted change. Form fields: change, and by change: fun_school_day + fun_weekend (minutes, empty = no
+ * limit) for caps;
  * kind + days (repeated, 1–7) + from + to (HH:MM) for add_slot and remove_slot; package + category for category.
  */
 export function parseScheduleForm(form: FormData): ScheduleChangeResult {
@@ -141,8 +145,16 @@ const sameSlot = (a: Slot, b: Slot) =>
  */
 export function patchSchedule(stored: StoredSchedule, value: ScheduleChange): SchedulePatchResult {
   switch (value.change) {
-    case "caps":
-      return { ok: true, patch: { daily_caps: { ...raw(stored?.daily_caps), ...value.caps } } };
+    case "caps": {
+      // A cap set to no limit removes its key, so the phones see no cap for that kind of day.
+      const caps: Record<string, unknown> = { ...raw(stored?.daily_caps) };
+      for (const k of ["fun_school_day", "fun_weekend"] as const) {
+        const v = value.caps[k];
+        if (v === null) delete caps[k];
+        else caps[k] = v;
+      }
+      return { ok: true, patch: { daily_caps: caps as Json } };
+    }
     case "add_slot": case "remove_slot": {
       const slots = parseSlots(stored?.modes);
       let next: Slot[];
@@ -191,5 +203,5 @@ export function categoryRows(reported: { package: string; label: string; system:
 /** Whether a row is shown: system apps only when asked for, unless the parent has given them a category. */
 export const isCategoryShown = (a: CategoryRow, showSystem: boolean) => showSystem || !a.system || a.category !== "fun";
 
-/** Whether a slot runs past midnight into the next day (to not later than from). */
-export const pastMidnight = (s: Slot) => s.to <= s.from;
+/** Whether a slot runs past midnight into the next day (to earlier than from). */
+export const pastMidnight = (s: Slot) => s.to < s.from;

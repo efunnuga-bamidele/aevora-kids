@@ -94,10 +94,10 @@ MB means 1,000,000 bytes everywhere.
 - `modes.slots`: a list of `{kind, days, from, to}`.
   - `kind`: `bedtime` | `quiet` (dinner, siesta) | `school` | `homework` | `free`.
   - `days`: weekdays 1–7 (1 = Monday) on which the slot **starts**.
-  - `from` / `to`: `"HH:MM"`, local time (Africa/Lagos). `from` is inclusive, `to` exclusive. If `to` ≤ `from` the slot runs past midnight into the next day (e.g. bedtime 21:00–06:00 on Sunday covers Sunday 21:00 to Monday 05:59).
-  - Invalid slots (unknown kind, bad time, no days) are ignored.
+  - `from` / `to`: `"HH:MM"`, local time (Africa/Lagos). `from` is inclusive, `to` exclusive. If `to` is earlier than `from` the slot runs past midnight into the next day (e.g. bedtime 21:00–06:00 on Sunday covers Sunday 21:00 to Monday 05:59).
+  - Invalid slots (unknown kind, bad time, no days, or `from` equal to `to`) are ignored. A slot cannot cover a whole day.
 - `app_categories`: `{"<app id>": "always" | "study" | "fun" | "blocked"}`. An app with no entry is **fun**.
-- `daily_caps`: `{"fun_school_day": minutes, "fun_weekend": minutes}`. Defaults 60 and 120. School days are Monday–Friday, the weekend is Saturday–Sunday.
+- `daily_caps`: `{"fun_school_day": minutes, "fun_weekend": minutes}`, each a whole number 0–1440. Both are optional: the fun cap is opt-in, and a key that is missing (or not a whole number 0–1440) means **no fun limit** on that kind of day. School days are Monday–Friday, the weekend is Saturday–Sunday.
 - State on the device: `locked` (LOCK command), `bedtime_until` (BEDTIME command, see 4.4), today's bonus minutes (BONUS command), and today's fun minutes used.
 
 ### 4.2 The mode now
@@ -111,15 +111,15 @@ Always-allowed apps (the device's own app, phone, SMS, contacts, clock and the s
 3. **Category `blocked`** → block, reason `blocked`.
 4. **Mode `quiet`** → block unless `always`, reason `quiet`.
 5. **Mode `school` or `homework`** → allow `always` and `study`; block `fun`, reason `school` / `homework`.
-6. **Mode `free`** → allow `always` and `study`. Allow `fun` only while fun minutes used today < today's allowance, else block, reason `fun_time_used`.
+6. **Mode `free`** → allow `always` and `study`. Allow `fun`; if today has a fun cap, only while fun minutes used today < today's allowance, else block, reason `fun_time_used`. With no cap for today, `fun` is allowed in free time without limit.
 7. Otherwise allow.
 
-**Today's fun allowance** = `fun_school_day` or `fun_weekend` for today + today's bonus minutes (+ earned minutes once the study app exists, §2). Days, bonus and usage reset at local midnight.
+**Today's fun allowance** (only when today has a cap) = `fun_school_day` or `fun_weekend` for today + today's bonus minutes (+ earned minutes once the study app exists, §2). With no cap for today there is no allowance: bonus minutes are still stored but have no effect on the decision. Days, bonus and usage reset at local midnight.
 
-The decision also reports `fun_minutes_left` (allowance − used, never below 0) and `mode_ends_at` (the local time the current slot ends, or null for `free` with no slot).
+The decision also reports `fun_minutes_left` (allowance − used, never below 0; null when today has no cap) and `mode_ends_at` (the local time the current slot ends, or null for `free` with no slot).
 
 ### 4.4 Bedtime command and wake-up
 `BEDTIME` (SMS or signed command) starts bedtime now and sets `bedtime_until` to the end of the next `bedtime` slot that is in force now or starts within 12 hours; if there is none, to 06:00 the next morning. Bedtime ends by itself at `bedtime_until`. `UNLOCK` ends it at once. A scheduled bedtime slot ends at its `to` time.
 
 ### 4.5 Bonus
-`BONUS N` (1–240) adds N minutes to **today's** fun allowance only.
+`BONUS N` (1–240) adds N minutes to **today's** fun allowance only. On a day with no fun cap it changes nothing.
