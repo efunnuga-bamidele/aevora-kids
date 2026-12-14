@@ -15,6 +15,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.PowerManager
 import android.os.Process
+import android.os.SystemClock
 import android.util.Log
 import org.novrin.kids.store.KeystoreStore
 import org.novrin.kids.store.Settings
@@ -78,11 +79,11 @@ object PhoneSchedule {
             addAction(Intent.ACTION_SCREEN_OFF)
         }
         val receiver = object : BroadcastReceiver() {
-            override fun onReceive(c: Context, intent: Intent) = t.screen(intent.action == Intent.ACTION_SCREEN_ON)
+            override fun onReceive(c: Context, intent: Intent) = t.screen(intent.action == Intent.ACTION_SCREEN_ON, SystemClock.elapsedRealtime())
         }
         // Protected system broadcasts: no export flag needed, and none reaches us from other apps.
         app.registerReceiver(receiver, filter, null, handler)
-        t.screen(app.getSystemService(PowerManager::class.java)?.isInteractive == true)
+        t.screen(app.getSystemService(PowerManager::class.java)?.isInteractive == true, SystemClock.elapsedRealtime())
     }
 }
 
@@ -134,10 +135,19 @@ private class AndroidUsageSource(private val context: Context) : UsageSource {
         while (events.hasNextEvent()) {
             events.getNextEvent(e)
             // ACTIVITY_RESUMED / ACTIVITY_PAUSED (API 29), the same values as MOVE_TO_FOREGROUND / MOVE_TO_BACKGROUND.
-            when (e.eventType) {
-                UsageEvents.Event.ACTIVITY_RESUMED -> out += ForegroundEvent(e.packageName, e.timeStamp, true)
-                UsageEvents.Event.ACTIVITY_PAUSED -> out += ForegroundEvent(e.packageName, e.timeStamp, false)
+            // ACTIVITY_DESTROYED (24) is @hide: taken as a stop if the phone ever reports it.
+            val kind = when (e.eventType) {
+                UsageEvents.Event.ACTIVITY_RESUMED -> ForegroundEvent.Kind.RESUMED
+                UsageEvents.Event.ACTIVITY_PAUSED -> ForegroundEvent.Kind.PAUSED
+                UsageEvents.Event.ACTIVITY_STOPPED, ACTIVITY_DESTROYED -> ForegroundEvent.Kind.STOPPED
+                UsageEvents.Event.SCREEN_INTERACTIVE -> ForegroundEvent.Kind.SCREEN_INTERACTIVE
+                UsageEvents.Event.SCREEN_NON_INTERACTIVE -> ForegroundEvent.Kind.SCREEN_NON_INTERACTIVE
+                UsageEvents.Event.KEYGUARD_SHOWN -> ForegroundEvent.Kind.KEYGUARD_SHOWN
+                UsageEvents.Event.DEVICE_SHUTDOWN -> ForegroundEvent.Kind.DEVICE_SHUTDOWN
+                UsageEvents.Event.DEVICE_STARTUP -> ForegroundEvent.Kind.DEVICE_STARTUP
+                else -> null
             }
+            if (kind != null) out += ForegroundEvent(e.packageName ?: "", e.timeStamp, kind)
         }
         return out
     }
@@ -155,5 +165,7 @@ private class AndroidUsageSource(private val context: Context) : UsageSource {
         /** The Lagos midnight of the day the missing access was last logged: once a day. */
         @Volatile
         var loggedFor = 0L
+
+        const val ACTIVITY_DESTROYED = 24
     }
 }

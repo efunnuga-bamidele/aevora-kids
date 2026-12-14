@@ -82,7 +82,7 @@ class ScheduleTimersTest {
 
         ticker.applied(free(35))
         assertNull(s.pending) // screen off
-        ticker.screen(true)
+        ticker.screen(true, 0L)
         assertEquals(0L, s.pending) // re-measured at once
         ticker.applied(free(35))
         assertEquals(34 * 60_000L, s.pending)
@@ -93,9 +93,30 @@ class ScheduleTimersTest {
         ticker.applied(ScheduleStatus(ScheduleMode.SCHOOL, 35, MONDAY.atTime(14, 0)))
         assertNull(s.pending)
         ticker.applied(free(10))
-        ticker.screen(false)
+        ticker.screen(false, 0L)
         assertNull(s.pending)
         ticker.applied(free(10))
+        assertNull(s.pending)
+    }
+
+    @Test
+    fun `screen on re-evaluates at most once a minute unless a command or new rules changed the state, and unlimited fun never ticks`() {
+        val s = FakeScheduler()
+        val ticker = FunTicker(s)
+        ticker.screen(true, 0L)
+        assertEquals(0L, s.pending)
+        ticker.applied(free(35))
+        ticker.screen(false, 10_000L)
+        ticker.screen(true, 20_000L)
+        assertEquals(34 * 60_000L, s.pending) // throttled: the tick due is re-armed, no re-evaluation
+        ticker.applied(free(50)) // a BONUS
+        ticker.screen(false, 30_000L)
+        ticker.screen(true, 40_000L)
+        assertEquals(0L, s.pending)
+        ticker.applied(free(50))
+        ticker.screen(true, 100_001L)
+        assertEquals(0L, s.pending) // a minute on
+        ticker.applied(ScheduleStatus(ScheduleMode.FREE, null, MONDAY.atTime(21, 0)))
         assertNull(s.pending)
     }
 
