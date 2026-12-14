@@ -1,4 +1,5 @@
 // Pure validation and save planning for the Data limits page. No I/O, so it is unit-tested (tests/data-rules.test.ts).
+import { DEFAULT_CONTROLS, appRows, type AppRow } from "./device-controls";
 
 export const DATA_RULE_KINDS = ["daily", "date", "weekday", "weekly", "monthly", "per_app", "window", "strict_allow"] as const;
 export type DataRuleKind = (typeof DATA_RULE_KINDS)[number];
@@ -35,8 +36,10 @@ function isRealDate(s: string): boolean {
 /**
  * Checks one submitted rule. Form fields: kind, network, and by kind: limit_mb (every kind but window and
  * strict_allow), app (per_app, strict_allow), on_date (date), weekday (weekday), from + to (window).
+ * per_app may instead send pick, an app chosen from the list: it wins over a typed app, but only a package in
+ * `reported` (the apps the child's phones sent) is accepted.
  */
-export function parseDataRuleForm(form: FormData): RuleResult {
+export function parseDataRuleForm(form: FormData, reported: ReadonlySet<string> = new Set()): RuleResult {
   const get = (k: string) => String(form.get(k) ?? "").trim();
   const errors: Record<string, string> = {};
   const kind = get("kind") as DataRuleKind;
@@ -52,8 +55,10 @@ export function parseDataRuleForm(form: FormData): RuleResult {
     else value.limit_mb = Number(mb);
   }
   if (kind === "per_app" || kind === "strict_allow") {
-    const app = get("app");
-    if (!APP_RE.test(app)) errors.app = "Enter the app name, e.g. com.whatsapp (letters, digits, dots, dashes; up to 100).";
+    const pick = kind === "per_app" ? get("pick") : "";
+    const app = pick || get("app");
+    if (pick && !reported.has(pick)) errors.app = "That app is not on the phone's list. Choose it again, or type its name below.";
+    else if (!APP_RE.test(app)) errors.app = "Enter the app name, e.g. com.whatsapp (letters, digits, dots, dashes; up to 100).";
     else value.app = app;
   }
   if (kind === "date") {
@@ -131,4 +136,34 @@ export function usageByApp(rows: { app: string; bytes: number }[]): { app: strin
 /** "12.3 MB", rounded to one decimal place. */
 export function formatMb(mb: number): string {
   return `${Math.round(mb * 10) / 10} MB`;
+}
+
+/** Package -> the app's name as the child's phones report it (first non-empty label), for showing apps by name. */
+export function appLabels(reported: { package: string; label: string }[]): Map<string, string> {
+  const labels = new Map<string, string>();
+  for (const r of reported) if (r.label.trim() && !labels.has(r.package)) labels.set(r.package, r.label.trim());
+  return labels;
+}
+
+/** The app's name when a phone reported one, otherwise its package. */
+export function appName(labels: ReadonlyMap<string, string>, pkg: string): string {
+  return labels.get(pkg) ?? pkg;
+}
+
+/** One row of the Strict mode list: an app, and the id of its strict_allow rule when it is allowed. */
+export type AllowRow = AppRow & { ruleId: string | null };
+
+/**
+ * The child's reported apps (merged across phones, see appRows) marked with their strict_allow rule, plus allowed
+ * apps that no phone reports (installed: false). Sorted by name.
+ */
+export function allowRows(reported: { package: string; label: string; system: boolean }[], allowed: { id: string; app: string | null }[]): AllowRow[] {
+  const ids = new Map<string, string>();
+  for (const r of allowed) if (r.app && !ids.has(r.app)) ids.set(r.app, r.id);
+  const rows: AllowRow[] = appRows(reported, DEFAULT_CONTROLS).map((a) => ({ ...a, ruleId: ids.get(a.package) ?? null }));
+  for (const [pkg, id] of ids) {
+    if (!rows.some((a) => a.package === pkg)) rows.push({ package: pkg, label: "", system: false, installed: false, state: "on", protect: false, ruleId: id });
+  }
+  const name = (a: AllowRow) => (a.label || a.package).toLowerCase();
+  return rows.sort((a, b) => name(a).localeCompare(name(b)));
 }
