@@ -190,3 +190,105 @@ export function verifyCommand(key, cmd, nowIso) {
   }
   return 'ok';
 }
+
+// ---------- 5. schedules, app categories and fun time (section 4) ----------
+
+/** Slot kinds, highest precedence first. */
+export const SLOT_KINDS = ['bedtime', 'quiet', 'school', 'homework', 'free'];
+const APP_CATEGORIES = new Set(['always', 'study', 'fun', 'blocked']);
+const HH_MM = /^([01]\d|2[0-3]):[0-5]\d$/;
+const DAY = 1440;
+const asObject = (x) => (x !== null && typeof x === 'object' && !Array.isArray(x) ? x : {});
+const wholeIn = (n, lo, hi) => typeof n === 'number' && Number.isInteger(n) && n >= lo && n <= hi;
+
+/**
+ * Tolerant read of a rule_set row ({ modes: { slots }, app_categories, daily_caps }). Invalid slots are ignored (days
+ * entries that are not 1-7 are dropped; a slot with none left is invalid), unknown categories are ignored (the app is
+ * then fun), and a cap that is not a whole number 0-1440 takes its default.
+ * returns { slots: [{ kind, days, from, to }], app_categories: Map, fun_school_day, fun_weekend }
+ */
+export function parseRuleSet(row) {
+  const r = asObject(row);
+  const rawSlots = asObject(r.modes).slots;
+  const slots = (Array.isArray(rawSlots) ? rawSlots : []).flatMap((x) => {
+    const s = asObject(x);
+    const days = (Array.isArray(s.days) ? s.days : []).filter((d) => wholeIn(d, 1, 7));
+    const time = (t) => typeof t === 'string' && HH_MM.test(t);
+    if (!SLOT_KINDS.includes(s.kind) || !days.length || !time(s.from) || !time(s.to)) return [];
+    return [{ kind: s.kind, days, from: s.from, to: s.to }];
+  });
+  const app_categories = new Map(Object.entries(asObject(r.app_categories)).filter(([, c]) => APP_CATEGORIES.has(c)));
+  const caps = asObject(r.daily_caps);
+  const cap = (v, dflt) => (wholeIn(v, 0, DAY) ? v : dflt);
+  return { slots, app_categories, fun_school_day: cap(caps.fun_school_day, 60), fun_weekend: cap(caps.fun_weekend, 120) };
+}
+
+/** 'YYYY-MM-DDTHH:MM' local time <-> minutes since 1970-01-01T00:00 (Africa/Lagos has no DST, so plain arithmetic). */
+const toMinutes = (s) => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10), +s.slice(11, 13), +s.slice(14, 16)) / 60000;
+const fromMinutes = (m) => new Date(m * 60000).toISOString().slice(0, 16);
+const hhmm = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
+const weekdayOf = (m) => { const d = new Date(m * 60000).getUTCDay(); return d === 0 ? 7 : d; };
+
+/** The slot's runs that start yesterday, today or tomorrow: [{ start, end }] in minutes. to <= from runs past midnight. */
+function occurrences(slot, now) {
+  const today = Math.floor(now / DAY) * DAY;
+  const from = hhmm(slot.from);
+  const to = hhmm(slot.to);
+  return [-1, 0, 1].map((k) => today + k * DAY)
+    .filter((day) => slot.days.includes(weekdayOf(day)))
+    .map((day) => ({ start: day + from, end: day + to + (to <= from ? DAY : 0) }));
+}
+
+/** Section 4.2: { mode, ends } with ends in minutes, or null for free with no slot. */
+function modeAt(slots, now) {
+  const covering = slots.flatMap((s) => occurrences(s, now).filter((o) => o.start <= now && now < o.end).map((o) => ({ kind: s.kind, end: o.end })));
+  if (!covering.length) return { mode: 'free', ends: null };
+  const mode = SLOT_KINDS.find((k) => covering.some((c) => c.kind === k));
+  return { mode, ends: Math.max(...covering.filter((c) => c.kind === mode).map((c) => c.end)) };
+}
+
+/**
+ * Section 4.3. input: { rules (from parseRuleSet), app, always_allowed (platform decides), now: 'YYYY-MM-DDTHH:MM',
+ *   state: { locked, bedtime_until ('YYYY-MM-DDTHH:MM' or null), bonus_minutes_today, fun_minutes_used_today } }
+ * returns { decision, reason (null when allowed), mode, fun_minutes_left, mode_ends_at }
+ */
+export function decideSchedule(input) {
+  const { rules, app } = input;
+  const st = input.state ?? {};
+  const now = toMinutes(input.now);
+  const weekend = isoWeekday(input.now.slice(0, 10)) >= 6;
+  const allowance = (weekend ? rules.fun_weekend : rules.fun_school_day) + (st.bonus_minutes_today ?? 0);
+  const used = st.fun_minutes_used_today ?? 0;
+  const { mode, ends } = modeAt(rules.slots, now);
+  const out = (decision, reason) => ({
+    decision, reason, mode, fun_minutes_left: Math.max(0, allowance - used), mode_ends_at: ends === null ? null : fromMinutes(ends),
+  });
+  if (input.always_allowed) return out('allow', null);
+  const category = rules.app_categories.get(app) ?? 'fun';
+  if (st.locked) return out('block', 'locked');
+  const bedtimeCommand = st.bedtime_until != null && toMinutes(st.bedtime_until) > now;
+  if ((bedtimeCommand || mode === 'bedtime') && category !== 'always') return out('block', 'bedtime');
+  if (category === 'blocked') return out('block', 'blocked');
+  if (mode === 'quiet' && category !== 'always') return out('block', 'quiet');
+  if ((mode === 'school' || mode === 'homework') && category === 'fun') return out('block', mode);
+  if (mode === 'free' && category === 'fun' && used >= allowance) return out('block', 'fun_time_used');
+  return out('allow', null);
+}
+
+/**
+ * Section 4.4: bedtime_until for a BEDTIME command at now. The end of a bedtime slot in force now (the latest end if
+ * several), else of the earliest one starting after now and at most 12 hours ahead, else the first 06:00 after now.
+ */
+export function bedtimeUntil(slots, nowLocal) {
+  const now = toMinutes(nowLocal);
+  const runs = slots.filter((s) => s.kind === 'bedtime').flatMap((s) => occurrences(s, now));
+  let pick = runs.filter((o) => o.start <= now && now < o.end);
+  if (!pick.length) {
+    const soon = runs.filter((o) => o.start > now && o.start <= now + 12 * 60);
+    const first = Math.min(...soon.map((o) => o.start));
+    pick = soon.filter((o) => o.start === first);
+  }
+  if (pick.length) return fromMinutes(Math.max(...pick.map((o) => o.end)));
+  const six = Math.floor(now / DAY) * DAY + 6 * 60;
+  return fromMinutes(six > now ? six : six + DAY);
+}

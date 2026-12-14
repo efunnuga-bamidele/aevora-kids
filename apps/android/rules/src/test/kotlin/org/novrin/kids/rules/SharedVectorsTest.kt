@@ -20,6 +20,7 @@ import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.DynamicTest.dynamicTest
 import org.junit.jupiter.api.TestFactory
 import java.io.File
+import java.time.LocalDateTime
 
 /**
  * Runs every case in the shared/test-vectors JSON files, the cross-platform contract for SHARED_RULES.md.
@@ -184,6 +185,50 @@ class SharedVectorsTest {
             }
         }
     }
+    // ---------- schedule.json ----------
+
+    private val schedule by lazy { load("schedule.json") }
+
+    /** The named rule_set row, read through the same tolerant parser the app uses. */
+    private fun ruleSet(name: String) = Schedules.parse(schedule.getValue("rule_sets").jsonObject.getValue(name).toString())
+
+    private fun localTime(s: String?) = s?.let { LocalDateTime.parse(it) }
+
+    @TestFactory
+    fun decideSchedule(): List<DynamicTest> = schedule.cases("decide").map { v ->
+        dynamicTest("schedule: ${v.str("name")}") {
+            val st = v.getValue("state").jsonObject
+            val d = Schedules.decide(
+                rules = ruleSet(v.str("rule_set")!!),
+                app = v.str("app")!!,
+                alwaysAllowed = v["always_allowed"]?.jsonPrimitive?.booleanOrNull ?: false,
+                now = LocalDateTime.parse(v.str("now")!!),
+                state = ScheduleState(
+                    locked = st["locked"]?.jsonPrimitive?.booleanOrNull ?: false,
+                    bedtimeUntil = localTime(st.str("bedtime_until")),
+                    bonusMinutesToday = st["bonus_minutes_today"]?.jsonPrimitive?.int ?: 0,
+                    funMinutesUsedToday = st["fun_minutes_used_today"]?.jsonPrimitive?.int ?: 0,
+                ),
+            )
+            val expect = v.getValue("expect").jsonObject
+            assertEquals(expect.str("decision"), d.decision.wire)
+            assertEquals(expect.str("reason"), d.reason?.wire)
+            assertEquals(expect.str("mode"), d.mode.wire)
+            assertEquals(expect.getValue("fun_minutes_left").jsonPrimitive.int, d.funMinutesLeft)
+            assertEquals(localTime(expect.str("mode_ends_at")), d.modeEndsAt)
+        }
+    }
+
+    @TestFactory
+    fun bedtimeUntil(): List<DynamicTest> = schedule.cases("bedtime_until").map { v ->
+        dynamicTest("bedtime_until: ${v.str("name")}") {
+            assertEquals(
+                LocalDateTime.parse(v.str("expect")!!),
+                Schedules.bedtimeUntil(ruleSet(v.str("rule_set")!!).slots, LocalDateTime.parse(v.str("now")!!)),
+            )
+        }
+    }
+
     // ---------- commands.json ----------
 
     private val commands by lazy { load("commands.json") }

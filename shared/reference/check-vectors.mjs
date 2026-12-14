@@ -32,6 +32,12 @@ r.rollover_expired.forEach((v) => check(`rollover ${v.balance}`, () => assert.eq
 const d = load('data.json');
 d.cases.forEach((v) => check(`data: ${v.name}`, () => assert.deepEqual(R.decideData({ ...v, rules: d.rules }), v.expect)));
 
+const s = load('schedule.json');
+const ruleSet = (name) => R.parseRuleSet(s.rule_sets[name]);
+s.decide.forEach((v) => check(`schedule: ${v.name}`, () => assert.deepEqual(
+  R.decideSchedule({ rules: ruleSet(v.rule_set), app: v.app, always_allowed: v.always_allowed ?? false, now: v.now, state: v.state }), v.expect)));
+s.bedtime_until.forEach((v) => check(`bedtime_until: ${v.name}`, () => assert.equal(R.bedtimeUntil(ruleSet(v.rule_set).slots, v.now), v.expect)));
+
 const cm = load('commands.json');
 const ckey = Buffer.from(cm.command_key_hex, 'hex');
 cm.sign.forEach((v) => check(`sign ${v.command.id}`, () => {
