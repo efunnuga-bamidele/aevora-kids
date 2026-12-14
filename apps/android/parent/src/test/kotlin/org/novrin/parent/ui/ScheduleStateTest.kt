@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.novrin.parent.data.ChildNameRow
 import org.novrin.parent.data.ScheduleSource
+import org.novrin.parent.domain.DeviceControls
 import org.novrin.parent.domain.ScheduleRules
 
 private class FakeSchedule : ScheduleSource {
@@ -95,6 +96,17 @@ class ScheduleStateTest {
         assertEquals("Enter whole minutes from 0 to 720.", h.setCaps("721", "").errors["fun_school_day"])
         assertTrue(h.setCategory("org.novrin.kids", "blocked").errors.containsKey("package"))
         assertTrue(fake.upserts.isEmpty() && fake.issued.isEmpty())
+    }
+
+    @Test fun `a protected part of Android can't be Blocked, but can take another category`() = runBlocking {
+        val fake = FakeSchedule()
+        val h = holder(fake, this)
+        h.load()
+        assertEquals(DeviceControls.SYSTEM_ERROR, h.setCategory("com.google.android.gms", "blocked").errors["package"])
+        assertEquals(DeviceControls.SYSTEM_ERROR, h.setCategory("android", "blocked").errors["package"])
+        assertTrue(fake.upserts.isEmpty() && fake.issued.isEmpty())
+        h.setCategory("com.google.android.gms", "always").job!!.join()
+        assertEquals(listOf("app_categories"), fake.upserts.map { it.second })
     }
 }
 

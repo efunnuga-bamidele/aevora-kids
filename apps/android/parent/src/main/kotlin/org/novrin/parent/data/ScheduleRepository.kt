@@ -29,11 +29,23 @@ interface ScheduleSource {
     fun issueToActiveDevices(childId: String, kind: String = "apply_rules"): Boolean
 }
 
+/** What the Phone controls screen reads and writes; [ScheduleRepository] in the app, a fake in the screen's tests. */
+interface ControlsSource {
+    fun children(): List<ChildNameRow>
+    /** The child's rule_set.device_controls as stored ({} when there is no row or it is not an object). */
+    fun deviceControls(childId: String): JsonObject
+    fun apps(childId: String): List<ScheduleRules.Reported>
+    fun upsert(childId: String, column: String, value: JsonObject)
+    fun issueToActiveDevices(childId: String, kind: String): Boolean
+}
+
+@Serializable private data class ControlsRow(@SerialName("device_controls") val deviceControls: JsonElement? = null)
+
 /**
  * The website's Schedule page reads and its save (apps/parent/app/(app)/schedule/actions.ts): one rule_set column
  * upserted on child_id, then apply_rules to every active device of the child so the phones re-sync.
  */
-class ScheduleRepository(private val supabase: Supabase, private val devices: DevicesSource) : ScheduleSource {
+class ScheduleRepository(private val supabase: Supabase, private val devices: DevicesSource) : ScheduleSource, ControlsSource {
     private val json = Json { ignoreUnknownKeys = true }
 
     override fun children(): List<ChildNameRow> =
@@ -46,6 +58,10 @@ class ScheduleRepository(private val supabase: Supabase, private val devices: De
         return ScheduleRules.Stored(row.modes, row.appCategories, row.dailyCaps)
     }
 
+    override fun deviceControls(childId: String): JsonObject = json.decodeFromString<List<ControlsRow>>(
+        supabase.get("/rest/v1/rule_set?select=device_controls&child_id=eq.$childId"),
+    ).firstOrNull()?.deviceControls as? JsonObject ?: JsonObject(emptyMap())
+
     override fun apps(childId: String): List<ScheduleRules.Reported> {
         val ids = json.decodeFromString<List<DeviceIdOnly>>(supabase.get("/rest/v1/device?select=id&child_id=eq.$childId")).map { it.id }
         if (ids.isEmpty()) return emptyList()
@@ -56,7 +72,7 @@ class ScheduleRepository(private val supabase: Supabase, private val devices: De
     }
 
     override fun upsert(childId: String, column: String, value: JsonObject) {
-        require(column in setOf("modes", "app_categories", "daily_caps")) { "not a schedule column: $column" }
+        require(column in setOf("modes", "app_categories", "daily_caps", "device_controls")) { "not a rule_set column: $column" }
         val body = JsonObject(linkedMapOf("child_id" to JsonPrimitive(childId), column to value))
         supabase.post("/rest/v1/rule_set?on_conflict=child_id", body.toString(), prefer = "resolution=merge-duplicates,return=minimal")
     }

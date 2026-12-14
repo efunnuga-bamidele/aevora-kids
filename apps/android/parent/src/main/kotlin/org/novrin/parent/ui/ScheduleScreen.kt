@@ -95,9 +95,9 @@ fun ScheduleScreen(holder: ScheduleScreenState, back: () -> Unit) {
                         AppCard {
                             Text("Apps", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                             Text("Tap an app to set it as Study, Fun, Blocked or Always allowed. Apps are Fun unless you choose.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            AppPicker(state.apps, enabled = !state.saving, onPick = { picked = it }) { a ->
+                            AppPicker(state.apps, enabled = !state.saving, onPick = { picked = it }, trailing = { a ->
                                 Text(ScheduleLabels.CATEGORIES[a.category] ?: a.category, style = MaterialTheme.typography.labelLarge)
-                            }
+                            })
                         }
                     }
                     item { CapsCard(state, holder) }
@@ -109,16 +109,22 @@ fun ScheduleScreen(holder: ScheduleScreenState, back: () -> Unit) {
     draft?.let { SlotDialog(it, holder, state.saving) { draft = null } }
     picked?.let { pkg ->
         val current = state.categories[pkg] ?: "fun"
+        var error by remember(pkg) { mutableStateOf<String?>(null) }
         AlertDialog(
             onDismissRequest = { picked = null },
             title = { Text(state.apps.firstOrNull { it.pkg == pkg }?.name ?: pkg) },
             text = {
                 Column {
                     for ((cat, label) in ScheduleLabels.CATEGORIES) {
-                        TextButton({ holder.setCategory(pkg, cat); picked = null }, enabled = !state.saving) {
+                        TextButton({
+                            val r = holder.setCategory(pkg, cat)
+                            error = r.errors.values.firstOrNull()
+                            if (error == null) picked = null
+                        }, enabled = !state.saving) {
                             Text(if (cat == current) "$label (now)" else label)
                         }
                     }
+                    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 }
             },
             confirmButton = {},

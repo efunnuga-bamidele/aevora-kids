@@ -78,6 +78,15 @@ class ScheduleRepositoryTest {
         assertEquals(Json.parseToJsonElement("""{"child_id":"c1","daily_caps":{"fun_weekend":60}}"""), Json.parseToJsonElement(req.body!!.utf8()))
     }
 
+    @Test fun `device_controls is read alone, and an absent row reads as empty`() {
+        server.enqueue(ok("""[{"device_controls":{"camera":false}}]"""))
+        server.enqueue(ok("[]"))
+        val r = repo()
+        assertEquals(Json.parseToJsonElement("""{"camera":false}"""), r.deviceControls("c1"))
+        assertEquals(JsonObject(emptyMap()), r.deviceControls("c2"))
+        assertEquals("/rest/v1/rule_set?select=device_controls&child_id=eq.c1", query())
+    }
+
     @Test fun `apply_rules goes only to the child's active devices, each one`() {
         server.enqueue(ok("""[{"id":"d1"},{"id":"d3"}]"""))
         assertTrue(repo().issueToActiveDevices("c1"))

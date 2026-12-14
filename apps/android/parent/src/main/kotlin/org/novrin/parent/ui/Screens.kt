@@ -140,14 +140,16 @@ private fun MainScreen(vm: AppViewModel) {
     val device by vm.device.collectAsState()
     val schedule by vm.schedule.collectAsState()
     BackHandler(enabled = device != null) { vm.closeDevice() }
+    val controls by vm.controls.collectAsState()
     BackHandler(enabled = device == null && schedule != null) { vm.closeSchedule() }
+    BackHandler(enabled = device == null && schedule == null && controls != null) { vm.closeControls() }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             NavigationBar {
                 for (t in Tab.entries) {
                     NavigationBarItem(
-                        selected = t == tab && device == null && schedule == null, onClick = { vm.select(t) },
+                        selected = t == tab && device == null && schedule == null && controls == null, onClick = { vm.select(t) },
                         icon = { Icon(Icons.of(t), contentDescription = null) }, label = { Text(t.label) },
                     )
                 }
@@ -161,12 +163,14 @@ private fun MainScreen(vm: AppViewModel) {
                 return@Box
             }
             schedule?.let { ScheduleScreen(it, vm::closeSchedule); return@Box }
+            controls?.let { ControlsScreen(it, vm::closeControls); return@Box }
             when (tab) {
                 Tab.HOME -> HomeScreen(vm)
                 Tab.DEVICES -> DevicesScreen(vm.devices, vm::openDevice)
-                Tab.CHILDREN -> ChildrenScreen(vm.children, vm::openDevice, onOpenSchedule = { vm.openSchedule(it) })
+                Tab.CHILDREN -> ChildrenScreen(vm.children, vm::openDevice, onOpenSchedule = { vm.openSchedule(it) }, onOpenControls = { vm.openControls(it) })
                 Tab.MORE -> ComingSoon(tab) {
                     Button({ vm.openSchedule() }, Modifier.fillMaxWidth().height(52.dp)) { Text("Schedule and apps") }
+                    Button({ vm.openControls() }, Modifier.fillMaxWidth().height(52.dp)) { Text("Phone controls") }
                     OutlinedButton({ vm.signOut() }, Modifier.fillMaxWidth().height(52.dp)) { Text("Sign out") }
                     Text("Novrin Parent ${BuildConfig.VERSION_NAME}", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

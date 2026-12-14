@@ -15,6 +15,7 @@ import org.novrin.parent.auth.SignIn
 import org.novrin.parent.data.ChildNameRow
 import org.novrin.parent.data.ScheduleSource
 import org.novrin.parent.data.SignedOutException
+import org.novrin.parent.domain.DeviceControls
 import org.novrin.parent.domain.ScheduleRules
 import org.novrin.parent.domain.ScheduleRules.Change
 import org.novrin.parent.domain.ScheduleRules.Checked
@@ -106,8 +107,13 @@ class ScheduleScreenState(
 
     fun deleteSlot(slot: ScheduleRules.Slot): Submitted = save(listOf(Change.RemoveSlot(slot)))
 
-    fun setCategory(pkg: String, category: String): Submitted =
-        checked(ScheduleRules.checkCategory(pkg, category)) { (p, c) -> listOf(Change.SetCategory(p, c)) }
+    /** Sets an app's category; a part of Android can't be Blocked (as on Phone controls, it could stop calls or internet). */
+    fun setCategory(pkg: String, category: String): Submitted {
+        if (category == "blocked" && ScheduleRules.isProtectedSystemPackage(pkg.trim())) {
+            return Submitted(mapOf("package" to DeviceControls.SYSTEM_ERROR))
+        }
+        return checked(ScheduleRules.checkCategory(pkg, category)) { (p, c) -> listOf(Change.SetCategory(p, c)) }
+    }
 
     /** Fun minutes per day from the two boxes; an empty box is no limit. */
     fun setCaps(schoolDay: String, weekend: String): Submitted =

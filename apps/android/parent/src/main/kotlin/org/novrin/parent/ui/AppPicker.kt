@@ -38,7 +38,8 @@ data class AppPickerState(val query: String = "", val showSystem: Boolean = fals
 /**
  * Pick an app from the child's phones: a search box, "Show system apps", each app's name with its package in small type
  * (and "(not installed)" when no phone reports it), and a box to add an app that isn't installed by its package name.
- * [trailing] is shown at the end of each row (such as its category); [onPick] gets the chosen package.
+ * [trailing] is shown at the end of each row (such as its category); [onPick] gets the chosen package, [onTyped] a typed
+ * one once [checkTyped] passes it (by default ScheduleRules' package check, then [onPick]).
  */
 @Composable
 fun AppPicker(
@@ -46,6 +47,11 @@ fun AppPicker(
     enabled: Boolean,
     onPick: (String) -> Unit,
     trailing: @Composable (ScheduleRules.AppRow) -> Unit = {},
+    typedTitle: String = "Add an app that isn't installed",
+    typedButton: String = "Add app",
+    typedLabel: String = "Package name, e.g. com.zhiliaoapp.musically",
+    checkTyped: (String) -> Pair<String?, String?> = { AppPickerState(typed = it).typedPackage() },
+    onTyped: (String) -> Unit = onPick,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var showSystem by rememberSaveable { mutableStateOf(false) }
@@ -72,21 +78,21 @@ fun AppPicker(
                 trailing(a)
             }
         }
-        Text("Add an app that isn't installed", fontWeight = FontWeight.SemiBold)
+        Text(typedTitle, fontWeight = FontWeight.SemiBold)
         OutlinedTextField(
-            typed, { typed = it; typedError = null }, Modifier.fillMaxWidth(), label = { Text("Package name, e.g. com.zhiliaoapp.musically") },
+            typed, { typed = it; typedError = null }, Modifier.fillMaxWidth(), label = { Text(typedLabel) },
             singleLine = true, isError = typedError != null, supportingText = typedError?.let { { Text(it) } },
         )
         OutlinedButton(
             {
-                val (pkg, error) = picker.typedPackage()
+                val (pkg, error) = checkTyped(typed)
                 typedError = error
                 if (pkg != null) {
-                    onPick(pkg)
+                    onTyped(pkg)
                     typed = ""
                 }
             },
             Modifier.fillMaxWidth().height(52.dp), enabled = enabled,
-        ) { Text("Add app") }
+        ) { Text(typedButton) }
     }
 }

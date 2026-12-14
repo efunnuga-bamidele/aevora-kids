@@ -38,6 +38,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _schedule = MutableStateFlow<ScheduleScreenState?>(null)
     /** The Schedule and apps page on top of the tabs, or null. */
     val schedule: StateFlow<ScheduleScreenState?> = _schedule.asStateFlow()
+    private val _controls = MutableStateFlow<ControlsScreenState?>(null)
+    /** The Phone controls page on top of the tabs, or null. */
+    val controls: StateFlow<ControlsScreenState?> = _controls.asStateFlow()
 
     private val _signedIn = MutableStateFlow<Boolean?>(null)
     val signedIn: StateFlow<Boolean?> = _signedIn.asStateFlow()
@@ -59,6 +62,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun select(tab: Tab) {
         _device.value = null
         _schedule.value = null
+        _controls.value = null
         _tab.value = tab
     }
 
@@ -81,6 +85,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun closeSchedule() {
         _schedule.value = null
+    }
+
+    /** Opens Phone controls, on [childId] if given (else the first child). */
+    fun openControls(childId: String? = null) {
+        _controls.value = ControlsScreenState(deps.schedule, viewModelScope, ::forgetEverything, initialChildId = childId)
+    }
+
+    fun closeControls() {
+        _controls.value = null
     }
 
     fun sendCode(email: String) = signInStep { signIn.sendCode(email) }
@@ -143,6 +156,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _home.value = HomeState()
         _device.value = null
         _schedule.value = null
+        _controls.value = null
         devices.reset()
         children.reset()
         _signInState.value = SignInState()
