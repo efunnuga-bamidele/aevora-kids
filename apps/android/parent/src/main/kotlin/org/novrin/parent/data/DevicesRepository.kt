@@ -89,6 +89,14 @@ sealed interface CodeOutcome {
 /** A set-up code for a pending device. */
 data class EnrolCode(val deviceId: String, val platform: String, val childName: String?, val code: String, val expiresAt: String)
 
+/** What the Devices screens read and do; [DevicesRepository] in the app, a fake in the screens' tests. */
+interface DevicesSource {
+    fun list(): DeviceList
+    fun detail(id: String): DeviceDetail?
+    fun sendCommand(deviceId: String, kind: String, input: Map<String, String> = emptyMap()): Outcome
+    fun addDevice(child: ChildNameRow, platform: String): CodeOutcome
+}
+
 /**
  * The website's Devices pages and their server actions (apps/parent/app/(app)/devices/actions.ts), with the
  * parent's own session. Device secrets are read only to sign a command or make a code, and never stored.
@@ -98,10 +106,10 @@ class DevicesRepository(
     private val cache: JsonCache,
     private val nowMs: () -> Long = System::currentTimeMillis,
     private val newId: () -> String = { UUID.randomUUID().toString() },
-) {
+) : DevicesSource {
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun list(): DeviceList {
+    override fun list(): DeviceList {
         val now = nowMs()
         val parts = mutableListOf<Fetched>()
         fun fetch(key: String, path: String) = cache.fetchOrCached(key, now) { supabase.get(path) }.also { parts += it }.body
@@ -114,7 +122,7 @@ class DevicesRepository(
     }
 
     /** null when the device is gone (deleted, or not this family's). */
-    fun detail(id: String): DeviceDetail? {
+    override fun detail(id: String): DeviceDetail? {
         val now = nowMs()
         val parts = mutableListOf<Fetched>()
         fun fetch(key: String, path: String) = cache.fetchOrCached("device_${id}_$key", now) { supabase.get(path) }.also { parts += it }.body
@@ -131,7 +139,7 @@ class DevicesRepository(
     }
 
     /** Builds, signs (with the device's command_key) and queues one command, with the website's checks and words. */
-    fun sendCommand(deviceId: String, kind: String, input: Map<String, String> = emptyMap()): Outcome = writing("Could not send the command. Please try again.") {
+    override fun sendCommand(deviceId: String, kind: String, input: Map<String, String>): Outcome = writing("Could not send the command. Please try again.") {
         val payload = when (val built = DeviceCommands.buildPayload(kind, input, Instant.ofEpochMilli(nowMs()))) {
             is DeviceCommands.Built.Error -> return@writing Outcome.Failed(built.message)
             is DeviceCommands.Built.Ok -> built.payload
@@ -166,7 +174,7 @@ class DevicesRepository(
             ?.let { DeviceCommands.byteaToBytes(it.totpSecret) }
 
     /** Creates a pending device for a child and its one-time 8-digit code (valid 30 minutes). */
-    fun addDevice(child: ChildNameRow, platform: String): CodeOutcome = coding("Could not create a code. Please try again.") {
+    override fun addDevice(child: ChildNameRow, platform: String): CodeOutcome = coding("Could not create a code. Please try again.") {
         if (platform != "android" && platform != "windows") return@coding CodeOutcome.Failed(("Choose Android or Windows."))
         val row = json.decodeFromString<List<NewCodeRow>>(
             supabase.rpc("create_enrolment_code", buildJsonObject { put("p_child_id", child.id); put("p_platform", platform) }),

@@ -1,7 +1,9 @@
 package org.novrin.parent.ui
 
 import androidx.compose.foundation.Image
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -135,13 +137,15 @@ private fun SignInScreen(vm: AppViewModel) {
 @Composable
 private fun MainScreen(vm: AppViewModel) {
     val tab by vm.tab.collectAsState()
+    val device by vm.device.collectAsState()
+    BackHandler(enabled = device != null) { vm.closeDevice() }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             NavigationBar {
                 for (t in Tab.entries) {
                     NavigationBarItem(
-                        selected = t == tab, onClick = { vm.select(t) },
+                        selected = t == tab && device == null, onClick = { vm.select(t) },
                         icon = { Icon(Icons.of(t), contentDescription = null) }, label = { Text(t.label) },
                     )
                 }
@@ -149,8 +153,14 @@ private fun MainScreen(vm: AppViewModel) {
         },
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
+            val open = device
+            if (open != null) {
+                DeviceScreen(open, vm::closeDevice)
+                return@Box
+            }
             when (tab) {
                 Tab.HOME -> HomeScreen(vm)
+                Tab.DEVICES -> DevicesScreen(vm.devices, vm::openDevice)
                 Tab.MORE -> ComingSoon(tab) {
                     OutlinedButton({ vm.signOut() }, Modifier.fillMaxWidth().height(52.dp)) { Text("Sign out") }
                     Text("Novrin Parent ${BuildConfig.VERSION_NAME}", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -204,7 +214,7 @@ private fun HomeScreen(vm: AppViewModel) {
             }
             item { HomeContent(data, now, state.error) }
             if (data is HomeData.Family) {
-                items(data.children, key = { it.id }) { ChildCard(it, data, now) }
+                items(data.children, key = { it.id }) { ChildCard(it, data, now, vm::openDevice) }
             }
         }
     }
@@ -267,7 +277,7 @@ private fun Stat(modifier: Modifier, number: String, label: String, warn: Boolea
 }
 
 @Composable
-private fun ChildCard(child: ChildRow, data: HomeData.Family, now: Long) {
+private fun ChildCard(child: ChildRow, data: HomeData.Family, now: Long, open: (String) -> Unit) {
     val mine = data.devices.filter { it.childId == child.id }
     val asks = data.pending.filter { it.childId == child.id }
     AppCard {
@@ -295,17 +305,17 @@ private fun ChildCard(child: ChildRow, data: HomeData.Family, now: Long) {
         } else {
             mine.forEachIndexed { i, d ->
                 if (i > 0) HorizontalDivider()
-                DeviceLine(d, now)
+                DeviceLine(d, now) { open(d.id) }
             }
         }
     }
 }
 
 @Composable
-private fun DeviceLine(d: DeviceRow, now: Long) {
+private fun DeviceLine(d: DeviceRow, now: Long, onClick: () -> Unit) {
     val health = Devices.health(d.ownerStatus, d.lastSeen, released = false, now)
     val note = Devices.protectionNote(d.ownerStatus, d.protected, released = false)
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(Icons.Device, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Column(Modifier.weight(1f)) {
@@ -328,7 +338,7 @@ private fun DeviceLine(d: DeviceRow, now: Long) {
 }
 
 @Composable
-private fun AppCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+internal fun AppCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Card(
         modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),

@@ -90,6 +90,9 @@ object Icons {
         "M20.2 12a1.2 1.2 0 1 1-2.4 0a1.2 1.2 0 1 1 2.4 0z", filled = true,
     )
 
+    val Back = lineIcon("back", "M19 12H5", "M12 19l-7-7 7-7")
+    val Chevron = lineIcon("chevron", "M9 6l6 6-6 6")
+
     fun of(tab: Tab) = when (tab) {
         Tab.HOME -> Home
         Tab.CHILDREN -> Children

@@ -10,34 +10,28 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
-import org.novrin.parent.BuildConfig
 import org.novrin.parent.Tab
-import org.novrin.parent.auth.EncryptedFileSessionStore
-import org.novrin.parent.auth.KeystoreCipher
 import org.novrin.parent.auth.SignIn
 import org.novrin.parent.data.HomeData
-import org.novrin.parent.data.HomeRepository
-import org.novrin.parent.data.JsonCache
 import org.novrin.parent.data.SignedOutException
-import org.novrin.parent.data.Supabase
-import java.io.File
 import java.io.IOException
-import java.util.concurrent.TimeUnit
 
-/** The app's state: signed in or not, the sign-in form, the selected tab and Home's data. */
+/** The app's state: signed in or not, the sign-in form, the selected tab, Home's data, the Devices tab and an open device page. */
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     data class SignInState(val email: String? = null, val busy: Boolean = false, val error: String? = null)
     data class HomeState(val data: HomeData? = null, val loading: Boolean = false, val error: String? = null)
 
-    private val http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
-    private val supabase = Supabase(
-        BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY, http,
-        EncryptedFileSessionStore(File(app.noBackupFilesDir, "session.bin"), KeystoreCipher()),
-    )
-    private val cache = JsonCache(File(app.noBackupFilesDir, "cache"))
-    private val home = HomeRepository(supabase, cache)
-    private val signIn = SignIn(supabase)
+    private val deps = AppDeps(app)
+    private val supabase = deps.supabase
+    private val cache = deps.cache
+    private val home = deps.home
+    private val signIn = deps.signIn
+
+    /** The Devices tab. */
+    val devices = DevicesListState(deps.devices, viewModelScope, ::forgetEverything, onCreated = { openDevice(it.deviceId) })
+    private val _device = MutableStateFlow<DeviceScreenState?>(null)
+    /** The device page on top of the tabs, or null. */
+    val device: StateFlow<DeviceScreenState?> = _device.asStateFlow()
 
     private val _signedIn = MutableStateFlow<Boolean?>(null)
     val signedIn: StateFlow<Boolean?> = _signedIn.asStateFlow()
@@ -57,7 +51,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun select(tab: Tab) {
+        _device.value = null
         _tab.value = tab
+    }
+
+    fun openDevice(id: String) {
+        _device.value = DeviceScreenState(id, deps.devices, viewModelScope, ::forgetEverything)
+    }
+
+    fun closeDevice() {
+        _device.value = null
     }
 
     fun sendCode(email: String) = signInStep { signIn.sendCode(email) }
@@ -118,6 +121,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun forgetEverything() {
         withContext(Dispatchers.IO) { cache.clear() }
         _home.value = HomeState()
+        _device.value = null
+        devices.reset()
         _signInState.value = SignInState()
         _tab.value = Tab.HOME
         _signedIn.value = false
