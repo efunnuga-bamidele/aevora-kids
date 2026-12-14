@@ -98,7 +98,8 @@ fun setupModeLine(s: Status, zone: ZoneId = ZoneId.systemDefault()): String? {
 
 /**
  * The schedule line under the big card: "Now: Free time · Fun time left: 35 min", or "Bedtime until 06:00" while a
- * BEDTIME command is in force; null when the schedule is not applied.
+ * BEDTIME command is in force; null when the schedule is not applied. No fun-time part when fun time is unlimited, and
+ * [FUN_NOT_MEASURED] in its place when the phone has no usage access.
  */
 fun scheduleLine(s: Status): String? {
     s.bedtimeUntil?.let { return "Bedtime until ${DateTimeFormatter.ofPattern("HH:mm").format(it)}" }
@@ -110,8 +111,12 @@ fun scheduleLine(s: Status): String? {
         ScheduleMode.HOMEWORK -> "Homework"
         ScheduleMode.FREE -> "Free time"
     }
-    return "Now: $name · Fun time left: ${now.funMinutesLeft} min"
+    val left = now.funMinutesLeft ?: return "Now: $name"
+    if (!now.funMeasured) return "Now: $name · $FUN_NOT_MEASURED"
+    return "Now: $name · Fun time left: $left min"
 }
+
+const val FUN_NOT_MEASURED = "Fun time isn't measured on this phone yet"
 
 /** Keeps only the digits 0-9 of what was typed or pasted, at most the 8 a setup code has. */
 fun cleanSetupCode(raw: String): String = raw.filter { it in '0'..'9' }.take(SETUP_CODE_LENGTH)

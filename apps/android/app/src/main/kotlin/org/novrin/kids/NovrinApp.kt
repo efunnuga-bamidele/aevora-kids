@@ -30,7 +30,12 @@ class NovrinApp : Application() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) registerReceiver(PackageReceiver(), filter, Context.RECEIVER_NOT_EXPORTED)
         else registerReceiver(PackageReceiver(), filter)
         // The fun-time tick follows the screen (SCREEN_ON/OFF reach run-time receivers only).
-        PhoneSchedule.start(this)
+        // Never fatal: a throw here would crash every start of the process (SMS, sync, the data firewall).
+        try {
+            PhoneSchedule.start(this)
+        } catch (e: RuntimeException) {
+            Log.w("NovrinSchedule", "schedule timers not started", e)
+        }
     }
 
     private class PackageReceiver : BroadcastReceiver() {

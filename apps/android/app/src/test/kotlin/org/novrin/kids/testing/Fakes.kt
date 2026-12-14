@@ -71,7 +71,11 @@ class FakeGateway(override var isDeviceOwner: Boolean) : DevicePolicyGateway {
 
     override fun lockNow() { lockCount++ }
 
+    /** Runs at the start of every setPackagesSuspended call, on the caller's thread (to pause it in a race). */
+    var onSetPackagesSuspended: (Set<String>, Boolean) -> Unit = { _, _ -> }
+
     override fun setPackagesSuspended(packages: Set<String>, suspended: Boolean): Set<String> {
+        onSetPackagesSuspended(packages, suspended)
         call("setPackagesSuspended")
         touched += packages
         val ok = packages - unsuspendable

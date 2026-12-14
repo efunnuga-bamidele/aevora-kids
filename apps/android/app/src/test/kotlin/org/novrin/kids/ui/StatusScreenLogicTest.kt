@@ -81,6 +81,16 @@ class StatusScreenLogicTest {
     }
 
     @Test
+    fun `the fun-time part is left out when fun time is unlimited, and says so when the phone cannot measure it`() {
+        val at = LocalDateTime.of(2027, 3, 8, 14, 0)
+        assertEquals("Now: Free time", scheduleLine(allGood.copy(schedule = ScheduleStatus(ScheduleMode.FREE, null, at))))
+        assertEquals(
+            "Now: Free time · Fun time isn't measured on this phone yet",
+            scheduleLine(allGood.copy(schedule = ScheduleStatus(ScheduleMode.FREE, 60, at, funMeasured = false))),
+        )
+    }
+
+    @Test
     fun `a released phone says so above everything else`() {
         val everything = allGood.copy(enrolment = EnrolmentState.STORE_UNREADABLE, locked = true, released = true)
         assertEquals(Mood.RELEASED, moodOf(everything))

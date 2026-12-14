@@ -31,8 +31,24 @@ interface DeviceActions {
     fun addBonus(minutes: Int)
 }
 
-/** What the child's status screen shows, and when the schedule must be evaluated again. Times are Africa/Lagos. */
-data class ScheduleStatus(val mode: ScheduleMode, val funMinutesLeft: Int, val nextBoundary: LocalDateTime)
+/**
+ * What the child's status screen shows, and when the schedule must be evaluated again. Times are Africa/Lagos.
+ * [funMinutesLeft] is null when fun time is unlimited; [funMeasured] is false when the phone has no usage access.
+ */
+data class ScheduleStatus(
+    val mode: ScheduleMode,
+    val funMinutesLeft: Int?,
+    val nextBoundary: LocalDateTime,
+    val funMeasured: Boolean = true,
+)
+
+/**
+ * The one process-wide lock over the app suspension owners' records ([Settings.suspendedPackages],
+ * [Settings.controlsSuspended], [Settings.scheduleSuspended]) and the phone's suspended apps: every read-modify-write of
+ * them (schedule, device controls, LOCK/UNLOCK/BEDTIME, release) holds it, so an app is never left suspended with no
+ * owner. Nothing waits on another thread while holding it (the blocking Private DNS step runs after it is let go).
+ */
+internal object PolicyLock
 
 /** When the schedule's decisions can next change on their own (SHARED_RULES.md 4). */
 object ScheduleTiming {
@@ -90,13 +106,32 @@ class PolicyManager(
             if (on) dpm.addUserRestriction(p.restriction) else dpm.clearUserRestriction(p.restriction)
         }
         dpm.setUserControlDisabled(settings.isEnabled(Protection.APPS_CONTROL))
-        applyDeviceControls()
-        try {
-            applySchedule()
-        } catch (e: RuntimeException) {
-            PolicyLog.info("schedule: $e")
+        val privateDns = synchronized(PolicyLock) {
+            if (isReleased()) return false // a release ran meanwhile
+            try { migrateLegacyBedtime() } catch (e: RuntimeException) { PolicyLog.info("bedtime migration: $e") }
+            val dns = applyDeviceControls()
+            try {
+                applySchedule()
+            } catch (e: RuntimeException) {
+                PolicyLog.info("schedule: $e")
+            }
+            dns
+        }
+        privateDns?.let { step ->
+            try { runPrivateDns(step) } catch (e: RuntimeException) { PolicyLog.info("private DNS: $e") }
         }
         return true
+    }
+
+    /**
+     * v0.2.8's BEDTIME (the `bedtime` flag, its apps held in [Settings.suspendedPackages]) has no end this version knows
+     * of: on the first run it is ended the way UNLOCK ends it, unless the phone is locked (then UNLOCK will). The flag is
+     * deleted either way, so this runs once.
+     */
+    private fun migrateLegacyBedtime() {
+        val legacy = settings.legacyBedtime ?: return
+        if (legacy && !settings.locked) releaseLockApps()
+        settings.forgetLegacyBedtime()
     }
 
     /** Now in Africa/Lagos, the schedule's time zone. */
@@ -118,55 +153,63 @@ class PolicyManager(
      * are [Settings.funMinutesUsed], as last measured. Null, changing nothing, when not Device Owner or released.
      */
     fun applySchedule(): ScheduleStatus? {
-        if (!dpm.isDeviceOwner || isReleased()) return null
-        val now = lagosNow()
-        if (settings.bedtimeUntil?.let { it <= now } == true) settings.bedtimeUntil = null
-        val rules = scheduleRules()
-        val today = now.toLocalDate()
-        val never = NeverTouch(DeviceControls.SELF, dpm.alwaysAllowedPackages(), dpm.neverTouchFacts())
-        usage?.let { measureFunMinutes(it, rules, never, now) }
-        // LOCK suspends with its own record, so it is left out here.
-        val state = ScheduleState(
-            bedtimeUntil = settings.bedtimeUntil,
-            bonusMinutesToday = settings.funBonusMinutes(today),
-            funMinutesUsedToday = settings.funMinutesUsed(today),
-        )
-        val blocked = (dpm.launchablePackages() + rules.appCategories.keys).filter {
-            Schedules.decide(rules, it, !never.allows(it), now, state).decision == ScheduleDecision.Decision.BLOCK
-        }.toSet()
-        // Not installed (a category for an app not on this phone) or refused: not recorded.
-        val failed = dpm.setPackagesSuspended(blocked, true)
-        val others = settings.suspendedPackages + settings.controlsSuspended
-        val stuck = dpm.setPackagesSuspended(settings.scheduleSuspended - blocked - others, false)
-        settings.scheduleSuspended = (blocked - failed) + stuck
-        val shown = Schedules.decide(rules, "", false, now, state) // an unlisted (fun) app: the mode and fun time left
-        val status = ScheduleStatus(shown.mode, shown.funMinutesLeft, ScheduleTiming.nextBoundary(rules, settings.bedtimeUntil, now))
-        scheduleStatus = status
-        try { onScheduleApplied(status) } catch (e: RuntimeException) { PolicyLog.info("schedule timers: $e") }
-        return status
+        synchronized(PolicyLock) {
+            if (!dpm.isDeviceOwner || isReleased()) return null
+            val now = lagosNow()
+            if (settings.bedtimeUntil?.let { it <= now } == true) settings.bedtimeUntil = null
+            val rules = scheduleRules()
+            val today = now.toLocalDate()
+            val never = NeverTouch(DeviceControls.SELF, dpm.alwaysAllowedPackages(), dpm.neverTouchFacts())
+            val measured = usage?.let { measureFunMinutes(it, rules, never, now) } ?: true
+            // LOCK suspends with its own record, so it is left out here.
+            val state = ScheduleState(
+                bedtimeUntil = settings.bedtimeUntil,
+                bonusMinutesToday = settings.funBonusMinutes(today),
+                funMinutesUsedToday = settings.funMinutesUsed(today),
+            )
+            val blocked = (dpm.launchablePackages() + rules.appCategories.keys).filter {
+                Schedules.decide(rules, it, !never.allows(it), now, state).decision == ScheduleDecision.Decision.BLOCK
+            }.toSet()
+            // Not installed (a category for an app not on this phone) or refused: not recorded.
+            val failed = dpm.setPackagesSuspended(blocked, true)
+            val others = settings.suspendedPackages + settings.controlsSuspended
+            val stuck = dpm.setPackagesSuspended(settings.scheduleSuspended - blocked - others, false)
+            settings.scheduleSuspended = (blocked - failed) + stuck
+            val shown = Schedules.decide(rules, "", false, now, state) // an unlisted (fun) app: the mode and fun time left
+            val status = ScheduleStatus(shown.mode, shown.funMinutesLeft, ScheduleTiming.nextBoundary(rules, settings.bedtimeUntil, now), measured)
+            scheduleStatus = status
+            try { onScheduleApplied(status) } catch (e: RuntimeException) { PolicyLog.info("schedule timers: $e") }
+            return status
+        }
     }
 
     /**
      * Stores today's fun minutes used ([FunUsage.minutesUsed] since Lagos midnight). When the phone will not say (no usage
-     * access), the last measure stands: 0 on a day with none.
+     * access), the last measure stands: 0 on a day with none. Returns false then.
      */
-    private fun measureFunMinutes(usage: UsageSource, rules: ScheduleRuleSet, never: NeverTouch, now: LocalDateTime) {
+    private fun measureFunMinutes(usage: UsageSource, rules: ScheduleRuleSet, never: NeverTouch, now: LocalDateTime): Boolean {
         val from = now.toLocalDate().atStartOfDay(DataDecisions.LAGOS).toInstant().toEpochMilli()
         val to = clock.nowMillis()
-        val events = usage.events(from, to) ?: return
+        val events = usage.events(from, to) ?: return false
         val used = FunUsage.minutesUsed(events, from, to, rules.appCategories) { !never.allows(it) }
         if (used != settings.funMinutesUsed(now.toLocalDate())) settings.setFunMinutesUsed(now.toLocalDate(), used)
+        return true
     }
 
     /**
      * The parent's app and device controls from the cached rules; skipped while the store cannot be read. Never throws,
-     * so the caller's next steps (sync, SMS grant) always run.
+     * so the caller's next steps (sync, SMS grant) always run. The blocking Private DNS step is returned, not run, so the
+     * caller runs it once [PolicyLock] is let go.
      */
-    private fun applyDeviceControls(): List<String> = try {
-        DeviceControlsApplier(dpm, settings, runPrivateDns, clock).apply(DeviceControls.parse(settings.cachedRules("rule_set")))
-    } catch (e: RuntimeException) {
-        // Unreadable store: nothing is known of the controls; the restrictions above already fail closed.
-        listOf("device controls: $e")
+    private fun applyDeviceControls(): (() -> Unit)? {
+        var privateDns: (() -> Unit)? = null
+        try {
+            DeviceControlsApplier(dpm, settings, { privateDns = it }, clock).apply(DeviceControls.parse(settings.cachedRules("rule_set")))
+        } catch (e: RuntimeException) {
+            // Unreadable store: nothing is known of the controls; the restrictions above already fail closed.
+            PolicyLog.info("device controls: $e")
+        }
+        return privateDns
     }
 
     private fun isReleased(): Boolean = try {
@@ -196,18 +239,21 @@ class PolicyManager(
         step("allow uninstall") { dpm.setUninstallBlocked(false) }
         step("allow force stop") { dpm.setUserControlDisabled(false) }
         step("undo device controls") { failed += DeviceControlsApplier(dpm, settings).undo() }
-        step("release apps") {
-            val recorded = try { settings.suspendedPackages + settings.controlsSuspended + settings.scheduleSuspended } catch (e: StoreUnreadableException) { emptySet() }
-            val held = dpm.suspendedPackages() + recorded
-            val stuck = dpm.setPackagesSuspended(held, false)
-            if (stuck.isNotEmpty()) failed += "release apps: still suspended $stuck"
+        // Marked released above, so no schedule or LOCK that waits for the lock suspends anything after this.
+        synchronized(PolicyLock) {
+            step("release apps") {
+                val recorded = try { settings.suspendedPackages + settings.controlsSuspended + settings.scheduleSuspended } catch (e: StoreUnreadableException) { emptySet() }
+                val held = dpm.suspendedPackages() + recorded
+                val stuck = dpm.setPackagesSuspended(held, false)
+                if (stuck.isNotEmpty()) failed += "release apps: still suspended $stuck"
+            }
+            step("forget lock") {
+                settings.locked = false
+                settings.suspendedPackages = emptySet()
+                settings.controlsSuspended = emptySet()
+            }
+            step("forget schedule") { settings.forgetSchedule() }
         }
-        step("forget lock") {
-            settings.locked = false
-            settings.suspendedPackages = emptySet()
-            settings.controlsSuspended = emptySet()
-        }
-        step("forget schedule") { settings.forgetSchedule() }
         step("forget phone setup") { settings.forgetPhoneSetup() }
         step("turn location back off") {
             if (settings.locationTurnedOn) {
@@ -268,7 +314,9 @@ class PolicyManager(
 
     /** Suspends every launchable app except those in [ExemptPackages], then locks the screen. */
     override fun lock() {
-        if (suspendApps()) settings.locked = true
+        synchronized(PolicyLock) {
+            if (suspendApps()) settings.locked = true
+        }
     }
 
     /**
@@ -277,9 +325,16 @@ class PolicyManager(
      * Apps the parent turned off ([Settings.controlsSuspended]) and those the schedule blocks now stay suspended.
      */
     override fun unlock() {
-        settings.locked = false
-        settings.bedtimeUntil = null
-        if (!dpm.isDeviceOwner) return
+        synchronized(PolicyLock) {
+            settings.locked = false
+            settings.bedtimeUntil = null
+            if (!dpm.isDeviceOwner) return
+            releaseLockApps()
+        }
+    }
+
+    /** UNLOCK's release of LOCK's apps ([Settings.suspendedPackages]); the other owners' stay suspended. */
+    private fun releaseLockApps() {
         // First, so the schedule records what it blocks now before LOCK lets go.
         try { applySchedule() } catch (e: RuntimeException) { PolicyLog.info("schedule: $e") }
         val held = dpm.suspendedPackages() + settings.suspendedPackages - settings.controlsSuspended - settings.scheduleSuspended
@@ -289,25 +344,32 @@ class PolicyManager(
 
     /** SHARED_RULES.md 4.4: bedtime until the end of the bedtime slot in force or within 12 hours, else 06:00; it ends by itself then. */
     override fun startBedtime() {
-        if (!dpm.isDeviceOwner) return
-        settings.bedtimeUntil = Schedules.bedtimeUntil(scheduleRules().slots, lagosNow())
-        applySchedule()
-        dpm.lockNow()
+        synchronized(PolicyLock) {
+            if (!dpm.isDeviceOwner) return
+            settings.bedtimeUntil = Schedules.bedtimeUntil(scheduleRules().slots, lagosNow())
+            // The screen locks even if the schedule cannot be applied.
+            try { applySchedule() } catch (e: RuntimeException) { PolicyLog.info("schedule: $e") }
+            dpm.lockNow()
+        }
     }
 
     override fun endBedtime() {
-        settings.bedtimeUntil = null
-        applySchedule()
+        synchronized(PolicyLock) {
+            settings.bedtimeUntil = null
+            applySchedule()
+        }
     }
 
     override fun addBonus(minutes: Int) {
-        settings.addFunBonus(lagosNow().toLocalDate(), minutes)
-        applySchedule()
+        synchronized(PolicyLock) {
+            settings.addFunBonus(lagosNow().toLocalDate(), minutes)
+            applySchedule()
+        }
     }
 
     /** Returns false, changing nothing, when not Device Owner. */
     private fun suspendApps(): Boolean {
-        if (!dpm.isDeviceOwner) return false
+        if (!dpm.isDeviceOwner || isReleased()) return false
         val targets = dpm.launchablePackages() - dpm.alwaysAllowedPackages()
         val failed = dpm.setPackagesSuspended(targets, true)
         settings.suspendedPackages = settings.suspendedPackages + (targets - failed)

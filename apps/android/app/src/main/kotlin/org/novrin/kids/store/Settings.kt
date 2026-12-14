@@ -112,6 +112,11 @@ class Settings(private val store: KeyValueStore) {
     /** A BEDTIME command is in force (until [bedtimeUntil]); the schedule evaluation clears it once that has passed. */
     val bedtime: Boolean get() = bedtimeUntil != null
 
+    /** v0.2.8's BEDTIME flag (its apps in [suspendedPackages]); null when absent. Only the one-time migration reads it. */
+    val legacyBedtime: Boolean? get() = store.get(BEDTIME)?.let { it.toBooleanStrictOrNull() ?: false }
+
+    fun forgetLegacyBedtime() = store.put(BEDTIME, null)
+
     /** Local Africa/Lagos time a BEDTIME command ends at (SHARED_RULES.md 4.4); null when none. */
     var bedtimeUntil: LocalDateTime?
         get() = store.get(BEDTIME_UNTIL)?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() }

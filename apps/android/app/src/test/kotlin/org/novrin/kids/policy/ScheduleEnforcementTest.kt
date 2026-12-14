@@ -122,6 +122,69 @@ class ScheduleEnforcementTest {
         assertEquals(0, settings.funMinutesUsed(MONDAY))
     }
 
+    private val clock = Clock { now.atZone(DataDecisions.LAGOS).toInstant().toEpochMilli() }
+
+    @Test
+    fun `a BONUS and a fun-time tick at once leave every suspended app owned`() {
+        now = MONDAY.atTime(16, 0)
+        settings.setFunMinutesUsed(MONDAY, 60)
+        val bonusThread = java.util.concurrent.atomic.AtomicReference<Thread>()
+        val bonusReleasing = java.util.concurrent.CountDownLatch(1)
+        val tickDone = java.util.concurrent.CountDownLatch(1)
+        dpm.onSetPackagesSuspended = { _, suspend ->
+            if (!suspend && Thread.currentThread() == bonusThread.get()) {
+                bonusReleasing.countDown()
+                // Unlocked, the tick runs in full here; locked, it waits for the BONUS, which goes on after this.
+                tickDone.await(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+            }
+        }
+        // The tick measured more use (since 14:00) than even the bonus allows: it suspends com.game.
+        val gameSince = MONDAY.atTime(14, 0).atZone(DataDecisions.LAGOS).toInstant().toEpochMilli()
+        val tick = PolicyManager(dpm, settings, clock, { }, usage = { _, _ -> listOf(ForegroundEvent("com.game", gameSince, resumed = true)) })
+        val bonus = Thread { policy.addBonus(30) }
+        bonusThread.set(bonus)
+        bonus.start()
+        assertTrue(bonusReleasing.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        val ticking = Thread { tick.applySchedule(); tickDone.countDown() }
+        ticking.start()
+        bonus.join(5_000)
+        ticking.join(5_000)
+
+        assertEquals(setOf("com.game"), dpm.suspended)
+        val owned = settings.scheduleSuspended + settings.suspendedPackages + settings.controlsSuspended
+        assertTrue(owned.containsAll(dpm.suspended), "suspended ${dpm.suspended}, owned by $owned")
+    }
+
+    @Test
+    fun `a v0_2_8 BEDTIME is ended once on the first run, leaving parent-off apps and a LOCK in force`() {
+        now = MONDAY.atTime(15, 0)
+        val withVideoOff = RULES.replace("\"daily_caps\"", "\"device_controls\":{\"apps\":{\"com.video\":\"off\"}},\"daily_caps\"")
+        fun oldBedtime(locked: Boolean): Pair<MemoryStore, PolicyManager> {
+            val store = MemoryStore()
+            val s = Settings(store).apply {
+                hotpSecret = ByteArray(20)
+                cacheRules("rule_set", withVideoOff)
+                suspendedPackages = setOf("com.game", "com.video")
+                controlsSuspended = setOf("com.video")
+                this.locked = locked
+            }
+            store.map["bedtime"] = "true"
+            dpm.suspended.clear()
+            dpm.suspended += setOf("com.game", "com.video")
+            return store to PolicyManager(dpm, s, clock, { })
+        }
+
+        val (store, p) = oldBedtime(locked = false)
+        p.applyProtections()
+        assertEquals(setOf("com.video"), dpm.suspended)
+        assertNull(store.map["bedtime"])
+
+        val (lockedStore, locked) = oldBedtime(locked = true)
+        locked.applyProtections()
+        assertEquals(setOf("com.game", "com.video"), dpm.suspended)
+        assertNull(lockedStore.map["bedtime"])
+    }
+
     private companion object {
         val MONDAY: java.time.LocalDate = java.time.LocalDate.of(2027, 3, 8)
         const val RULES = """[{"modes":{"slots":[
