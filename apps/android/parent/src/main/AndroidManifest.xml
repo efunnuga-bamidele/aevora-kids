@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Novrin Parent: the parent website in the app's own WebView (MainActivity). The host is literal here, not a
-     string resource, so the CI manifest check can read it from the built APK. -->
+<!-- Novrin Parent: the native parent app (MainActivity). The site host is literal here, not a string resource, so the
+     CI manifest check can read it from the built APK. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
@@ -9,7 +9,17 @@
     <!-- In-app update: hands the downloaded, checksum-verified APK to Android's package installer. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
-    <!-- The sign-in lives in the WebView's cookies and storage on this device and is never backed up. -->
+    <!-- Opening the website in a browser (ui/Browser.kt) looks up the installed browsers. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+    </queries>
+
+    <!-- The session (encrypted with a Keystore key) and cached family data live in no-backup storage and are never
+         backed up. -->
     <application
         android:allowBackup="false"
         android:enableOnBackInvokedCallback="true"
@@ -22,11 +32,9 @@
             android:name="asset_statements"
             android:resource="@string/asset_statements" />
 
-        <!-- singleTask: a site link opened from another app (onNewIntent) loads in the one WebView that holds the
-             sign-in cookies. Rotation and keyboard changes keep the page instead of reloading it. -->
+        <!-- singleTask: a site link opened from another app (onNewIntent) opens its tab in the running app. -->
         <activity
             android:name=".MainActivity"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
@@ -36,7 +44,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Links to the site, such as the email sign-in link ending at /auth/callback, open in this app. -->
+            <!-- Links to the site open this app at the matching tab. -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

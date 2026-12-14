@@ -1,7 +1,9 @@
-// Novrin Parent for Android: https://novrin-parent.vercel.app full screen in the app's own WebView, with an in-app
-// update from this repository's GitHub releases.
+// Novrin Parent for Android: the native parent app (docs/specs/PARENT_NATIVE.md), talking to the same Supabase project
+// as the website, with an in-app update from this repository's GitHub releases.
 plugins {
     alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
@@ -19,6 +21,12 @@ android {
         // The release workflow passes both from the tag (scripts/android-version.sh): every release is an upgrade.
         versionCode = providers.gradleProperty("novrin.versionCode").getOrElse("2").toInt()
         versionName = providers.gradleProperty("novrin.versionName").getOrElse("0.1.1")
+        // The same public values as Novrin Kids (gradle.properties, DEVICE_SYNC.md): the project URL and its
+        // publishable key. Row-level security is what protects the data; never put a service key here.
+        val supabaseUrl = providers.gradleProperty("novrin.supabaseUrl").getOrElse("https://thvgyskqesvrnzcjzviw.supabase.co")
+        val supabaseKey = providers.gradleProperty("novrin.supabaseKey").getOrElse("")
+        buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
+        buildConfigField("String", "SUPABASE_KEY", "\"$supabaseKey\"")
     }
 
     // Release signing reads only environment variables (docs/ANDROID_PROVISIONING.md, "Release signing").
@@ -47,6 +55,7 @@ android {
 
     buildFeatures {
         buildConfig = true
+        compose = true
     }
 
     compileOptions {
@@ -71,10 +80,16 @@ android {
 }
 
 dependencies {
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.activity.compose)
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.ui)
+    implementation(libs.compose.material3)
     implementation(libs.kotlinx.serialization.json)
-    implementation(libs.androidx.swiperefreshlayout)
+    implementation(libs.okhttp)
 
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
+    testImplementation(libs.okhttp.mockwebserver)
     testRuntimeOnly(libs.junit.platform.launcher)
 }

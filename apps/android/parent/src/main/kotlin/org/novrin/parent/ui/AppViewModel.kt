@@ -1,0 +1,125 @@
+package org.novrin.parent.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import org.novrin.parent.BuildConfig
+import org.novrin.parent.Tab
+import org.novrin.parent.auth.EncryptedFileSessionStore
+import org.novrin.parent.auth.KeystoreCipher
+import org.novrin.parent.auth.SignIn
+import org.novrin.parent.data.HomeData
+import org.novrin.parent.data.HomeRepository
+import org.novrin.parent.data.JsonCache
+import org.novrin.parent.data.SignedOutException
+import org.novrin.parent.data.Supabase
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+/** The app's state: signed in or not, the sign-in form, the selected tab and Home's data. */
+class AppViewModel(app: Application) : AndroidViewModel(app) {
+    data class SignInState(val email: String? = null, val busy: Boolean = false, val error: String? = null)
+    data class HomeState(val data: HomeData? = null, val loading: Boolean = false, val error: String? = null)
+
+    private val http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
+    private val supabase = Supabase(
+        BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY, http,
+        EncryptedFileSessionStore(File(app.noBackupFilesDir, "session.bin"), KeystoreCipher()),
+    )
+    private val cache = JsonCache(File(app.noBackupFilesDir, "cache"))
+    private val home = HomeRepository(supabase, cache)
+    private val signIn = SignIn(supabase)
+
+    private val _signedIn = MutableStateFlow<Boolean?>(null)
+    val signedIn: StateFlow<Boolean?> = _signedIn.asStateFlow()
+    private val _signInState = MutableStateFlow(SignInState())
+    val signInState: StateFlow<SignInState> = _signInState.asStateFlow()
+    private val _home = MutableStateFlow(HomeState())
+    val homeState: StateFlow<HomeState> = _home.asStateFlow()
+    private val _tab = MutableStateFlow(Tab.HOME)
+    val tab: StateFlow<Tab> = _tab.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            val has = withContext(Dispatchers.IO) { supabase.session() != null }
+            _signedIn.value = has
+            if (has) refreshHome()
+        }
+    }
+
+    fun select(tab: Tab) {
+        _tab.value = tab
+    }
+
+    fun sendCode(email: String) = signInStep { signIn.sendCode(email) }
+
+    fun verify(code: String) {
+        val email = _signInState.value.email ?: return
+        signInStep { signIn.verify(email, code) }
+    }
+
+    fun changeEmail() {
+        _signInState.value = SignInState()
+    }
+
+    private fun signInStep(call: () -> SignIn.Result) {
+        if (_signInState.value.busy) return
+        _signInState.update { it.copy(busy = true, error = null) }
+        viewModelScope.launch {
+            when (val r = withContext(Dispatchers.IO) { call() }) {
+                is SignIn.Result.Sent -> _signInState.value = SignInState(email = r.email)
+                is SignIn.Result.Error -> _signInState.update { it.copy(busy = false, error = r.message) }
+                SignIn.Result.SignedIn -> {
+                    _signInState.value = SignInState()
+                    _tab.value = Tab.HOME
+                    _signedIn.value = true
+                    refreshHome()
+                }
+            }
+        }
+    }
+
+    fun refreshHome() {
+        if (_home.value.loading) return
+        _home.update { it.copy(loading = true) }
+        viewModelScope.launch {
+            try {
+                val data = withContext(Dispatchers.IO) { home.load() }
+                _home.value = HomeState(data = data)
+            } catch (_: SignedOutException) {
+                forgetEverything()
+            } catch (_: IOException) {
+                _home.update { it.copy(loading = false, error = SignIn.OFFLINE) }
+            } catch (e: Exception) {
+                _home.update { it.copy(loading = false, error = "Something went wrong loading your family. Pull down to try again.") }
+            }
+        }
+    }
+
+    fun signOut() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                supabase.signOut()
+                cache.clear()
+            }
+            forgetEverything()
+        }
+    }
+
+    private suspend fun forgetEverything() {
+        withContext(Dispatchers.IO) { cache.clear() }
+        _home.value = HomeState()
+        _signInState.value = SignInState()
+        _tab.value = Tab.HOME
+        _signedIn.value = false
+    }
+}

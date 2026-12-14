@@ -4,9 +4,6 @@
     <!-- Digital Asset Links statement; the matching file is apps/parent/public/.well-known/assetlinks.json. -->
     <string name="asset_statements" translatable="false">[{\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://novrin-parent.vercel.app\"}}]</string>
 
-    <string name="offline">Novrin Parent can\'t reach the internet. Check your Wi-Fi or mobile data, then try again.</string>
-    <string name="retry">Try again</string>
-    <string name="webview_missing">Novrin Parent needs Android System WebView, which is missing, turned off or updating on this device. Turn it on or update it in Settings or the Play Store, then open Novrin Parent again.</string>
 
     <string name="update_title">Update available</string>
     <string name="update_message">Novrin Parent %1$s is available (you have %2$s). Download and install it now?</string>
