@@ -20,6 +20,7 @@ import org.novrin.parent.domain.ScheduleRules
 import org.novrin.parent.domain.ScheduleRules.Change
 import org.novrin.parent.domain.ScheduleRules.Checked
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.CoroutineContext
 
 /** The words the Schedule screen shows for slot kinds, days and app categories. */
@@ -70,6 +71,8 @@ class ScheduleScreenState(
     }
 
     private val _state = MutableStateFlow(State(childId = initialChildId))
+    /** Counts loads: only the latest one may show its result, so a quick switch of child never ends on the old one. */
+    private val loads = AtomicInteger()
     val state: StateFlow<State> = _state.asStateFlow()
 
     fun refresh(): Job? {
@@ -86,14 +89,16 @@ class ScheduleScreenState(
     }
 
     internal suspend fun load() {
+        val gen = loads.incrementAndGet()
         _state.update { it.copy(loading = true) }
-        guard({ e -> _state.update { it.copy(loading = false, error = e ?: "Something went wrong loading the schedule. Pull down to try again.") } }) {
+        guard({ e -> if (gen == loads.get()) _state.update { it.copy(loading = false, error = e ?: "Something went wrong loading the schedule. Pull down to try again.") } }) {
             val wanted = _state.value.childId
             val (children, id, stored, apps) = withContext(io) {
                 val children = source.children()
                 val id = wanted?.takeIf { w -> children.any { it.id == w } } ?: children.firstOrNull()?.id
                 Loaded(children, id, id?.let(source::stored), id?.let(source::apps).orEmpty())
             }
+            if (gen != loads.get()) return@guard // a newer load (another child chosen meanwhile) shows its own
             _state.update { it.copy(children = children, childId = id, stored = stored, reported = apps, loading = false, error = null) }
         }
     }

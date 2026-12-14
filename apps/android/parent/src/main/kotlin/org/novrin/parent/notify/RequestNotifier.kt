@@ -7,6 +7,13 @@ import org.novrin.parent.domain.Devices
 import org.novrin.parent.domain.Requests
 import java.io.File
 
+/**
+ * Whether a notification can be shown. Asking for POST_NOTIFICATIONS exists from Android 13 (API 33); below that it is
+ * never granted at runtime yet notifications are allowed unless the parent turned them, or the channel, off.
+ */
+fun mayNotify(sdkInt: Int, permissionGranted: Boolean, appEnabled: Boolean, channelEnabled: Boolean): Boolean =
+    appEnabled && channelEnabled && (sdkInt < 33 || permissionGranted)
+
 /** The ids of requests already notified, kept between checks. */
 interface NotifiedIds {
     fun load(): Set<String>

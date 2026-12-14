@@ -3,6 +3,7 @@ package org.novrin.parent.ui
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -13,6 +14,8 @@ import org.novrin.parent.data.DataSource
 import org.novrin.parent.domain.DataRules
 import org.novrin.parent.domain.ScheduleRules
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 private class FakeData : DataSource {
     var stored = mutableListOf(
@@ -132,5 +135,22 @@ class DataStateTest {
         assertEquals("The start time must be before the end time.", h.saveLimit(DataRules.Form("window", from = "18:00", to = "16:00")).errors["window"])
         assertEquals("Choose a day of the week.", h.saveLimit(DataRules.Form("weekday", limitMb = "5")).errors["weekday"])
         assertTrue(fake.saved.isEmpty())
+    }
+
+    @Test fun `a quick switch of child ends on the child chosen last, not on a slower earlier load`() = runBlocking {
+        val fake = FakeData()
+        val slow = CountDownLatch(1)
+        val source = object : DataSource by fake {
+            override fun rules(childId: String, network: String) = fake.rules(childId, network).also { if (childId == "ada") slow.await(5, TimeUnit.SECONDS) }
+        }
+        val h = DataScreenState(source, this, onSignedOut = {}, initialChildId = "tobi", io = Dispatchers.IO, today = { "2026-12-14" })
+        h.load()
+        val first = h.selectChild("ada")!!
+        yield() // its load starts and waits on the slow read
+        h.selectChild("tobi")!!.join()
+        slow.countDown()
+        first.join()
+        assertEquals("tobi", h.state.value.childId)
+        assertEquals(false, h.state.value.loading)
     }
 }

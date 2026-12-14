@@ -1,7 +1,9 @@
 package org.novrin.parent.data
 
+import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
 import okhttp3.OkHttpClient
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -15,8 +17,11 @@ import org.junit.jupiter.api.io.TempDir
 import org.novrin.parent.auth.AesGcmCipher
 import org.novrin.parent.auth.EncryptedFileSessionStore
 import org.novrin.parent.auth.Session
+import org.novrin.parent.auth.SessionStore
 import org.novrin.parent.auth.SignIn
 import java.io.File
+import java.security.KeyStoreException
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.crypto.KeyGenerator
 
 class SupabaseTest {
@@ -155,5 +160,42 @@ class SupabaseTest {
         server.close()
         val repo = HomeRepository(client(), JsonCache(File(dir, "cache"))) { now }
         assertThrows(java.io.IOException::class.java) { repo.load() }
+    }
+
+    @Test
+    fun `an instance holding a session another instance refreshed uses the saved one instead of signing out`() {
+        store.save(Session("a1", "r1", now / 1000 + 3600, "user-1"))
+        val refreshed = AtomicBoolean()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when {
+                // Refresh tokens work once: r1 gives a2/r2 the first time only.
+                request.url.encodedPath == "/auth/v1/token" ->
+                    if (request.body!!.utf8().contains("\"r1\"") && refreshed.compareAndSet(false, true)) ok(session("a2", "r2"))
+                    else status(400, """{"error_code":"refresh_token_already_used"}""")
+                request.headers["Authorization"] == "Bearer a2" -> ok("[]")
+                else -> status(401)
+            }
+        }
+        val worker = client()
+        val screens = client()
+        assertEquals("a1", screens.session()?.accessToken)
+
+        assertEquals("[]", worker.get("/rest/v1/child?select=id"))
+        val result = runCatching { screens.get("/rest/v1/child?select=id") }
+
+        assertEquals("[]", result.getOrNull(), "the second instance should use the saved session: $result")
+        assertEquals("r2", store.load()?.refreshToken, "the saved session must not be cleared")
+    }
+
+    @Test
+    fun `a sign-in that cannot be kept on this phone is a message, not a crash`() {
+        server.enqueue(ok(session("access-secret", "refresh-secret")))
+        val failing = object : SessionStore {
+            override fun load(): Session? = null
+            override fun save(session: Session) = throw KeyStoreException("keystore unavailable")
+            override fun clear() {}
+        }
+        val signIn = SignIn(Supabase(server.url("/").toString(), "pub-key", OkHttpClient(), failing) { now })
+        assertEquals(SignIn.Result.Error(SignIn.NOT_KEPT), signIn.verify("ada@example.com", "123456"))
     }
 }

@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.novrin.parent.OldWebView
 import org.novrin.parent.Tab
 import org.novrin.parent.auth.SignIn
 import org.novrin.parent.data.EnrolCode
@@ -22,7 +23,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     data class SignInState(val email: String? = null, val busy: Boolean = false, val error: String? = null)
     data class HomeState(val data: HomeData? = null, val loading: Boolean = false, val error: String? = null)
 
-    private val deps = AppDeps(app)
+    private val deps = AppDeps.get(app)
     private val supabase = deps.supabase
     private val cache = deps.cache
     private val home = deps.home
@@ -61,7 +62,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
-            val has = withContext(Dispatchers.IO) { supabase.session() != null }
+            val has = withContext(Dispatchers.IO) {
+                OldWebView.clearOnce(getApplication<Application>().dataDir, getApplication<Application>().noBackupFilesDir)
+                supabase.session() != null
+            }
             _signedIn.value = has
             if (has) refreshHome()
         }
@@ -136,7 +140,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (_signInState.value.busy) return
         _signInState.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
-            when (val r = withContext(Dispatchers.IO) { call() }) {
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    call()
+                } catch (_: Exception) {
+                    SignIn.Result.Error("Something went wrong. Please try again.")
+                }
+            }
+            when (val r = result) {
                 is SignIn.Result.Sent -> _signInState.value = SignInState(email = r.email)
                 is SignIn.Result.Error -> _signInState.update { it.copy(busy = false, error = r.message) }
                 SignIn.Result.SignedIn -> {

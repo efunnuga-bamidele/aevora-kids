@@ -41,10 +41,14 @@ class SignIn(private val supabase: Supabase) {
             Result.Error("That code did not work. It may be mistyped, used already or too old. Check the 6 digits, or ask for a new sign-in email.")
         } catch (_: IOException) {
             Result.Error(OFFLINE)
+        } catch (_: Exception) {
+            // Keeping the session failed (a Keystore error on this phone) or Supabase's answer could not be read.
+            Result.Error(NOT_KEPT)
         }
     }
 
     companion object {
+        const val NOT_KEPT = "Could not save your sign-in on this phone. Please try again."
         const val OFFLINE = "Novrin Parent can't reach the internet. Check your Wi-Fi or mobile data, then try again."
         private val EMAIL = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
         fun validEmail(email: String) = EMAIL.matches(email) && email.length <= 254

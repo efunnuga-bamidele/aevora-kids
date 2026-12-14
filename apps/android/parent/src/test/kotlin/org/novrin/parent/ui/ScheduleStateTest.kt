@@ -2,6 +2,7 @@ package org.novrin.parent.ui
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -11,6 +12,8 @@ import org.novrin.parent.data.ChildNameRow
 import org.novrin.parent.data.ScheduleSource
 import org.novrin.parent.domain.DeviceControls
 import org.novrin.parent.domain.ScheduleRules
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 private class FakeSchedule : ScheduleSource {
     var children = listOf(ChildNameRow("ada", "Ada"), ChildNameRow("tobi", "Tobi"))
@@ -132,5 +135,22 @@ class AppPickerStateTest {
         assertEquals("com.example.app" to null, AppPickerState(typed = " com.example.app ").typedPackage())
         assertEquals(null, AppPickerState(typed = "not a package").typedPackage().first)
         assertEquals("Novrin Kids always works. It can't be put in a category.", AppPickerState(typed = "org.novrin.kids").typedPackage().second)
+    }
+
+    @Test fun `a quick switch of child ends on the child chosen last, not on a slower earlier load`() = runBlocking {
+        val fake = FakeSchedule()
+        val slow = CountDownLatch(1)
+        val source = object : ScheduleSource by fake {
+            override fun stored(childId: String) = fake.stored.also { if (childId == "tobi") slow.await(5, TimeUnit.SECONDS) }
+        }
+        val h = ScheduleScreenState(source, this, onSignedOut = {}, initialChildId = "ada", io = Dispatchers.IO)
+        h.load()
+        val first = h.selectChild("tobi")!!
+        yield() // its load starts and waits on the slow read
+        h.selectChild("ada")!!.join()
+        slow.countDown()
+        first.join()
+        assertEquals("ada", h.state.value.childId)
+        assertEquals(false, h.state.value.loading)
     }
 }

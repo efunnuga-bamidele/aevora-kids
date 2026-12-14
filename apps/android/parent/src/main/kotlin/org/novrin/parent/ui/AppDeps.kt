@@ -19,8 +19,11 @@ import org.novrin.parent.data.Supabase
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-/** The app's one connection, session and cache, shared by every screen. Held by [AppViewModel]. */
-class AppDeps(app: Application) {
+/**
+ * The app's one connection, session and cache, shared by every screen and the background requests check. One per
+ * process ([get]): two would each keep their own copy of the session and could spend the same refresh token.
+ */
+class AppDeps private constructor(app: Application) {
     private val http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
     val supabase = Supabase(
         BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY, http,
@@ -36,4 +39,10 @@ class AppDeps(app: Application) {
     val requests = RequestsRepository(supabase, devices)
     val settings = SettingsRepository(supabase, devices)
     val curriculum = CurriculumRepository(supabase)
+
+    companion object {
+        @Volatile private var instance: AppDeps? = null
+
+        fun get(app: Application): AppDeps = instance ?: synchronized(this) { instance ?: AppDeps(app).also { instance = it } }
+    }
 }

@@ -109,21 +109,37 @@ class Supabase(
         return if (s.expiresAt * 1000 - nowMs() < REFRESH_MARGIN_MS) refresh(s) else s
     }
 
-    /** Swaps [stale]'s refresh token for a new session, unless another call already did. */
-    private fun refresh(stale: Session): Session = synchronized(lock) {
-        val current = session() ?: throw SignedOutException()
+    /**
+     * Swaps [stale]'s refresh token for a new session, unless someone already did. Supabase rotates refresh tokens (each
+     * works once), and the background requests check may have refreshed and saved first, so the stored session is
+     * re-read under one lock for the whole process before refreshing.
+     */
+    private fun refresh(stale: Session): Session = synchronized(REFRESH_LOCK) {
+        val current = reload() ?: throw SignedOutException()
         if (current.accessToken != stale.accessToken) return current
         val body = try {
             post("/auth/v1/token?grant_type=refresh_token", buildJsonObject { put("refresh_token", current.refreshToken) }, bearer = null)
         } catch (e: HttpException) {
             if (e.code == 400 || e.code == 401) {
-                store.clear()
-                cached = null
+                // Sign out only if the refused session is still the stored one; a newer one was saved meanwhile.
+                val now = reload()
+                if (now != null && now != current) return now
+                synchronized(lock) {
+                    store.clear()
+                    cached = null
+                }
                 throw SignedOutException()
             }
             throw e
         }
         keep(body)
+    }
+
+    /** Reads the stored session again, as another instance in this process may have saved a newer one. */
+    private fun reload(): Session? = synchronized(lock) {
+        cached = store.load()
+        loaded = true
+        cached
     }
 
     private fun keep(body: String): Session {
@@ -161,6 +177,9 @@ class Supabase(
     }
 
     private companion object {
+        /** Held across each refresh by every instance, so two never spend the same refresh token. */
+        val REFRESH_LOCK = Any()
+
         /** Refresh a minute before the access token ends, so a request never starts with a dying token. */
         const val REFRESH_MARGIN_MS = 60_000L
     }

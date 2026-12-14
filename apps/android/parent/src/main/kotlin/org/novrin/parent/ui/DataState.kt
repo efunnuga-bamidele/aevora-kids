@@ -18,6 +18,7 @@ import org.novrin.parent.domain.DataRules
 import org.novrin.parent.domain.ScheduleRules
 import org.novrin.parent.domain.ScheduleRules.Checked
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.CoroutineContext
 
 /**
@@ -67,6 +68,8 @@ class DataScreenState(
     }
 
     private val _state = MutableStateFlow(State(childId = initialChildId))
+    /** Counts loads: only the latest one may show its result, so a quick switch of child never ends on the old one. */
+    private val loads = AtomicInteger()
     val state: StateFlow<State> = _state.asStateFlow()
 
     fun refresh(): Job? {
@@ -82,8 +85,9 @@ class DataScreenState(
     }
 
     internal suspend fun load() {
+        val gen = loads.incrementAndGet()
         _state.update { it.copy(loading = true) }
-        guard({ e -> _state.update { it.copy(loading = false, error = e ?: "Something went wrong loading the data limits. Pull down to try again.") } }) {
+        guard({ e -> if (gen == loads.get()) _state.update { it.copy(loading = false, error = e ?: "Something went wrong loading the data limits. Pull down to try again.") } }) {
             val wanted = _state.value.childId
             val day = today()
             val loaded = withContext(io) {
@@ -98,6 +102,7 @@ class DataScreenState(
                 Triple(children, id, data)
             }
             val (children, id, data) = loaded
+            if (gen != loads.get()) return@guard // a newer load (another child chosen meanwhile) shows its own
             _state.update {
                 it.copy(
                     children = children, childId = id, rules = data?.rules ?: emptyList(), todayUsage = data?.today.orEmpty(),

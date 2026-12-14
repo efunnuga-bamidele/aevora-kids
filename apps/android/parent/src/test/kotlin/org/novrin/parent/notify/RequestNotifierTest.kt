@@ -1,6 +1,8 @@
 package org.novrin.parent.notify
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.novrin.parent.data.Decision
 import org.novrin.parent.data.RequestItem
@@ -42,5 +44,14 @@ class RequestNotifierTest {
         assertEquals(0, notifier(signedIn = false).run())
         assertEquals(0, loads)
         assertEquals(emptyList<Any>(), posted)
+    }
+
+    @Test fun `notifications need no permission below Android 13, need it from 13, and never show when turned off`() {
+        assertTrue(mayNotify(29, permissionGranted = false, appEnabled = true, channelEnabled = true))
+        assertTrue(mayNotify(32, permissionGranted = false, appEnabled = true, channelEnabled = true))
+        assertFalse(mayNotify(33, permissionGranted = false, appEnabled = true, channelEnabled = true))
+        assertTrue(mayNotify(33, permissionGranted = true, appEnabled = true, channelEnabled = true))
+        assertFalse(mayNotify(29, permissionGranted = false, appEnabled = false, channelEnabled = true))
+        assertFalse(mayNotify(34, permissionGranted = true, appEnabled = true, channelEnabled = false))
     }
 }

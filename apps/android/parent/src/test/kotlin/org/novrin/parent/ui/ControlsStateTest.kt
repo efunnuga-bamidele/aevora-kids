@@ -2,6 +2,7 @@ package org.novrin.parent.ui
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -11,6 +12,8 @@ import org.novrin.parent.data.ChildNameRow
 import org.novrin.parent.data.ControlsSource
 import org.novrin.parent.domain.DeviceControls
 import org.novrin.parent.domain.ScheduleRules
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 private class FakeControls : ControlsSource {
     var stored = Json.parseToJsonElement("""{"camera":false,"apps":{"com.a.b":"off"},"future_key":7}""") as JsonObject
@@ -73,5 +76,22 @@ class ControlsStateTest {
         val rows = DeviceControls.appRows(listOf(ScheduleRules.Reported("com.android.settings", "Settings", true)), c)
         assertEquals(listOf("com.p.p", "com.z.z", "Settings"), rows.map { it.name })
         assertEquals(listOf("on", "banned", "fun"), rows.map { it.pickerRow().category })
+    }
+
+    @Test fun `a quick switch of child ends on the child chosen last, not on a slower earlier load`() = runBlocking {
+        val fake = FakeControls()
+        val slow = CountDownLatch(1)
+        val source = object : ControlsSource by fake {
+            override fun deviceControls(childId: String) = fake.deviceControls(childId).also { if (childId == "ada") slow.await(5, TimeUnit.SECONDS) }
+        }
+        val h = ControlsScreenState(source, this, onSignedOut = {}, initialChildId = "tobi", io = Dispatchers.IO)
+        h.load()
+        val first = h.selectChild("ada")!!
+        yield() // its load starts and waits on the slow read
+        h.selectChild("tobi")!!.join()
+        slow.countDown()
+        first.join()
+        assertEquals("tobi", h.state.value.childId)
+        assertEquals(false, h.state.value.loading)
     }
 }
