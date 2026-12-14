@@ -145,15 +145,17 @@ private fun MainScreen(vm: AppViewModel) {
     val requestsState by vm.requests.state.collectAsState()
     val homeState by vm.homeState.collectAsState()
     val controls by vm.controls.collectAsState()
+    val morePage by vm.morePage.collectAsState()
     BackHandler(enabled = device == null && schedule != null) { vm.closeSchedule() }
     BackHandler(enabled = device == null && schedule == null && controls != null) { vm.closeControls() }
+    BackHandler(enabled = device == null && schedule == null && controls == null && morePage != null) { vm.closeMorePage() }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             NavigationBar {
                 for (t in Tab.entries) {
                     NavigationBarItem(
-                        selected = t == tab && device == null && schedule == null && controls == null, onClick = { vm.select(t) },
+                        selected = t == tab && device == null && schedule == null && controls == null && morePage == null, onClick = { vm.select(t) },
                         icon = {
                             val waiting = if (t == Tab.REQUESTS) requestsState.page?.pending?.size ?: homeState.data?.let { (it as? HomeData.Family)?.pending?.size } ?: 0 else 0
                             if (waiting > 0) BadgedBox(badge = { Badge { Text("$waiting") } }) { Icon(Icons.of(t), contentDescription = null) }
@@ -173,6 +175,7 @@ private fun MainScreen(vm: AppViewModel) {
             }
             schedule?.let { ScheduleScreen(it, vm::closeSchedule); return@Box }
             controls?.let { ControlsScreen(it, vm::closeControls); return@Box }
+            morePage?.let { MorePageScreen(it, vm::closeMorePage); return@Box }
             when (tab) {
                 Tab.HOME -> HomeScreen(vm)
                 Tab.DEVICES -> DevicesScreen(vm.devices, vm::openDevice)
@@ -368,11 +371,11 @@ private fun MoreScreen(vm: AppViewModel) {
     val context = LocalContext.current
     fun site(path: String): () -> Unit = { openInBrowser(context, "https://${Links.SITE_HOST}$path") }
     val links = listOf(
-        Triple("Curriculum", "What each child is learning this term", site("/curriculum")),
+        Triple("Curriculum", "What each child is learning this term", { vm.openCurriculum() }),
         Triple("Data limits", "Mobile data allowance per child", site("/data")),
         Triple("Phone controls", "Apps, installing, camera and safe browsing", { vm.openControls() }),
         Triple("Schedule and apps", "Bedtime, school times, fun time and app categories", { vm.openSchedule() }),
-        Triple("Settings", "Parent numbers and SMS commands", site("/settings")),
+        Triple("Settings", "Parent numbers and SMS commands", { vm.openSettings() }),
     )
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("More", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)

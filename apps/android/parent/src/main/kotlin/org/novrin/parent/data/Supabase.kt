@@ -15,7 +15,7 @@ import org.novrin.parent.auth.Session
 import org.novrin.parent.auth.SessionStore
 import java.io.IOException
 
-/** A non-2xx answer. [errorCode] is Supabase Auth's error_code, such as over_email_send_rate_limit. */
+/** A non-2xx answer. [errorCode] is Supabase Auth's error_code, such as over_email_send_rate_limit, or else PostgREST's code, such as 23505. */
 class HttpException(val code: Int, val errorCode: String?) : IOException("HTTP $code${errorCode?.let { " ($it)" } ?: ""}")
 
 /** No session, or Supabase refused to refresh it: the parent has to sign in again. */
@@ -153,7 +153,7 @@ class Supabase(
         http.newCall(builder.build()).execute().use { r ->
             val text = r.body.string()
             if (!r.isSuccessful) {
-                val code = runCatching { json.parseToJsonElement(text).jsonObject["error_code"]?.jsonPrimitive?.content }.getOrNull()
+                val code = runCatching { json.parseToJsonElement(text).jsonObject.let { it["error_code"] ?: it["code"] }?.jsonPrimitive?.content }.getOrNull()
                 throw HttpException(r.code, code)
             }
             return text
