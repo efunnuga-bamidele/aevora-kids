@@ -89,6 +89,8 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
+    // The background check for new requests (notify/RequestsWorker.kt).
+    implementation(libs.androidx.work.runtime.ktx)
     // The shared rules (docs/specs/SHARED_RULES.md): command signing and HOTP/TOTP, the same code the phones verify with.
     implementation(project(":rules"))
 

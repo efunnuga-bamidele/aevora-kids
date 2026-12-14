@@ -10,6 +10,7 @@ import org.novrin.parent.data.ChildrenRepository
 import org.novrin.parent.data.DevicesRepository
 import org.novrin.parent.data.HomeRepository
 import org.novrin.parent.data.JsonCache
+import org.novrin.parent.data.RequestsRepository
 import org.novrin.parent.data.ScheduleRepository
 import org.novrin.parent.data.Supabase
 import java.io.File
@@ -28,4 +29,5 @@ class AppDeps(app: Application) {
     val devices = DevicesRepository(supabase, cache)
     val schedule = ScheduleRepository(supabase, devices)
     val children = ChildrenRepository(supabase, cache)
+    val requests = RequestsRepository(supabase, devices)
 }

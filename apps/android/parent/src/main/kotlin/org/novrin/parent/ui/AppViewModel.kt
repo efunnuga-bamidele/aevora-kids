@@ -32,6 +32,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val devices = DevicesListState(deps.devices, viewModelScope, ::forgetEverything, onCreated = { openDevice(it.deviceId, it) })
     /** The Children tab. */
     val children = ChildrenState(deps.children, viewModelScope, ::forgetEverything)
+    /** The Requests tab. */
+    val requests = RequestsState(deps.requests, viewModelScope, ::forgetEverything)
     private val _device = MutableStateFlow<DeviceScreenState?>(null)
     /** The device page on top of the tabs, or null. */
     val device: StateFlow<DeviceScreenState?> = _device.asStateFlow()
@@ -159,6 +161,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _controls.value = null
         devices.reset()
         children.reset()
+        requests.reset()
         _signInState.value = SignInState()
         _tab.value = Tab.HOME
         _signedIn.value = false

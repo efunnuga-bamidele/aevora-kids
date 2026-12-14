@@ -24,6 +24,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -140,6 +142,8 @@ private fun MainScreen(vm: AppViewModel) {
     val device by vm.device.collectAsState()
     val schedule by vm.schedule.collectAsState()
     BackHandler(enabled = device != null) { vm.closeDevice() }
+    val requestsState by vm.requests.state.collectAsState()
+    val homeState by vm.homeState.collectAsState()
     val controls by vm.controls.collectAsState()
     BackHandler(enabled = device == null && schedule != null) { vm.closeSchedule() }
     BackHandler(enabled = device == null && schedule == null && controls != null) { vm.closeControls() }
@@ -150,7 +154,12 @@ private fun MainScreen(vm: AppViewModel) {
                 for (t in Tab.entries) {
                     NavigationBarItem(
                         selected = t == tab && device == null && schedule == null && controls == null, onClick = { vm.select(t) },
-                        icon = { Icon(Icons.of(t), contentDescription = null) }, label = { Text(t.label) },
+                        icon = {
+                            val waiting = if (t == Tab.REQUESTS) requestsState.page?.pending?.size ?: homeState.data?.let { (it as? HomeData.Family)?.pending?.size } ?: 0 else 0
+                            if (waiting > 0) BadgedBox(badge = { Badge { Text("$waiting") } }) { Icon(Icons.of(t), contentDescription = null) }
+                            else Icon(Icons.of(t), contentDescription = null)
+                        },
+                        label = { Text(t.label) },
                     )
                 }
             }
@@ -168,12 +177,8 @@ private fun MainScreen(vm: AppViewModel) {
                 Tab.HOME -> HomeScreen(vm)
                 Tab.DEVICES -> DevicesScreen(vm.devices, vm::openDevice)
                 Tab.CHILDREN -> ChildrenScreen(vm.children, vm::openDevice, onOpenSchedule = { vm.openSchedule(it) }, onOpenControls = { vm.openControls(it) })
-                Tab.MORE -> ComingSoon(tab) {
-                    Button({ vm.openSchedule() }, Modifier.fillMaxWidth().height(52.dp)) { Text("Schedule and apps") }
-                    Button({ vm.openControls() }, Modifier.fillMaxWidth().height(52.dp)) { Text("Phone controls") }
-                    OutlinedButton({ vm.signOut() }, Modifier.fillMaxWidth().height(52.dp)) { Text("Sign out") }
-                    Text("Novrin Parent ${BuildConfig.VERSION_NAME}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                Tab.REQUESTS -> RequestsScreen(vm.requests)
+                Tab.MORE -> MoreScreen(vm)
                 else -> ComingSoon(tab)
             }
         }
@@ -354,5 +359,33 @@ internal fun AppCard(modifier: Modifier = Modifier, content: @Composable () -> U
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
+    }
+}
+
+/** The website's More page: the sections that do not fit in the tab bar. Pages not yet in the app open on the website. */
+@Composable
+private fun MoreScreen(vm: AppViewModel) {
+    val context = LocalContext.current
+    fun site(path: String): () -> Unit = { openInBrowser(context, "https://${Links.SITE_HOST}$path") }
+    val links = listOf(
+        Triple("Curriculum", "What each child is learning this term", site("/curriculum")),
+        Triple("Data limits", "Mobile data allowance per child", site("/data")),
+        Triple("Phone controls", "Apps, installing, camera and safe browsing", { vm.openControls() }),
+        Triple("Schedule and apps", "Bedtime, school times, fun time and app categories", { vm.openSchedule() }),
+        Triple("Settings", "Parent numbers and SMS commands", site("/settings")),
+    )
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text("More", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        AppCard {
+            links.forEachIndexed { i, (label, hint, onClick) ->
+                if (i > 0) HorizontalDivider()
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(vertical = 6.dp)) {
+                    Text(label, fontWeight = FontWeight.SemiBold)
+                    Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        OutlinedButton({ vm.signOut() }, Modifier.fillMaxWidth().height(52.dp)) { Text("Sign out") }
+        Text("Novrin Parent ${BuildConfig.VERSION_NAME}", color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

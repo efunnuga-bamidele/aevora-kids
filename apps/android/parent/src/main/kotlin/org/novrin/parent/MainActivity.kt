@@ -9,6 +9,7 @@ import androidx.activity.viewModels
 import org.novrin.parent.ui.AppViewModel
 import org.novrin.parent.ui.NovrinApp
 import org.novrin.parent.ui.NovrinTheme
+import org.novrin.parent.notify.RequestsWorker
 import org.novrin.parent.update.Updater
 
 /** Novrin Parent: the native app (docs/specs/PARENT_NATIVE.md). A link to the website opens its tab here. */
@@ -23,6 +24,7 @@ class MainActivity : ComponentActivity() {
         setContent { NovrinTheme { NovrinApp(vm) } }
         updater = Updater(this)
         updater.checkOnLaunch()
+        RequestsWorker.schedule(this)
     }
 
     override fun onNewIntent(intent: Intent) {

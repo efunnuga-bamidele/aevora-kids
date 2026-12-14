@@ -1,0 +1,110 @@
+package org.novrin.parent.data
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.novrin.parent.auth.SignIn
+import org.novrin.parent.domain.Requests
+import java.io.IOException
+import java.time.Instant
+
+@Serializable data class RequestItem(
+    val id: String,
+    @SerialName("child_id") val childId: String,
+    val kind: String,
+    val detail: JsonObject? = null,
+    val status: String = "pending",
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("decided_at") val decidedAt: String? = null,
+)
+
+/** The Requests tab: what is waiting (oldest first), the last 20 decided, and each child's name. */
+data class RequestsPage(val names: Map<String, String>, val pending: List<RequestItem>, val decided: List<RequestItem>)
+
+/** A decision's result: the website's notice words, and whether it is an error. */
+data class Decision(val message: String, val error: Boolean)
+
+/** What the Requests tab and the background check read and do; [RequestsRepository] in the app, a fake in tests. */
+interface RequestsSource {
+    fun load(): RequestsPage
+    fun decide(id: String, approve: Boolean): Decision
+}
+
+@Serializable private data class DecidedRow(@SerialName("child_id") val childId: String, val kind: String, val detail: JsonObject? = null)
+@Serializable private data class ParentIdRow(val id: String)
+@Serializable private data class ActiveDeviceRow(val id: String)
+
+/** The website's Requests page and its decideRequest action (apps/parent/app/(app)/requests), with the parent's own session. */
+class RequestsRepository(
+    private val supabase: Supabase,
+    private val devices: DevicesSource,
+    private val nowMs: () -> Long = System::currentTimeMillis,
+) : RequestsSource {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    override fun load(): RequestsPage {
+        val children = json.decodeFromString<List<ChildNameRow>>(supabase.get("/rest/v1/child?select=id,name"))
+        val pending = json.decodeFromString<List<RequestItem>>(
+            supabase.get("/rest/v1/request?select=id,child_id,kind,detail,created_at&status=eq.pending&order=created_at"),
+        )
+        val decided = json.decodeFromString<List<RequestItem>>(
+            supabase.get("/rest/v1/request?select=id,child_id,kind,detail,status,created_at,decided_at&status=neq.pending&order=decided_at.desc&limit=20"),
+        )
+        return RequestsPage(children.associate { it.id to it.name }, pending, decided)
+    }
+
+    /**
+     * Records the decision on a still-pending request only (a double tap or a second parent cannot decide it twice).
+     * Approving more_time / more_data then sends bonus / data add to each active device of the child; if any fails the
+     * request goes back to pending so the parent can try again.
+     */
+    override fun decide(id: String, approve: Boolean): Decision = try {
+        val userId = supabase.session()?.userId ?: throw SignedOutException()
+        val parent = json.decodeFromString<List<ParentIdRow>>(supabase.get("/rest/v1/parent?select=id&auth_user_id=eq.$userId")).firstOrNull()
+            ?: return Decision(Requests.ERROR, true)
+        val body = buildJsonObject {
+            put("status", if (approve) "approved" else "denied")
+            put("decided_by", parent.id)
+            put("decided_at", Instant.ofEpochMilli(nowMs()).toString())
+        }
+        val row = json.decodeFromString<List<DecidedRow>>(
+            supabase.patch("/rest/v1/request?id=eq.$id&status=eq.pending&select=child_id,kind,detail", body.toString(), prefer = "return=representation"),
+        ).firstOrNull()
+        when {
+            row == null -> Decision(Requests.ALREADY, false)
+            !approve -> Decision(Requests.DENIED, false)
+            else -> {
+                val cmd = Requests.approvalCommand(row.kind, row.detail)
+                if (cmd == null || sendToActive(row.childId, cmd)) {
+                    Decision(Requests.APPROVED, false)
+                } else {
+                    val back = buildJsonObject { put("status", "pending"); put("decided_by", JsonNull); put("decided_at", JsonNull) }
+                    supabase.patch("/rest/v1/request?id=eq.$id&status=eq.approved", back.toString(), prefer = "return=minimal")
+                    Decision(Requests.SEND_FAILED, true)
+                }
+            }
+        }
+    } catch (e: SignedOutException) {
+        throw e
+    } catch (_: HttpException) {
+        Decision(Requests.ERROR, true)
+    } catch (_: IOException) {
+        Decision(SignIn.OFFLINE, true)
+    } catch (_: IllegalArgumentException) {
+        Decision(Requests.ERROR, true)
+    }
+
+    /** True when every active device of the child got the command (or it has none). Every device is tried. */
+    private fun sendToActive(childId: String, cmd: Requests.Command): Boolean = try {
+        json.decodeFromString<List<ActiveDeviceRow>>(supabase.get("/rest/v1/device?select=id&child_id=eq.$childId&owner_status=eq.active"))
+            .map { devices.sendCommand(it.id, cmd.kind, cmd.input) is Outcome.Done }.all { it }
+    } catch (e: SignedOutException) {
+        throw e
+    } catch (_: Exception) {
+        false
+    }
+}
