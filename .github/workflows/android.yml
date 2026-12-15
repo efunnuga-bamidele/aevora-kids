@@ -73,7 +73,9 @@ jobs:
           aapt2=$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort -V | tail -n 1)
           manifest=$("$aapt2" dump xmltree --file AndroidManifest.xml "$apk")
           status=0
-          for want in 'package="org.novrin.parent"' 'autoVerify\(0x[0-9a-f]+\)=true' \
+          # The debug build is the side-by-side test copy (package org.novrin.parent.test); the release package is
+          # checked in the release check below.
+          for want in 'package="org.novrin.parent.test"' 'autoVerify\(0x[0-9a-f]+\)=true' \
             'host\(0x[0-9a-f]+\)="novrin-parent.vercel.app"' 'name\(0x[0-9a-f]+\)="org.novrin.parent.MainActivity"'; do
             if line=$(printf '%s\n' "$manifest" | grep -E -m1 "$want"); then
               echo "found: $(echo $line)"
@@ -137,6 +139,9 @@ jobs:
         run: |
           parent=parent/build/outputs/apk/release/parent-release.apk
           kids=app/build/outputs/apk/release/app-release.apk
+          aapt2=$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort -V | tail -n 1)
+          "$aapt2" dump badging "$parent" | grep -E "^package: name='org\.novrin\.parent' " \
+            || { echo "::error title=Novrin Parent package::release APK is not org.novrin.parent"; exit 1; }
           ../../scripts/android-parent-release-asset.sh "$parent" "$kids" v0.0.0-smoke "$RUNNER_TEMP/assets"
           (cd "$RUNNER_TEMP/assets" && sha256sum -c SHA256SUMS-android.txt)
           grep -q ' NovrinParent-Android-v0.0.0-smoke.apk$' "$RUNNER_TEMP/assets/SHA256SUMS-android.txt"

@@ -50,6 +50,14 @@ android {
             if (releaseKeystore != null) {
                 signingConfig = signingConfigs.getByName("release")
             }
+            buildConfigField("boolean", "SELF_UPDATE", "true")
+        }
+        // The test copy: its own package and name ("Novrin Parent (test)", src/debug/res), so it installs next to
+        // the released app instead of over it, and no self-update, so it never offers the release APK.
+        debug {
+            applicationIdSuffix = ".test"
+            versionNameSuffix = "-test"
+            buildConfigField("boolean", "SELF_UPDATE", "false")
         }
     }
 

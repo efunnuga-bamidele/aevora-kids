@@ -48,6 +48,7 @@ class Updater(private val activity: Activity) {
     private var downloading = false
 
     fun checkOnLaunch() {
+        if (!BuildConfig.SELF_UPDATE) return
         val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         val since = now - prefs.getLong(KEY_LAST_CHECK, 0)
