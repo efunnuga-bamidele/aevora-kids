@@ -182,7 +182,7 @@ private fun MainScreen(vm: AppViewModel) {
             when (tab) {
                 Tab.HOME -> HomeScreen(vm)
                 Tab.DEVICES -> DevicesScreen(vm.devices, vm::openDevice)
-                Tab.CHILDREN -> ChildrenScreen(vm.children, vm::openDevice, onOpenSchedule = { vm.openSchedule(it) }, onOpenControls = { vm.openControls(it) }, onOpenData = { vm.openData(it) })
+                Tab.CHILDREN -> ChildrenScreen(vm.children, vm::openDevice, onAddDevice = { vm.addDeviceFor(it) }, onOpenSchedule = { vm.openSchedule(it) }, onOpenControls = { vm.openControls(it) }, onOpenData = { vm.openData(it) })
                 Tab.REQUESTS -> RequestsScreen(vm.requests)
                 Tab.MORE -> MoreScreen(vm)
                 else -> ComingSoon(tab)

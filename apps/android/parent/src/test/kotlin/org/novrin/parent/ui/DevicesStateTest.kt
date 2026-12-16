@@ -113,6 +113,33 @@ class DevicesStateTest {
         assertFalse(holder.state.value.addOpen)
     }
 
+    @Test fun `add a device from a child's page opens the dialog with that child chosen and adds for them`() = runBlocking {
+        val fake = FakeDevices().apply { list = list.copy(children = listOf(ada, tobi)) }
+        val opened = mutableListOf<String>()
+        val holder = DevicesListState(fake, this, onSignedOut = {}, onCreated = { opened += it.deviceId }, io = Dispatchers.Unconfined)
+        holder.refresh()!!.join()
+
+        holder.openAdd("tobi")
+        assertTrue(holder.state.value.addOpen)
+        assertEquals("tobi", holder.state.value.addChildId)
+
+        holder.addDevice(holder.state.value.addChildId, "android")!!.join()
+
+        assertEquals(listOf(tobi to "android"), fake.added)
+        assertEquals(listOf("new-device"), opened, "the set-up code is shown on the new device's page, as from the Devices tab")
+        assertFalse(holder.state.value.addOpen)
+        assertNull(holder.state.value.addChildId)
+    }
+
+    @Test fun `the Devices tab's own Add a device starts with no child chosen, and closing forgets the chosen child`() {
+        val holder = DevicesListState(FakeDevices(), kotlinx.coroutines.CoroutineScope(Dispatchers.Unconfined), onSignedOut = {}, onCreated = {}, io = Dispatchers.Unconfined)
+        holder.openAdd("ada")
+        holder.closeAdd()
+        assertNull(holder.state.value.addChildId)
+        holder.openAdd()
+        assertNull(holder.state.value.addChildId)
+    }
+
     @Test fun `add a device without a child chosen asks for one and calls nothing`() = runBlocking {
         val fake = FakeDevices().apply { list = list.copy(children = listOf(ada, tobi)) }
         val holder = DevicesListState(fake, this, onSignedOut = {}, onCreated = {}, io = Dispatchers.Unconfined)

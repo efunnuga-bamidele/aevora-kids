@@ -88,6 +88,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    /** "Add a device" from a child's page: the Devices tab with its add dialog open and [childId] chosen. */
+    fun addDeviceFor(childId: String) {
+        select(Tab.DEVICES)
+        devices.openAdd(childId)
+    }
+
     fun closeDevice() {
         _device.value = null
     }
