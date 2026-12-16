@@ -16,24 +16,71 @@ const supabase = {
 };
 vi.mock("@/lib/dal", () => ({ requireParent: async () => ({ supabase, parent: { id: "p1" } }) }));
 const issue = vi.fn();
-vi.mock("@/lib/issue-command", () => ({ issueToActiveDevices: (...a: unknown[]) => issue(...a) }));
+// The child's active phones; a phone in `failing` cannot be sent the command. `sends` records each phone that was tried.
+let phones: string[];
+const failing = new Set<string>();
+const sends: string[] = [];
+const tryPhones = (skip: readonly string[]) => {
+  const todo = phones.filter((p) => !skip.includes(p));
+  sends.push(...todo);
+  const sent = todo.filter((p) => !failing.has(p));
+  return { ok: sent.length === todo.length, sent };
+};
+vi.mock("@/lib/issue-command", () => ({
+  issueToActiveDevices: async (...a: unknown[]) => (issue(...a), tryPhones([]).ok),
+  issueToActiveDevicesExcept: async (...a: unknown[]) => (issue(...a), tryPhones(a[4] as string[])),
+}));
 
 const { decideRequest } = await import("@/app/(app)/requests/actions");
 const form = () => { const f = new FormData(); f.append("id", "123e4567-e89b-12d3-a456-426614174000"); f.append("decision", "approve"); return f; };
 
 describe("decideRequest", () => {
-  beforeEach(() => { updates.length = 0; redirect.mockClear(); issue.mockReset(); decided = { child_id: "c1", kind: "more_time", detail: { minutes: 30 } }; });
+  beforeEach(() => {
+    updates.length = 0; redirect.mockClear(); issue.mockReset(); sends.length = 0; failing.clear(); phones = ["d1"];
+    decided = { child_id: "c1", kind: "more_time", detail: { minutes: 30 } };
+  });
 
   it("puts the request back to pending when the bonus could not be queued", async () => {
-    issue.mockResolvedValue(false);
+    failing.add("d1");
     await expect(decideRequest(form())).rejects.toThrow("REDIRECT /requests?notice=send_failed");
-    expect(updates.at(-1)).toEqual({ status: "pending", decided_by: null, decided_at: null });
+    expect(updates.at(-1)).toEqual({ status: "pending", decided_by: null, decided_at: null, detail: { minutes: 30, sent_to: [] } });
   });
 
   it("keeps the approval when the bonus was queued", async () => {
-    issue.mockResolvedValue(true);
     await expect(decideRequest(form())).rejects.toThrow("REDIRECT /requests?notice=approved");
-    expect(issue).toHaveBeenCalledWith(supabase, ["c1"], "bonus", { minutes: 30 });
+    expect(issue.mock.calls[0].slice(0, 4)).toEqual([supabase, ["c1"], "bonus", { minutes: 30 }]);
+    expect(updates).toHaveLength(1);
+  });
+
+  it("trying again after one of two phones failed sends the bonus only to the phone that missed it", async () => {
+    phones = ["d1", "d2"];
+    failing.add("d2");
+    decided = { child_id: "c1", kind: "more_time", detail: { minutes: 45, reason: "maths" } };
+    await expect(decideRequest(form())).rejects.toThrow("REDIRECT /requests?notice=send_failed");
+    const back = updates.at(-1)!;
+    expect(back).toEqual({ status: "pending", decided_by: null, decided_at: null, detail: { minutes: 45, reason: "maths", sent_to: ["d1"] } });
+
+    // The parent taps Approve again; d2 is reachable now. The row comes back with what was written above.
+    failing.clear(); sends.length = 0;
+    decided = { child_id: "c1", kind: "more_time", detail: back.detail };
+    await expect(decideRequest(form())).rejects.toThrow("REDIRECT /requests?notice=approved");
+    expect(sends).toEqual(["d2"]);
+  });
+
+  it("a second failure keeps the phones that got it before and adds the ones that got it now", async () => {
+    phones = ["d1", "d2", "d3"];
+    failing.add("d3");
+    decided = { child_id: "c1", kind: "more_data", detail: { mb: 100, sent_to: ["d1"] } };
+    await expect(decideRequest(form())).rejects.toThrow("REDIRECT /requests?notice=send_failed");
+    expect(sends).toEqual(["d2", "d3"]);
+    expect(updates.at(-1)).toMatchObject({ status: "pending", detail: { mb: 100, sent_to: ["d1", "d2"] } });
+  });
+
+  it("when every phone already got it, approving again just approves", async () => {
+    phones = ["d1", "d2"];
+    decided = { child_id: "c1", kind: "more_time", detail: { sent_to: ["d1", "d2"] } };
+    await expect(decideRequest(form())).rejects.toThrow("REDIRECT /requests?notice=approved");
+    expect(sends).toEqual([]);
     expect(updates).toHaveLength(1);
   });
 });

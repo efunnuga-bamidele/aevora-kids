@@ -3,8 +3,10 @@ package org.novrin.parent.data
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.novrin.parent.auth.SignIn
@@ -59,8 +61,10 @@ class RequestsRepository(
 
     /**
      * Records the decision on a still-pending request only (a double tap or a second parent cannot decide it twice).
-     * Approving more_time / more_data then sends bonus / data add to each active device of the child; if any fails the
-     * request goes back to pending so the parent can try again.
+     * Approving more_time / more_data then sends bonus / data add to each active device of the child that has not had it
+     * yet; if any fails the request goes back to pending so the parent can try again, with the devices that did get it
+     * recorded in detail.sent_to so trying again does not send them a second bonus. Keep in step with the website's
+     * decideRequest (apps/parent/app/(app)/requests/actions.ts).
      */
     override fun decide(id: String, approve: Boolean): Decision = try {
         val userId = supabase.session()?.userId ?: throw SignedOutException()
@@ -79,10 +83,16 @@ class RequestsRepository(
             !approve -> Decision(Requests.DENIED, false)
             else -> {
                 val cmd = Requests.approvalCommand(row.kind, row.detail)
-                if (cmd == null || sendToActive(row.childId, cmd)) {
+                val already = Requests.sentTo(row.detail)
+                val sent = if (cmd == null) null else sendToActive(row.childId, cmd, already)
+                if (sent == null || sent.ok) {
                     Decision(Requests.APPROVED, false)
                 } else {
-                    val back = buildJsonObject { put("status", "pending"); put("decided_by", JsonNull); put("decided_at", JsonNull) }
+                    val sentTo = JsonArray((already + sent.done).distinct().map(::JsonPrimitive))
+                    val back = buildJsonObject {
+                        put("status", "pending"); put("decided_by", JsonNull); put("decided_at", JsonNull)
+                        put("detail", JsonObject(row.detail.orEmpty() + (Requests.SENT_TO to sentTo)))
+                    }
                     supabase.patch("/rest/v1/request?id=eq.$id&status=eq.approved", back.toString(), prefer = "return=minimal")
                     Decision(Requests.SEND_FAILED, true)
                 }
@@ -98,13 +108,18 @@ class RequestsRepository(
         Decision(Requests.ERROR, true)
     }
 
-    /** True when every active device of the child got the command (or it has none). Every device is tried. */
-    private fun sendToActive(childId: String, cmd: Requests.Command): Boolean = try {
-        json.decodeFromString<List<ActiveDeviceRow>>(supabase.get("/rest/v1/device?select=id&child_id=eq.$childId&owner_status=eq.active"))
-            .map { devices.sendCommand(it.id, cmd.kind, cmd.input) is Outcome.Done }.all { it }
+    /** What [sendToActive] did: [ok] when every device it tried got the command, [done] the ids that got it. */
+    private class Sent(val ok: Boolean, val done: List<String>)
+
+    /** Sends the command to every active device of the child not in [skip] (none left is fine). Every device is tried. */
+    private fun sendToActive(childId: String, cmd: Requests.Command, skip: List<String>): Sent = try {
+        val ids = json.decodeFromString<List<ActiveDeviceRow>>(supabase.get("/rest/v1/device?select=id&child_id=eq.$childId&owner_status=eq.active"))
+            .map { it.id }.filterNot { it in skip }
+        val done = ids.filter { devices.sendCommand(it, cmd.kind, cmd.input) is Outcome.Done }
+        Sent(done.size == ids.size, done)
     } catch (e: SignedOutException) {
         throw e
     } catch (_: Exception) {
-        false
+        Sent(false, emptyList())
     }
 }

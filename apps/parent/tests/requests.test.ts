@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { approvalCommand, describeDetail, kindLabel, parseDecision, timeAgo } from "@/lib/requests";
-import { issueCommand, issueToActiveDevices } from "@/lib/issue-command";
+import { approvalCommand, describeDetail, kindLabel, parseDecision, sentTo, timeAgo } from "@/lib/requests";
+import { issueCommand, issueToActiveDevices, issueToActiveDevicesExcept } from "@/lib/issue-command";
 import { commandSignature } from "../../../shared/reference/rules.mjs";
 import { changed, noticeFor } from "@/lib/notices";
 
@@ -48,6 +48,16 @@ describe("request wording", () => {
     expect(describeDetail("reply_whatsapp", { contact: "Aunty Bisi" })).toBe("to Aunty Bisi");
   });
 
+  it("never shows the devices an approval already reached, and they do not change the command", () => {
+    const d = { minutes: 20, reason: "Finished my maths", sent_to: ["dev-a1", "dev-b2"] };
+    expect(describeDetail("more_time", d)).toBe("20 minutes · “Finished my maths”");
+    expect(approvalCommand("more_time", d)).toEqual(approvalCommand("more_time", { minutes: 20 }));
+    expect(describeDetail("skip_topic", { sent_to: ["dev-a1"] })).toBe("");
+    expect(sentTo({ sent_to: ["d1", 3, null, "d2"] })).toEqual(["d1", "d2"]);
+    expect(sentTo({ sent_to: "d1" })).toEqual([]);
+    expect(sentTo(null)).toEqual([]);
+  });
+
   it("says how long ago", () => {
     const now = new Date("2026-12-13T12:00:00Z");
     expect(timeAgo("2026-12-13T11:59:30Z", now)).toBe("just now");
@@ -88,6 +98,14 @@ describe("issueToActiveDevices", () => {
   it("is fine with no active devices, and false when the lookup fails", async () => {
     await expect(issueToActiveDevices(fake({ data: [], error: null }).client, ["c1"], "bonus", { minutes: 30 })).resolves.toBe(true);
     await expect(issueToActiveDevices(fake({ data: null, error: { message: "x" } }).client, ["c1"], "bonus", { minutes: 30 })).resolves.toBe(false);
+  });
+
+  it("skips the devices it is told to, and tries only the rest", async () => {
+    const { client, calls } = fake({ data: [{ id: "dev-1" }, { id: "dev-2" }], error: null });
+    await expect(issueToActiveDevicesExcept(client, ["c1"], "bonus", { minutes: 30 }, ["dev-1"])).resolves.toEqual({ ok: false, sent: [] });
+    expect(calls.filter((c) => c[0] === "eq" && c[1] === "device_id")).toEqual([["eq", "device_id", "dev-2"]]);
+    const all = fake({ data: [{ id: "dev-1" }], error: null });
+    await expect(issueToActiveDevicesExcept(all.client, ["c1"], "bonus", { minutes: 30 }, ["dev-1"])).resolves.toEqual({ ok: true, sent: [] });
   });
 });
 
