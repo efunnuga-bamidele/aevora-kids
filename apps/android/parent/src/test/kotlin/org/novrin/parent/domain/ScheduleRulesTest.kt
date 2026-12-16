@@ -135,6 +135,20 @@ class ScheduleRulesTest {
         assertEquals("modes" to j("""{"slots":[$schoolJson]}"""), patch(Stored(modes = j("""{"slots":[$schoolJson]}""")), Change.RemoveSlot(bedtime)))
     }
 
+    @Test fun `editing a slot keeps it in its place, or appends it when the old one is gone`() {
+        val free = Slot("free", listOf(6, 7), "10:00", "12:00")
+        val freeJson = """{"kind":"free","days":[6,7],"from":"10:00","to":"12:00"}"""
+        val three = Stored(modes = j("""{"slots":[$bedtimeJson,$schoolJson,$freeJson],"x":1}"""))
+        val edited = Slot("bedtime", listOf(6), "22:00", "07:00")
+        val editedJson = """{"kind":"bedtime","days":[6],"from":"22:00","to":"07:00"}"""
+        assertEquals("modes" to j("""{"slots":[$editedJson,$schoolJson,$freeJson],"x":1}"""), patch(three, Change.ReplaceSlot(bedtime, edited)))
+        assertEquals("modes" to j("""{"slots":[$schoolJson,$editedJson]}"""),
+            patch(Stored(modes = j("""{"slots":[$schoolJson]}""")), Change.ReplaceSlot(bedtime, edited)))
+        val fullSlots = Stored(modes = j("""{"slots":[${List(ScheduleRules.MAX_SLOTS) { schoolJson }.joinToString(",")}]}"""))
+        assertTrue(ScheduleRules.patch(fullSlots, Change.ReplaceSlot(school, edited)) is Checked.Ok, "editing a slot when full is allowed")
+        assertTrue(ScheduleRules.patch(fullSlots, Change.ReplaceSlot(bedtime, edited)) is Checked.Errors, "a missing old slot is an add, refused when full")
+    }
+
     @Test fun `stores Fun as no entry`() {
         assertEquals("app_categories" to j("""{"program.exe":"blocked"}"""), patch(stored, Change.SetCategory("com.whatsapp", "fun")))
     }

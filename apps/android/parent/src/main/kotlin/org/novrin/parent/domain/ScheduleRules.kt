@@ -142,6 +142,8 @@ object ScheduleRules {
         data class SetCaps(val caps: Caps) : Change
         data class AddSlot(val slot: Slot) : Change
         data class RemoveSlot(val slot: Slot) : Change
+        /** Puts [new] where [old] is, keeping the list's order; appends [new] (like AddSlot) when [old] is not found. */
+        data class ReplaceSlot(val old: Slot, val new: Slot) : Change
         data class SetCategory(val pkg: String, val category: String) : Change
     }
 
@@ -155,14 +157,24 @@ object ScheduleRules {
             }
             Checked.Ok("daily_caps" to JsonObject(caps))
         }
-        is Change.AddSlot, is Change.RemoveSlot -> {
+        is Change.AddSlot, is Change.RemoveSlot, is Change.ReplaceSlot -> {
             val slots = parseSlots(stored?.modes)
-            val next = if (change is Change.AddSlot) {
-                if (slots.size >= MAX_SLOTS) return Checked.Errors(mapOf("form" to "You can have up to $MAX_SLOTS time slots. Remove one first."))
-                slots + change.slot
-            } else {
-                val i = slots.indexOf((change as Change.RemoveSlot).slot)
-                if (i < 0) slots else slots.take(i) + slots.drop(i + 1)
+            val full = Checked.Errors(mapOf("form" to "You can have up to $MAX_SLOTS time slots. Remove one first."))
+            val next = when (change) {
+                is Change.AddSlot -> {
+                    if (slots.size >= MAX_SLOTS) return full
+                    slots + change.slot
+                }
+                is Change.ReplaceSlot -> {
+                    val i = slots.indexOf(change.old)
+                    if (i >= 0) slots.take(i) + change.new + slots.drop(i + 1)
+                    else if (slots.size >= MAX_SLOTS) return full
+                    else slots + change.new
+                }
+                else -> {
+                    val i = slots.indexOf((change as Change.RemoveSlot).slot)
+                    if (i < 0) slots else slots.take(i) + slots.drop(i + 1)
+                }
             }
             val modes = LinkedHashMap(raw(stored?.modes))
             modes["slots"] = JsonArray(next.map(::slotJson))

@@ -106,9 +106,9 @@ class ScheduleScreenState(
     fun addSlot(kind: String, days: List<Int>, from: String, to: String): Submitted =
         checked(ScheduleRules.checkSlot(kind, days.map(Int::toString), from, to)) { listOf(Change.AddSlot(it)) }
 
-    /** Replaces [old] with the edited slot, in one write of the modes column. */
+    /** Replaces [old] with the edited slot in its place, in one write of the modes column. */
     fun editSlot(old: ScheduleRules.Slot, kind: String, days: List<Int>, from: String, to: String): Submitted =
-        checked(ScheduleRules.checkSlot(kind, days.map(Int::toString), from, to)) { listOf(Change.RemoveSlot(old), Change.AddSlot(it)) }
+        checked(ScheduleRules.checkSlot(kind, days.map(Int::toString), from, to)) { listOf(Change.ReplaceSlot(old, it)) }
 
     fun deleteSlot(slot: ScheduleRules.Slot): Submitted = save(listOf(Change.RemoveSlot(slot)))
 

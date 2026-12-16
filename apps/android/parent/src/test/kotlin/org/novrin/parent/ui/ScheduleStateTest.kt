@@ -73,6 +73,20 @@ class ScheduleStateTest {
         assertEquals(1, fake.issued.size)
     }
 
+    @Test fun `editing the first of three slots keeps it first`() = runBlocking {
+        val fake = FakeSchedule().apply {
+            stored = ScheduleRules.Stored(modes = Json.parseToJsonElement(
+                """{"slots":[{"kind":"bedtime","days":[1],"from":"21:00","to":"06:00"},{"kind":"school","days":[2],"from":"08:00","to":"14:00"},{"kind":"free","days":[3],"from":"16:00","to":"18:00"}]}""",
+            ))
+        }
+        val h = holder(fake, this)
+        h.load()
+        val first = h.state.value.slots.first()
+        h.editSlot(first, "bedtime", listOf(1), "22:00", "06:00").job!!.join()
+        assertEquals(listOf("bedtime", "school", "free"), ScheduleRules.parseSlots(fake.upserts.single().third).map { it.kind })
+        assertEquals("22:00", ScheduleRules.parseSlots(fake.upserts.single().third).first().from)
+    }
+
     @Test fun `a category save writes app_categories only`() = runBlocking {
         val fake = FakeSchedule()
         val h = holder(fake, this)
