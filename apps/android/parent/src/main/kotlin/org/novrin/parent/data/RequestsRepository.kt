@@ -112,14 +112,25 @@ class RequestsRepository(
     private class Sent(val ok: Boolean, val done: List<String>)
 
     /** Sends the command to every active device of the child not in [skip] (none left is fine). Every device is tried. */
-    private fun sendToActive(childId: String, cmd: Requests.Command, skip: List<String>): Sent = try {
-        val ids = json.decodeFromString<List<ActiveDeviceRow>>(supabase.get("/rest/v1/device?select=id&child_id=eq.$childId&owner_status=eq.active"))
-            .map { it.id }.filterNot { it in skip }
-        val done = ids.filter { devices.sendCommand(it, cmd.kind, cmd.input) is Outcome.Done }
-        Sent(done.size == ids.size, done)
-    } catch (e: SignedOutException) {
-        throw e
-    } catch (_: Exception) {
-        Sent(false, emptyList())
+    private fun sendToActive(childId: String, cmd: Requests.Command, skip: List<String>): Sent {
+        val ids = try {
+            json.decodeFromString<List<ActiveDeviceRow>>(supabase.get("/rest/v1/device?select=id&child_id=eq.$childId&owner_status=eq.active"))
+                .map { it.id }.filterNot { it in skip }
+        } catch (e: SignedOutException) {
+            throw e
+        } catch (_: Exception) {
+            return Sent(false, emptyList())
+        }
+        // One device failing, even unexpectedly, must not make us forget the ones that got it (a retry would give them the bonus twice).
+        val done = ids.filter {
+            try {
+                devices.sendCommand(it, cmd.kind, cmd.input) is Outcome.Done
+            } catch (e: SignedOutException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
+        }
+        return Sent(done.size == ids.size, done)
     }
 }

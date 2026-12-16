@@ -139,3 +139,10 @@ class DevicesListState(
         onSignedOut()
     }
 }
+
+/**
+ * Which child "Add a device" starts with: the [preselected] one once it is in the list (nothing while it is not, never
+ * another child in its place), else the only child if there is just one, else none.
+ */
+internal fun initialAddChild(preselected: String?, childIds: List<String>): String? =
+    if (preselected != null) preselected.takeIf { it in childIds } else childIds.singleOrNull()

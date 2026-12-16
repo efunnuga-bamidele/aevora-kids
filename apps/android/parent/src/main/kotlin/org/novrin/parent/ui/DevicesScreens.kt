@@ -195,7 +195,9 @@ private fun AddDeviceDialog(
     dismiss: () -> Unit,
     add: (String?, String) -> Unit,
 ) {
-    var childId by rememberSaveable(preselected) { mutableStateOf(preselected?.takeIf { p -> children.any { it.id == p } } ?: children.singleOrNull()?.id) }
+    // The parent's own tap wins; until then the child follows the list, so a preselected child that loads late gets chosen.
+    var picked by rememberSaveable { mutableStateOf<String?>(null) }
+    val childId = picked?.takeIf { p -> children.any { it.id == p } } ?: initialAddChild(preselected, children.map { it.id })
     var platform by rememberSaveable { mutableStateOf("android") }
     AlertDialog(
         onDismissRequest = dismiss,
@@ -203,7 +205,7 @@ private fun AddDeviceDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Whose device is it?", fontWeight = FontWeight.SemiBold)
-                children.forEach { c -> Choice(c.name, childId == c.id) { childId = c.id } }
+                children.forEach { c -> Choice(c.name, childId == c.id) { picked = c.id } }
                 Text("Type of device", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
                 Choice("Android phone or tablet", platform == "android") { platform = "android" }
                 Choice("Windows laptop or PC", platform == "windows") { platform = "windows" }

@@ -29,9 +29,10 @@ class RequestsRepositoryTest {
     private val sent = mutableListOf<Triple<String, String, Map<String, String>>>()
     private var sendOutcome: Outcome = Outcome.Done()
     private val failing = mutableSetOf<String>()
+    private val throwing = mutableSetOf<String>()
     private val devices = object : DevicesSource by FakeDevices() {
         override fun sendCommand(deviceId: String, kind: String, input: Map<String, String>): Outcome =
-            (if (deviceId in failing) Outcome.Failed("no") else sendOutcome).also { sent += Triple(deviceId, kind, input) }
+            (if (deviceId in throwing) throw RuntimeException("boom") else if (deviceId in failing) Outcome.Failed("no") else sendOutcome).also { sent += Triple(deviceId, kind, input) }
     }
 
     private fun ok(body: String) = MockResponse.Builder().code(200).body(body).build()
@@ -134,6 +135,21 @@ class RequestsRepositoryTest {
         assertEquals(Decision(Requests.APPROVED, false), repo().decide("r1", approve = true))
         assertEquals(listOf(Triple("d2", "bonus", mapOf("minutes" to "45"))), sent)
         assertEquals(7, server.requestCount)
+    }
+
+    @Test fun `a phone that throws does not make the request forget the phones that got it`() {
+        throwing += "d2"
+        server.enqueue(ok("""[{"id":"p1"}]"""))
+        server.enqueue(ok("""[{"child_id":"c1","kind":"more_time","detail":{"minutes":30}}]"""))
+        server.enqueue(ok("""[{"id":"d1"},{"id":"d2"}]"""))
+        server.enqueue(ok(""))
+
+        assertEquals(Decision(Requests.SEND_FAILED, true), repo().decide("r1", approve = true))
+
+        repeat(3) { server.takeRequest() }
+        val back = server.takeRequest()
+        assertEquals("pending", body(back).getValue("status").jsonPrimitive.content)
+        assertEquals(Json.parseToJsonElement("""{"minutes":30,"sent_to":["d1"]}"""), body(back).getValue("detail").jsonObject)
     }
 
     @Test fun `a second failure keeps the phones that got it before and adds the ones that got it now`() {

@@ -149,3 +149,11 @@ class DevicesStateTest {
         assertTrue(fake.added.isEmpty())
     }
 }
+
+class InitialAddChildTest {
+    @Test fun `a preselected child missing from the list chooses nobody, not the only other child`() =
+        assertNull(initialAddChild("new", listOf("other")))
+    @Test fun `a preselected child in the list is chosen`() = assertEquals("b", initialAddChild("b", listOf("a", "b")))
+    @Test fun `with nothing preselected one child is chosen`() = assertEquals("a", initialAddChild(null, listOf("a")))
+    @Test fun `with nothing preselected and two children nobody is chosen`() = assertNull(initialAddChild(null, listOf("a", "b")))
+}
