@@ -1,5 +1,6 @@
 package org.novrin.parent.domain
 
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -28,6 +29,15 @@ object Requests {
         "more_data" -> Command("data", mapOf("mode" to "add", "mb" to (int(detail, "mb") ?: DEFAULT_BONUS_MB.toLong()).coerceIn(1, 2048).toString()))
         else -> null
     }
+
+    /**
+     * detail.sent_to: ids of the devices that already got this request's command on an approval that partly failed,
+     * so trying again sends only to the rest. Never part of [describeDetail] or [approvalCommand].
+     */
+    const val SENT_TO = "sent_to"
+
+    fun sentTo(detail: JsonObject?): List<String> =
+        (detail?.get(SENT_TO) as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }.orEmpty()
 
     /** The request's detail in plain words, e.g. "30 minutes · “I finished my maths”". */
     fun describeDetail(kind: String, detail: JsonObject?): String {

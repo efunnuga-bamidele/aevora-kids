@@ -27,13 +27,24 @@ export async function issueCommand(supabase: Client, deviceId: string, kind: Com
  * Returns true if every device got it (or there are none), false if any failed; never throws.
  */
 export async function issueToActiveDevices(supabase: Client, childIds: string[], kind: CommandKind, input: CommandInput): Promise<boolean> {
-  if (childIds.length === 0) return true;
+  return (await issueToActiveDevicesExcept(supabase, childIds, kind, input, [])).ok;
+}
+
+/**
+ * Like issueToActiveDevices, but skips the devices in `skip`. `ok` is true if every device it tried got the command
+ * (or none was left), `sent` lists the ones that did; never throws.
+ */
+export async function issueToActiveDevicesExcept(
+  supabase: Client, childIds: string[], kind: CommandKind, input: CommandInput, skip: readonly string[],
+): Promise<{ ok: boolean; sent: string[] }> {
+  if (childIds.length === 0) return { ok: true, sent: [] };
   try {
     const { data, error } = await supabase.from("device").select("id").in("child_id", childIds).eq("owner_status", "active");
-    if (error) return false;
-    const results = await Promise.allSettled(data.map((d) => issueCommand(supabase, d.id, kind, input)));
-    return results.every((r) => r.status === "fulfilled");
+    if (error) return { ok: false, sent: [] };
+    const todo = data.filter((d) => !skip.includes(d.id));
+    const results = await Promise.allSettled(todo.map((d) => issueCommand(supabase, d.id, kind, input)));
+    return { ok: results.every((r) => r.status === "fulfilled"), sent: todo.filter((_, i) => results[i].status === "fulfilled").map((d) => d.id) };
   } catch {
-    return false;
+    return { ok: false, sent: [] };
   }
 }

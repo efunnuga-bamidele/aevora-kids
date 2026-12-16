@@ -28,8 +28,10 @@ class RequestsRepositoryTest {
     private val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
     private val sent = mutableListOf<Triple<String, String, Map<String, String>>>()
     private var sendOutcome: Outcome = Outcome.Done()
+    private val failing = mutableSetOf<String>()
     private val devices = object : DevicesSource by FakeDevices() {
-        override fun sendCommand(deviceId: String, kind: String, input: Map<String, String>): Outcome = sendOutcome.also { sent += Triple(deviceId, kind, input) }
+        override fun sendCommand(deviceId: String, kind: String, input: Map<String, String>): Outcome =
+            (if (deviceId in failing) Outcome.Failed("no") else sendOutcome).also { sent += Triple(deviceId, kind, input) }
     }
 
     private fun ok(body: String) = MockResponse.Builder().code(200).body(body).build()
@@ -105,6 +107,58 @@ class RequestsRepositoryTest {
         assertEquals(JsonNull, b.getValue("decided_by"))
         assertEquals(JsonNull, b.getValue("decided_at"))
         assertEquals(listOf(Triple("d1", "bonus", mapOf("minutes" to "30"))), sent)
+    }
+
+    @Test fun `trying again after one of two phones failed sends the extra time only to the phone that missed it`() {
+        failing += "d2"
+        server.enqueue(ok("""[{"id":"p1"}]"""))
+        server.enqueue(ok("""[{"child_id":"c1","kind":"more_time","detail":{"minutes":45,"reason":"maths"}}]"""))
+        server.enqueue(ok("""[{"id":"d1"},{"id":"d2"}]"""))
+        server.enqueue(ok(""))
+
+        assertEquals(Decision(Requests.SEND_FAILED, true), repo().decide("r1", approve = true))
+
+        repeat(3) { server.takeRequest() }
+        val back = server.takeRequest()
+        assertEquals("/rest/v1/request?id=eq.r1&status=eq.approved", query(back))
+        val written = body(back).getValue("detail").jsonObject
+        assertEquals(Json.parseToJsonElement("""{"minutes":45,"reason":"maths","sent_to":["d1"]}"""), written)
+
+        // The parent taps Approve again; d2 is reachable now. The row comes back with what was written above.
+        failing.clear()
+        sent.clear()
+        server.enqueue(ok("""[{"id":"p1"}]"""))
+        server.enqueue(ok("""[{"child_id":"c1","kind":"more_time","detail":$written}]"""))
+        server.enqueue(ok("""[{"id":"d1"},{"id":"d2"}]"""))
+
+        assertEquals(Decision(Requests.APPROVED, false), repo().decide("r1", approve = true))
+        assertEquals(listOf(Triple("d2", "bonus", mapOf("minutes" to "45"))), sent)
+        assertEquals(7, server.requestCount)
+    }
+
+    @Test fun `a second failure keeps the phones that got it before and adds the ones that got it now`() {
+        failing += "d3"
+        server.enqueue(ok("""[{"id":"p1"}]"""))
+        server.enqueue(ok("""[{"child_id":"c1","kind":"more_data","detail":{"mb":100,"sent_to":["d1"]}}]"""))
+        server.enqueue(ok("""[{"id":"d1"},{"id":"d2"},{"id":"d3"}]"""))
+        server.enqueue(ok(""))
+
+        assertEquals(Decision(Requests.SEND_FAILED, true), repo().decide("r1", approve = true))
+
+        assertEquals(listOf("d2", "d3"), sent.map { it.first })
+        repeat(3) { server.takeRequest() }
+        val b = body(server.takeRequest())
+        assertEquals("pending", b.getValue("status").jsonPrimitive.content)
+        assertEquals(Json.parseToJsonElement("""{"mb":100,"sent_to":["d1","d2"]}"""), b.getValue("detail"))
+    }
+
+    @Test fun `when every phone already got it, approving again just approves`() {
+        server.enqueue(ok("""[{"id":"p1"}]"""))
+        server.enqueue(ok("""[{"child_id":"c1","kind":"more_time","detail":{"sent_to":["d1","d2"]}}]"""))
+        server.enqueue(ok("""[{"id":"d1"},{"id":"d2"}]"""))
+        assertEquals(Decision(Requests.APPROVED, false), repo().decide("r1", approve = true))
+        assertEquals(emptyList<Any>(), sent)
+        assertEquals(3, server.requestCount)
     }
 
     @Test fun `loads the website's three queries`() {

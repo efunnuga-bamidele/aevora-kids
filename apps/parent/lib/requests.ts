@@ -34,6 +34,18 @@ export function approvalCommand(kind: string, detail: Detail | null): ApprovalCo
   return null;
 }
 
+/**
+ * detail.sent_to: ids of the devices that already got this request's command on an approval that partly failed,
+ * so trying again sends only to the rest. Never part of describeDetail or approvalCommand.
+ * Kept in step with the Android parent app's domain/Requests.kt.
+ */
+export const SENT_TO = "sent_to";
+
+export function sentTo(detail: Detail | null): string[] {
+  const v = detail?.[SENT_TO];
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+}
+
 /** The request's detail in plain words, e.g. "30 minutes · I finished my maths". */
 export function describeDetail(kind: string, detail: Detail | null): string {
   const d = detail ?? {};
