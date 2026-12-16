@@ -167,7 +167,7 @@ fun DevicesScreen(holder: DevicesListState, open: (String) -> Unit) {
         }
     }
     val list = state.list
-    if (state.addOpen && list != null) AddDeviceDialog(list.children, state.adding, state.addError, holder::closeAdd, holder::addDevice)
+    if (state.addOpen && list != null) AddDeviceDialog(list.children, state.addChildId, state.adding, state.addError, holder::closeAdd, holder::addDevice)
 }
 
 @Composable
@@ -189,12 +189,13 @@ private fun DeviceListLine(d: DeviceLineUi, onClick: () -> Unit) {
 @Composable
 private fun AddDeviceDialog(
     children: List<ChildNameRow>,
+    preselected: String?,
     adding: Boolean,
     error: String?,
     dismiss: () -> Unit,
     add: (String?, String) -> Unit,
 ) {
-    var childId by rememberSaveable { mutableStateOf(children.singleOrNull()?.id) }
+    var childId by rememberSaveable(preselected) { mutableStateOf(preselected?.takeIf { p -> children.any { it.id == p } } ?: children.singleOrNull()?.id) }
     var platform by rememberSaveable { mutableStateOf("android") }
     AlertDialog(
         onDismissRequest = dismiss,

@@ -55,7 +55,7 @@ import org.novrin.parent.domain.Devices
 
 /** The Children tab: the list, a child's page, or the add / edit form, with one snackbar for results. */
 @Composable
-fun ChildrenScreen(holder: ChildrenState, openDevice: (String) -> Unit, onOpenSchedule: (String) -> Unit, onOpenControls: (String) -> Unit, onOpenData: (String) -> Unit) {
+fun ChildrenScreen(holder: ChildrenState, openDevice: (String) -> Unit, onAddDevice: (String) -> Unit, onOpenSchedule: (String) -> Unit, onOpenControls: (String) -> Unit, onOpenData: (String) -> Unit) {
     val page by holder.page.collectAsState()
     val form by holder.form.collectAsState()
     val message by holder.message.collectAsState()
@@ -71,7 +71,7 @@ fun ChildrenScreen(holder: ChildrenState, openDevice: (String) -> Unit, onOpenSc
         val p = page
         when {
             f != null -> ChildFormScreen(f, holder)
-            p != null -> ChildPage(p, holder, openDevice, onOpenSchedule, onOpenControls, onOpenData)
+            p != null -> ChildPage(p, holder, openDevice, onAddDevice, onOpenSchedule, onOpenControls, onOpenData)
             else -> ChildrenList(holder)
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
@@ -167,7 +167,7 @@ private fun ChildrenList(holder: ChildrenState) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChildPage(
-    page: ChildrenState.PageState, holder: ChildrenState, openDevice: (String) -> Unit, onOpenSchedule: (String) -> Unit, onOpenControls: (String) -> Unit,
+    page: ChildrenState.PageState, holder: ChildrenState, openDevice: (String) -> Unit, onAddDevice: (String) -> Unit, onOpenSchedule: (String) -> Unit, onOpenControls: (String) -> Unit,
     onOpenData: (String) -> Unit,
 ) {
     LaunchedEffect(page.childId) { holder.refreshPage() }
@@ -200,7 +200,7 @@ private fun ChildPage(
                 item {
                     Button({ onOpenData(d.child.id) }, Modifier.fillMaxWidth().height(52.dp)) { Text("Data limits") }
                 }
-                item { ChildDevices(d, openDevice) }
+                item { ChildDevices(d, openDevice, onAddDevice) }
             }
         }
     }
@@ -226,12 +226,12 @@ private fun ChildDetails(d: ChildDetail, holder: ChildrenState) {
 }
 
 @Composable
-private fun ChildDevices(d: ChildDetail, openDevice: (String) -> Unit) {
+private fun ChildDevices(d: ChildDetail, openDevice: (String) -> Unit, onAddDevice: (String) -> Unit) {
     val now = rememberNow()
     AppCard {
         Text("${d.child.name}'s devices", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         if (d.devices.isEmpty()) {
-            Text("No devices yet. Add one under Devices.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("No devices yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         d.devices.forEachIndexed { i, dev ->
             if (i > 0) HorizontalDivider()
@@ -250,6 +250,7 @@ private fun ChildDevices(d: ChildDetail, openDevice: (String) -> Unit) {
                 Icon(Icons.Chevron, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        OutlinedButton({ onAddDevice(d.child.id) }, Modifier.fillMaxWidth().height(52.dp)) { Text("Add a device") }
     }
 }
 

@@ -63,6 +63,8 @@ class DevicesListState(
         val loading: Boolean = false,
         val error: String? = null,
         val addOpen: Boolean = false,
+        /** The child the add dialog starts with chosen (opened from that child's page), or null. */
+        val addChildId: String? = null,
         val adding: Boolean = false,
         val addError: String? = null,
     )
@@ -91,9 +93,10 @@ class DevicesListState(
         }
     }
 
-    fun openAdd() = _state.update { it.copy(addOpen = true, addError = null) }
+    /** Opens "Add a device", with [childId] already chosen when given. */
+    fun openAdd(childId: String? = null) = _state.update { it.copy(addOpen = true, addChildId = childId, addError = null) }
 
-    fun closeAdd() = _state.update { if (it.adding) it else it.copy(addOpen = false, addError = null) }
+    fun closeAdd() = _state.update { if (it.adding) it else it.copy(addOpen = false, addChildId = null, addError = null) }
 
     /** Creates a device waiting to be set up for [childId] ("android" or "windows"), then hands it to [onCreated]. */
     fun addDevice(childId: String?, platform: String): Job? {
@@ -109,7 +112,7 @@ class DevicesListState(
             try {
                 when (val r = withContext(io) { source.addDevice(child, platform) }) {
                     is CodeOutcome.Ok -> {
-                        _state.update { it.copy(adding = false, addOpen = false) }
+                        _state.update { it.copy(adding = false, addOpen = false, addChildId = null) }
                         onCreated(r.code)
                         if (!_state.value.loading) {
                             _state.update { it.copy(loading = true) }
