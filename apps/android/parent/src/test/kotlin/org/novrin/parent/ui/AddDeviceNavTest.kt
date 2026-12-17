@@ -17,20 +17,20 @@ class AddDeviceNavTest {
         assertEquals(Tab.DEVICES, backFromAddDevice(Tab.DEVICES, null))
     }
 
-    @Test fun `open Add from a child's page, then cancel Add: back on the Children tab`() {
+    @Test fun `open Add from a child's page, then cancel Add, back on the Children tab`() {
         val nav = AddDeviceNav()
         assertEquals(Tab.DEVICES, nav.openAdd(Tab.CHILDREN))
         assertEquals(Tab.CHILDREN, nav.leave(Tab.DEVICES))
     }
 
-    @Test fun `open Add from a child's page, open the new device, close it: back on the Children tab, and only once`() {
+    @Test fun `open Add from a child's page, open the new device, close it, back on the Children tab, and only once`() {
         val nav = AddDeviceNav()
         nav.openAdd(Tab.CHILDREN)
         assertEquals(Tab.CHILDREN, nav.leave(Tab.DEVICES))
         assertEquals(Tab.DEVICES, nav.leave(Tab.DEVICES))
     }
 
-    @Test fun `open Add from the Devices tab, then back: still the Devices tab`() {
+    @Test fun `open Add from the Devices tab, then back, still the Devices tab`() {
         val nav = AddDeviceNav()
         assertEquals(Tab.DEVICES, nav.openAdd(Tab.DEVICES))
         assertEquals(Tab.DEVICES, nav.leave(Tab.DEVICES))
