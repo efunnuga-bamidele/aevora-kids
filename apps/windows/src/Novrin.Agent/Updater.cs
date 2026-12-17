@@ -19,25 +19,65 @@ namespace Novrin.Agent;
 public static class Updater
 {
     public const string Switch = "--apply-update";
+    /// <summary>"Novrin.Agent.exe --roll-back": see <see cref="RollBackPending"/>.</summary>
+    public const string RollBackSwitch = "--roll-back";
+    /// <summary>Held by the updater and by --roll-back for their whole run. Only SYSTEM and administrators can create a Global\ object.</summary>
+    public const string MutexName = @"Global\NovrinAgentUpdater";
+    /// <summary>The service's usual recovery, as install.ps1 sets it: restart 5 s after each failure, count reset after a day.</summary>
+    private const string NormalActions = "restart/5000/restart/5000/restart/5000";
     public static readonly TimeSpan HealthTimeout = TimeSpan.FromMinutes(3);
     public static readonly TimeSpan HealthSoak = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan ServiceWait = TimeSpan.FromSeconds(60);
     private const string RunKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
     private const string TrayValue = "NovrinTray";
 
-    public static int Run(string planPath)
+    /// <summary>Each step to the Application event log and to update.log.</summary>
+    private static Action<LogLevel, string> OpenLog(out ILoggerFactory factory)
     {
-        using var factory = LoggerFactory.Create(b => b.AddEventLog(new EventLogSettings { SourceName = AgentHost.EventLogSource }).SetMinimumLevel(LogLevel.Information));
+        factory = LoggerFactory.Create(b => b.AddEventLog(new EventLogSettings { SourceName = AgentHost.EventLogSource }).SetMinimumLevel(LogLevel.Information));
         var ev = factory.CreateLogger("Novrin.Agent.Updater");
-        void Log(LogLevel level, string message)
+        return (level, message) =>
         {
             ev.Log(level, "Updater: {Message}", message);
             try { File.AppendAllText(UpdatePaths.Log, $"{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz} {level}: {message}{Environment.NewLine}"); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        };
+    }
+
+    /// <summary>Takes the updater mutex without waiting; one left behind by an ended process is taken over.</summary>
+    private static bool TryHold(Mutex mutex)
+    {
+        try { return mutex.WaitOne(0); }
+        catch (AbandonedMutexException) { return true; }
+    }
+
+    /// <summary>True while an updater or a --roll-back runs (or when that cannot be read: the caller waits).</summary>
+    public static bool IsRunning()
+    {
+        try
+        {
+            if (!Mutex.TryOpenExisting(MutexName, out var m)) return false;
+            m.Dispose();
+            return true;
         }
+        catch (UnauthorizedAccessException) { return true; }
+    }
+
+    public static int Run(string planPath)
+    {
+        var Log = OpenLog(out var factory);
+        using var _ = factory;
 
         // The service starts this as SYSTEM; anyone else cannot change the service anyway.
         if (!UpdateWorker.IsSystemOrAdmin()) { Log(LogLevel.Error, $"{Switch} needs an administrator or SYSTEM"); return 5; }
+        using var mutex = new Mutex(false, MutexName);
+        if (!TryHold(mutex)) { Log(LogLevel.Warning, "another update or rollback is running; nothing changed"); return 3; }
+        try { return Apply(planPath, Log); }
+        finally { mutex.ReleaseMutex(); }
+    }
+
+    private static int Apply(string planPath, Action<LogLevel, string> Log)
+    {
         if (UpdatePaths.Read<UpdatePlan>(planPath) is not { } plan) { Log(LogLevel.Error, $"no readable plan at {planPath}"); return 2; }
         File.Delete(planPath);
         if (string.IsNullOrEmpty(plan.Tag) || SelfUpdate.ParseTag(plan.Tag) is null) { Log(LogLevel.Error, $"'{plan.Tag}' is not a release tag; nothing changed"); return 2; }
@@ -51,7 +91,8 @@ public static class Updater
         // The plan names only a tag. The folder and programs are worked out here, next to this program, never read
         // from the plan; and it is never a downgrade (checked again here, not only when staged).
         if (!SelfUpdate.MayApply(UpdateWorker.Running, plan.Tag)) return Refuse($"{plan.Tag} is not newer than the running {UpdateWorker.Running}");
-        var staged = SelfUpdate.StagedPaths(SelfUpdate.InstallRoot(AppContext.BaseDirectory), plan.Tag);
+        var root = SelfUpdate.InstallRoot(AppContext.BaseDirectory);
+        var staged = SelfUpdate.StagedPaths(root, plan.Tag);
         if (!File.Exists(staged.AgentExe) || !File.Exists(staged.TrayExe)) return Refuse($"{staged.Dir} has no agent or tray program");
         var version = SelfUpdate.ParseTag(plan.Tag)!.ToString();
         using var svc = new ServiceController(AgentHost.ServiceName);
@@ -60,6 +101,9 @@ public static class Updater
         using (var key = Registry.LocalMachine.OpenSubKey(RunKey))
             oldTray = key?.GetValue(TrayValue) as string;
         if (oldImage.Length == 0) return Refuse("cannot read the service's program path");
+        // The program the service's recovery runs with --roll-back if the new version keeps failing before this
+        // updater commits it (after a restart of the PC, for example).
+        if (SelfUpdate.RollBackProgram(oldImage, root, staged.Dir) is not { } oldExe) return Refuse($"the service's program {oldImage} is not an existing program in {root}");
         Log(LogLevel.Information, $"applying {plan.Tag}: {oldImage} -> \"{staged.AgentExe}\"");
 
         bool switched = false;
@@ -67,6 +111,9 @@ public static class Updater
         {
             // A previous version that does not stop within a minute has its process ended, as in a rollback.
             StopOrEnd(svc, Log);
+            // Until the commit: a marker, and a recovery whose third failure runs the previous program --roll-back.
+            UpdatePaths.Write(UpdatePaths.Pending, new SelfUpdate.Pending(plan.Tag, oldImage, oldTray, DateTimeOffset.UtcNow));
+            SetFailureActions($"\"{oldExe}\" {RollBackSwitch}");
             SetImage(svc, $"\"{staged.AgentExe}\"");
             switched = true;
             SetTray($"\"{staged.TrayExe}\"");
@@ -107,6 +154,7 @@ public static class Updater
             {
                 // The new version never ran, so it is not recorded as failed: the next daily check tries it again.
                 Log(LogLevel.Warning, $"{plan.Tag} not applied: {ex.Message}; the service path still is {oldImage}; tried again at the next check");
+                ClearPending(Log);
                 try { StartAgain(svc); Log(LogLevel.Information, $"service running again from {oldImage}"); }
                 catch (Exception sex) { Log(LogLevel.Critical, $"could not start the service again: {sex.Message}"); }
                 return 1;
@@ -117,7 +165,8 @@ public static class Updater
             return 1;
         }
 
-        // Healthy: kept. Nothing after this point rolls the new version back.
+        // Healthy: kept (the commit is the marker's removal). Nothing after this point rolls the new version back.
+        ClearPending(Log);
         Log(LogLevel.Information, $"{plan.Tag} is healthy; previous version kept at {oldImage}");
         WriteResult(new UpdateResult(plan.Tag, true, $"previous: {oldImage}", DateTimeOffset.UtcNow), Log);
         try { RemoveOldVersions(staged.Dir, oldImage, Log); }
@@ -149,6 +198,8 @@ public static class Updater
             catch (Exception sex) { log(LogLevel.Critical, $"could not start the service again: {sex.Message}"); }
             return;
         }
+        // From here on any start runs the previous version: no longer pending.
+        ClearPending(log);
         // No entry before the update: none after it either (never one pointing into the new folder).
         try { if (oldTray is not null) SetTray(oldTray); else RemoveTray(); }
         catch (Exception ex) { log(LogLevel.Error, $"tray sign-in entry not restored: {ex.Message}"); }
@@ -166,6 +217,63 @@ public static class Updater
         { log(LogLevel.Critical, $"service path reads {configured} and the service runs {runningExe ?? "(unknown)"}; {newDir} kept"); return; }
         log(LogLevel.Warning, $"rolled back {tag}; service started from {oldImage}");
         TryDelete(newDir, log);
+    }
+
+    /// <summary>
+    /// "Novrin.Agent.exe --roll-back", run as SYSTEM by the service's recovery (the third failure in a row while an
+    /// update is pending) or started by a new version whose switch was not committed in time
+    /// (<see cref="SelfUpdate.OnPending"/>). With update\pending.json for a switch the service still points at, and the
+    /// updater not running: the same <see cref="RollBack"/> as the updater's, and the tag recorded as failed. Without
+    /// one: the usual recovery is put back and the service started. Anyone but SYSTEM or an administrator: nothing.
+    /// </summary>
+    public static int RollBackPending()
+    {
+        if (!UpdateWorker.IsSystemOrAdmin()) { Console.Error.WriteLine($"{RollBackSwitch} needs an administrator or SYSTEM"); return 5; }
+        var Log = OpenLog(out var factory);
+        using var _ = factory;
+        using var mutex = new Mutex(false, MutexName);
+        if (!TryHold(mutex)) { Log(LogLevel.Information, $"{RollBackSwitch}: the updater is running and decides"); return 0; }
+        try
+        {
+            using var svc = new ServiceController(AgentHost.ServiceName);
+            var pending = UpdatePaths.Read<SelfUpdate.Pending>(UpdatePaths.Pending);
+            var root = SelfUpdate.InstallRoot(AppContext.BaseDirectory);
+            var newDir = pending is not null && SelfUpdate.ParseTag(pending.Tag) is not null && !pending.Tag.Contains('-') ? SelfUpdate.StagedPaths(root, pending.Tag).Dir : null;
+            if (pending is null || newDir is null || SelfUpdate.RollBackProgram(pending.OldImage, root, newDir) is null
+                || !SelfUpdate.IsInside(SelfUpdate.ImageExe(ReadImage()), newDir))
+            {
+                Log(LogLevel.Information, $"{RollBackSwitch}: no uncommitted update to undo; usual recovery restored, service started");
+                ClearPending(Log);
+                StartAgain(svc);
+                return 0;
+            }
+            var why = $"{pending.Tag} was switched to at {pending.SwitchedAt:u} and never committed";
+            Log(LogLevel.Error, $"{why}; rolling back to {pending.OldImage}");
+            RollBack(svc, pending.Tag, pending.OldImage, pending.OldTray, newDir, Log);
+            WriteResult(new UpdateResult(pending.Tag, false, why, DateTimeOffset.UtcNow), Log);
+            return 1;
+        }
+        catch (Exception ex) { Log(LogLevel.Critical, $"{RollBackSwitch} failed: {ex.Message}"); return 1; }
+        finally { mutex.ReleaseMutex(); }
+    }
+
+    /// <summary>
+    /// No longer pending: the marker is removed (first: it is the commit) and the usual recovery put back. A failure is
+    /// only logged; a --roll-back the old recovery still runs without a marker does the same.
+    /// </summary>
+    public static void ClearPending(Action<LogLevel, string> log)
+    {
+        try { File.Delete(UpdatePaths.Pending); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log(LogLevel.Error, $"could not delete {UpdatePaths.Pending}: {ex.Message}"); }
+        try { SetFailureActions(null); }
+        catch (Exception ex) { log(LogLevel.Error, $"usual service recovery not restored: {ex.Message}"); }
+    }
+
+    /// <summary>The usual recovery (null), or restart, restart, then run <paramref name="rollBackCommand"/>.</summary>
+    private static void SetFailureActions(string? rollBackCommand)
+    {
+        if (rollBackCommand is null) Sc("failure", AgentHost.ServiceName, "reset=", "86400", "actions=", NormalActions);
+        else Sc("failure", AgentHost.ServiceName, "reset=", "86400", "actions=", "restart/5000/restart/5000/run/5000", "command=", rollBackCommand);
     }
 
     private static string ReadImage()
@@ -224,15 +332,17 @@ public static class Updater
     }
 
     /// <summary>sc.exe config: the Service Control Manager reads its own copy of the path, not the registry.</summary>
-    private static void SetImage(ServiceController svc, string image)
+    private static void SetImage(ServiceController svc, string image) => Sc("config", svc.ServiceName, "binPath=", image);
+
+    private static void Sc(params string[] args)
     {
         // By full path: never an sc.exe found first in the current folder or on PATH.
         var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "sc.exe")) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
-        foreach (var a in new[] { "config", svc.ServiceName, "binPath=", image }) psi.ArgumentList.Add(a);
+        foreach (var a in args) psi.ArgumentList.Add(a);
         using var p = Process.Start(psi)!;
         var output = p.StandardOutput.ReadToEnd();
         p.WaitForExit();
-        if (p.ExitCode != 0) throw new InvalidOperationException($"sc.exe config binPath failed ({p.ExitCode}): {output.Trim()}");
+        if (p.ExitCode != 0) throw new InvalidOperationException($"sc.exe {args[0]} {args[1]} failed ({p.ExitCode}): {output.Trim()}");
     }
 
     private static void SetTray(string value)

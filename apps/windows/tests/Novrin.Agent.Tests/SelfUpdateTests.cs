@@ -296,4 +296,66 @@ public sealed class SelfUpdateTests : IDisposable
         Assert.False(InUse(dir, [Path.Combine(_dir, "v0.2.10", "tray", "Novrin.Tray.exe"), Path.Combine(_dir, "Agent", "Novrin.Agent.exe")]));
         Assert.False(InUse(dir, []));
     }
+
+    private Pending PendingFor(string tag, DateTimeOffset at) => new(tag, $"\"{Path.Combine(_dir, "Agent", "Novrin.Agent.exe")}\"", null, at);
+
+    [Fact]
+    public void OnPendingNoneWithoutAMarker()
+        => Assert.Equal(PendingAction.None, OnPending(null, Path.Combine(_dir, "v0.2.2", "agent", "Novrin.Agent.exe"), _dir, false, DateTimeOffset.UtcNow));
+
+    [Fact]
+    public void OnPendingWaitsWhileTheUpdaterRuns()
+    {
+        var at = DateTimeOffset.UtcNow.AddHours(-1);
+        // Even long after the switch, and even from another folder: the updater decides.
+        Assert.Equal(PendingAction.Wait, OnPending(PendingFor("v0.2.2", at), Path.Combine(_dir, "v0.2.2", "agent", "Novrin.Agent.exe"), _dir, true, DateTimeOffset.UtcNow));
+        Assert.Equal(PendingAction.Wait, OnPending(PendingFor("v0.2.2", at), Path.Combine(_dir, "Agent", "Novrin.Agent.exe"), _dir, true, DateTimeOffset.UtcNow));
+    }
+
+    [Fact]
+    public void OnPendingStaleWhenNotRunningFromTheNewFolder()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var p = PendingFor("v0.2.2", now.AddHours(-1));
+        Assert.Equal(PendingAction.Stale, OnPending(p, Path.Combine(_dir, "Agent", "Novrin.Agent.exe"), _dir, false, now));
+        Assert.Equal(PendingAction.Stale, OnPending(p, Path.Combine(_dir, "v0.2.20", "agent", "Novrin.Agent.exe"), _dir, false, now));
+        Assert.Equal(PendingAction.Stale, OnPending(p, null, _dir, false, now));
+        Assert.Equal(PendingAction.Stale, OnPending(PendingFor("v0.2.2-rc1", now.AddHours(-1)), Path.Combine(_dir, "v0.2.2-rc1", "agent", "Novrin.Agent.exe"), _dir, false, now));
+        Assert.Equal(PendingAction.Stale, OnPending(PendingFor("", now.AddHours(-1)), Path.Combine(_dir, "agent", "Novrin.Agent.exe"), _dir, false, now));
+    }
+
+    [Fact]
+    public void OnPendingRollsBackAnUncommittedSwitchAfterTheGrace()
+    {
+        var exe = Path.Combine(_dir, "v0.2.2", "agent", "Novrin.Agent.exe");
+        var switched = DateTimeOffset.UtcNow;
+        var p = PendingFor("v0.2.2", switched);
+        Assert.Equal(PendingAction.Wait, OnPending(p, exe, _dir, false, switched));
+        Assert.Equal(PendingAction.Wait, OnPending(p, exe, _dir, false, switched.AddMinutes(14)));
+        Assert.Equal(PendingAction.RollBack, OnPending(p, exe, _dir, false, switched.AddMinutes(15)));
+        Assert.Equal(PendingAction.RollBack, OnPending(p, exe, _dir, false, switched.AddDays(3)));
+        // The clock moved back: the switch's age is unknown.
+        Assert.Equal(PendingAction.RollBack, OnPending(p, exe, _dir, false, switched.AddSeconds(-1)));
+        Assert.Equal(PendingAction.RollBack, OnPending(p, exe, _dir, false, switched.AddMinutes(2), TimeSpan.FromMinutes(1)));
+    }
+
+    [Fact]
+    public void RollBackProgramOnlyAnExistingProgramInsideTheInstallRoot()
+    {
+        var oldExe = Path.Combine(_dir, "Agent", "Novrin.Agent.exe");
+        var newDir = Path.Combine(_dir, "v0.2.2");
+        Assert.Null(RollBackProgram($"\"{oldExe}\"", _dir, newDir));   // missing
+        Directory.CreateDirectory(Path.GetDirectoryName(oldExe)!);
+        File.WriteAllText(oldExe, "x");
+        Assert.Equal(oldExe, RollBackProgram($"\"{oldExe}\"", _dir, newDir));
+        Assert.Equal(oldExe, RollBackProgram(oldExe, _dir, newDir));
+        Assert.Null(RollBackProgram(null, _dir, newDir));
+        Assert.Null(RollBackProgram("\"unclosed", _dir, newDir));
+        // Outside the install root, or in the new version's own folder.
+        Assert.Null(RollBackProgram($"\"{oldExe}\"", Path.Combine(_dir, "elsewhere"), newDir));
+        var inNew = Path.Combine(newDir, "agent", "Novrin.Agent.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(inNew)!);
+        File.WriteAllText(inNew, "x");
+        Assert.Null(RollBackProgram($"\"{inNew}\"", _dir, newDir));
+    }
 }

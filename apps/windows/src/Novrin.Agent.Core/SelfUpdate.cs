@@ -259,4 +259,41 @@ public static partial class SelfUpdate
         var name = Path.GetFileName(parent);
         return ParseTag(name) is not null && !name.Contains('-') ? Path.GetDirectoryName(parent) ?? parent : parent;
     }
+
+    /// <summary>
+    /// update\pending.json, written by the updater just before it switches the service to <paramref name="Tag"/>'s folder
+    /// and deleted when it keeps the new version (commit) or restores the previous path (rollback). Still there after a
+    /// restart of the PC means the switch was never committed.
+    /// </summary>
+    public sealed record Pending(string Tag, string OldImage, string? OldTray, DateTimeOffset SwitchedAt);
+
+    public enum PendingAction { None, Wait, Stale, RollBack }
+
+    /// <summary>How long an uncommitted switch may run without its updater before it is rolled back.</summary>
+    public static readonly TimeSpan PendingGrace = TimeSpan.FromMinutes(15);
+
+    /// <summary>
+    /// What the running service does about <paramref name="pending"/>: nothing without one; wait while the updater runs
+    /// (it decides); Stale (remove it) when this program is not in the new version's folder (the switch never happened,
+    /// or was already undone); roll back when the switch is <paramref name="grace"/> old, or the clock moved back, and
+    /// still not committed; otherwise wait.
+    /// </summary>
+    public static PendingAction OnPending(Pending? pending, string? runningExe, string installRoot, bool updaterRunning, DateTimeOffset now, TimeSpan? grace = null)
+    {
+        if (pending is null) return PendingAction.None;
+        if (updaterRunning) return PendingAction.Wait;
+        if (string.IsNullOrEmpty(pending.Tag) || ParseTag(pending.Tag) is null || pending.Tag.Contains('-')) return PendingAction.Stale;
+        if (!IsInside(runningExe, StagedPaths(installRoot, pending.Tag).Dir)) return PendingAction.Stale;
+        return now < pending.SwitchedAt || now - pending.SwitchedAt >= (grace ?? PendingGrace) ? PendingAction.RollBack : PendingAction.Wait;
+    }
+
+    /// <summary>
+    /// The previous program to roll back to, from its service image path: only one that exists inside the install root
+    /// and not in the new version's folder; null otherwise.
+    /// </summary>
+    public static string? RollBackProgram(string? oldImage, string installRoot, string newDir)
+    {
+        var exe = string.IsNullOrWhiteSpace(oldImage) ? null : ImageExe(oldImage);
+        return exe is not null && IsInside(exe, installRoot) && !IsInside(exe, newDir) && File.Exists(exe) ? exe : null;
+    }
 }

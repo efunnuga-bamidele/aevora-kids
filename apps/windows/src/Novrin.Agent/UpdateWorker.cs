@@ -22,6 +22,8 @@ public static class UpdatePaths
     /// <summary>An administrator creates this file to let a dev build (0.0.0) take the latest release.</summary>
     public static string Force => Path.Combine(Dir, "force");
     public static string Download => Path.Combine(Dir, "download");
+    /// <summary>An update switched to but not yet committed: <see cref="SelfUpdate.Pending"/>.</summary>
+    public static string Pending => Path.Combine(Dir, "pending.json");
 
     public static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
@@ -56,6 +58,7 @@ public sealed class UpdateWorker(ILogger<UpdateWorker> log) : BackgroundService
     private static readonly TimeSpan HealthDelay = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan FirstCheckDelay = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan Poll = TimeSpan.FromHours(1);
+    private static readonly TimeSpan PendingPoll = TimeSpan.FromMinutes(1);
 
     public static Version Running => SelfUpdate.Installed(typeof(UpdateWorker).Assembly.GetName().Version);
 
@@ -71,6 +74,8 @@ public sealed class UpdateWorker(ILogger<UpdateWorker> log) : BackgroundService
             // A file error here must not stop the service (an unhandled exception in a worker stops the whole host).
             try { UpdatePaths.Write(UpdatePaths.Health, new HealthReport(Running.ToString(), DateTimeOffset.UtcNow)); }
             catch (Exception ex) { log.LogError(ex, "Update: could not write {File}", UpdatePaths.Health); }
+            // Runs beside the checks, each minute while an uncommitted switch is pending; never ends the host.
+            _ = WatchPendingAsync(ct);
             log.LogInformation("Update: version {Version} running ({Informational})", Running,
                 typeof(UpdateWorker).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion);
             try { ReadLastResult(); }
@@ -85,6 +90,43 @@ public sealed class UpdateWorker(ILogger<UpdateWorker> log) : BackgroundService
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+    }
+
+    /// <summary>
+    /// A switch to this version that its updater never committed (the PC restarted, or the updater ended) is rolled
+    /// back <see cref="SelfUpdate.PendingGrace"/> after it: the previous program is started with --roll-back
+    /// (<see cref="Updater.RollBackPending"/>), which stops this service.
+    /// </summary>
+    private async Task WatchPendingAsync(CancellationToken ct)
+    {
+        try
+        {
+            var root = SelfUpdate.InstallRoot(AppContext.BaseDirectory);
+            while (true)
+            {
+                var pending = UpdatePaths.Read<SelfUpdate.Pending>(UpdatePaths.Pending);
+                switch (SelfUpdate.OnPending(pending, Environment.ProcessPath, root, Updater.IsRunning(), DateTimeOffset.UtcNow))
+                {
+                    case SelfUpdate.PendingAction.None: return;
+                    case SelfUpdate.PendingAction.Stale:
+                        log.LogInformation("Update: {File} ({Tag}) is not about this program; removed", UpdatePaths.Pending, pending!.Tag);
+                        Updater.ClearPending((level, message) => log.Log(level, "Update: {Message}", message));
+                        return;
+                    case SelfUpdate.PendingAction.RollBack:
+                        var newDir = SelfUpdate.StagedPaths(root, pending!.Tag).Dir;
+                        if (SelfUpdate.RollBackProgram(pending.OldImage, root, newDir) is not { } oldExe)
+                        { log.LogCritical("Update: {Tag} was never committed, but {Image} cannot be run to roll back", pending.Tag, pending.OldImage); return; }
+                        log.LogError("Update: {Tag} was switched to at {At} and never committed; rolling back with {Exe}", pending.Tag, pending.SwitchedAt, oldExe);
+                        var psi = new ProcessStartInfo(oldExe) { UseShellExecute = false, CreateNoWindow = true };
+                        psi.ArgumentList.Add(Updater.RollBackSwitch);
+                        using (Process.Start(psi)) { }
+                        return;
+                }
+                await Task.Delay(PendingPoll, ct);
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception ex) { log.LogError(ex, "Update: could not check {File}", UpdatePaths.Pending); }
     }
 
     /// <summary>Logs what the updater did last time; a version it rolled back is not downloaded again.</summary>

@@ -5,6 +5,8 @@ using Novrin.Agent;
 
 // The self-updater (UpdateWorker starts it as SYSTEM): see Updater.
 if (args.Length == 2 && args[0] == Updater.Switch) return Updater.Run(args[1]);
+// Undoing an update that was never committed (the service's recovery or the new version runs it): see Updater.RollBackPending.
+if (args.Length == 1 && args[0] == Updater.RollBackSwitch) return Updater.RollBackPending();
 #if NOVRIN_E2E
 // CI's end-to-end update test builds only (/p:NovrinE2E=true; administrator or SYSTEM): see UpdateWorker.StageLocal.
 if (args.Length == 3 && args[0] == UpdateWorker.StageSwitch) return UpdateWorker.StageLocal(args[1], args[2]);
