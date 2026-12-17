@@ -65,10 +65,13 @@ async function Messages({ searchParams }: { searchParams: PageProps<"/messages">
             </div>
             {media && <p><span className="badge muted">{media}</span></p>}
             {m.body && (preview ? (
-              <details className="request-detail">
-                <summary>{preview} <strong>Show more</strong></summary>
-                <p style={{ whiteSpace: "pre-wrap" }}>{m.body}</p>
-              </details>
+              <div className="request-detail msg-more">
+                <p className="msg-preview" style={{ whiteSpace: "pre-wrap" }}>{preview}</p>
+                <details>
+                  <summary><span className="more-label">Show the whole message</span><span className="less-label">Show less</span></summary>
+                  <p style={{ whiteSpace: "pre-wrap" }}>{m.body}</p>
+                </details>
+              </div>
             ) : <p className="request-detail" style={{ whiteSpace: "pre-wrap" }}>{m.body}</p>)}
             {!m.body && !media && <p className="muted">No text.</p>}
           </section>
