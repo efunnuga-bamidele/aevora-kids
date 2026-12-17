@@ -119,8 +119,9 @@ jobs:
 
           # Not enrolled and no setup code, or a code that is not 8 digits: refused before anything is installed (and
           # before any network call).
-          foreach ($case in @(@{ args = @{}; expect = '*not enrolled yet*'; what = 'no setup code' },
-                              @{ args = @{ EnrolCode = '1234 567' }; expect = '*must be 8 digits*'; what = 'a 7-digit setup code' })) {
+          foreach ($case in @(@{ args = @{}; expect = '*not linked yet*'; what = 'no setup code' },
+                              @{ args = @{ EnrolCode = '1234 567' }; expect = '*has 8 numbers*'; what = 'a 7-digit setup code' },
+                              @{ args = @{ EnrolCode = '1234-567' }; expect = '*has 8 numbers*'; what = 'a 7-digit setup code with a dash' })) {
             $refused = $false
             $installArgs = $case.args
             try { & ./publish/install.ps1 -ChildUser $user -ChildPassword $password @installArgs } catch { $refused = $_.Exception.Message -like $case.expect; Write-Host "refused: $($_.Exception.Message)" }
