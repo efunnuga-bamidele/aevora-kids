@@ -118,6 +118,45 @@ fun scheduleLine(s: Status): String? {
 
 const val FUN_NOT_MEASURED = "Fun time isn't measured on this phone yet"
 
+/** What a grown-up reads after "Set up this phone": what happened and what to do next (DEVICE_SYNC.md section 1). */
+fun enrolResult(outcome: Enroller.Outcome): SetupResult = when (outcome) {
+    Enroller.Outcome.ENROLLED -> SetupResult("Done! This phone is now linked to Novrin Parent.", ok = true)
+    Enroller.Outcome.ALREADY_ENROLLED -> SetupResult("This phone is already linked to Novrin Parent. Nothing more to do.", ok = true)
+    Enroller.Outcome.MALFORMED_CODE -> SetupResult("A setup code has 8 numbers. Check it and type it again.", ok = false)
+    Enroller.Outcome.BAD_CODE -> SetupResult(
+        "That code did not work. Check the 8 numbers and try again. If it still fails, the code may be used or more " +
+            "than 30 minutes old: make a new one in Novrin Parent (Add a device) and type it here.",
+        ok = false,
+    )
+    Enroller.Outcome.TRY_LATER -> SetupResult(
+        "Too many wrong codes were tried. Wait 10 minutes, then try again. If the code is more than 30 minutes old by " +
+            "then, make a new one in Novrin Parent.",
+        ok = false,
+    )
+    Enroller.Outcome.OFFLINE -> SetupResult(
+        "Could not reach Novrin. Check this phone has Wi-Fi or mobile data, then tap Set up this phone again. " +
+            "The code still works for 30 minutes from when it was made.",
+        ok = false,
+    )
+    Enroller.Outcome.SERVER_ERROR -> SetupResult(
+        "Novrin had a problem linking this phone. Wait a minute, then tap Set up this phone again. " +
+            "The code still works for 30 minutes from when it was made.",
+        ok = false,
+    )
+    Enroller.Outcome.STORE_UNREADABLE -> SetupResult(
+        "This phone's Novrin settings cannot be read, so it cannot be linked. The phone needs to be set up again.",
+        ok = false,
+    )
+}
+
+/** While a setup code from the QR setup waits for internet (SyncWorker retries it by itself); null otherwise. */
+fun enrolWaitingLine(s: Status): String? =
+    if (s.enrolCodeWaiting && s.enrolment == EnrolmentState.NOT_ENROLLED) ENROL_WAITING_MESSAGE else null
+
+const val ENROL_WAITING_MESSAGE =
+    "Linking to Novrin Parent with the setup code from the QR code. This happens by itself as soon as the phone has " +
+        "internet. If it is not linked within 30 minutes, make a new code in Novrin Parent and type it below."
+
 /** Keeps only the digits 0-9 of what was typed or pasted, at most the 8 a setup code has. */
 fun cleanSetupCode(raw: String): String = raw.filter { it in '0'..'9' }.take(SETUP_CODE_LENGTH)
 
@@ -147,6 +186,7 @@ fun StatusScreen(s: Status, enrol: suspend (String) -> SetupResult, uninstall: (
             } else {
                 if (s.offerPhoneSetup) PhoneSetupCard(s.deviceOwner, openSetup)
                 // Shown only until the phone is enrolled (DEVICE_SYNC.md section 1).
+                enrolWaitingLine(s)?.let { Text(it, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.fillMaxWidth()) }
                 if (s.enrolment == EnrolmentState.NOT_ENROLLED) SetupCodeEntry(enrol)
                 ProtectedCard(s)
                 GrownUpsCard(s)

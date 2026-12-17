@@ -67,6 +67,8 @@ data class Status(
     val bedtimeUntil: java.time.LocalDateTime? = null,
     /** The schedule now ([PolicyManager.scheduleStatus]); null when not applied (not Device Owner). */
     val schedule: ScheduleStatus? = null,
+    /** A setup code from the QR setup waits to be redeemed by the sync job ([Settings.pendingEnrolCode]). */
+    val enrolCodeWaiting: Boolean = false,
 )
 
 /** The checklist is offered until Novrin is Device Owner, and after that only while accounts wait to be signed back in. */
@@ -129,15 +131,7 @@ class MainActivity : ComponentActivity() {
             SyncWorker.syncNow(this)
             refresh()
         }
-        return when (outcome) {
-            Enroller.Outcome.ENROLLED -> SetupResult("Set up. This phone is now linked.", ok = true)
-            Enroller.Outcome.ALREADY_ENROLLED -> SetupResult("This phone is already set up.", ok = true)
-            Enroller.Outcome.BAD_CODE -> SetupResult("That code is wrong, used or expired. Ask for a new one in Novrin Parent.", ok = false)
-            Enroller.Outcome.TRY_LATER -> SetupResult("Too many tries. Wait 10 minutes and try again.", ok = false)
-            Enroller.Outcome.OFFLINE -> SetupResult("No internet. Connect and try again.", ok = false)
-            Enroller.Outcome.SERVER_ERROR -> SetupResult("The server did not answer properly. Try again later.", ok = false)
-            Enroller.Outcome.STORE_UNREADABLE -> SetupResult("Settings unreadable; this phone cannot be set up.", ok = false)
-        }
+        return enrolResult(outcome)
     }
 
     private fun setupActions() = SetupActions(
@@ -268,6 +262,7 @@ class MainActivity : ComponentActivity() {
                 setupMode = settings.isSetupMode(System.currentTimeMillis()),
                 setupModeUntil = settings.setupModeUntil,
                 released = settings.released,
+                enrolCodeWaiting = settings.pendingEnrolCode != null,
                 offerPhoneSetup = offerPhoneSetup(
                     base.deviceOwner, settings.released, StoreSetupNotes(KeystoreStore(this)).savedAccounts != null,
                 ),

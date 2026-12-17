@@ -67,9 +67,27 @@ class EnrollerTest {
     }
 
     @Test
-    fun `a malformed code is refused without a request`() {
-        assertEquals(Enroller.Outcome.BAD_CODE, enroller.enrol("1234", "x"))
+    fun `a malformed code is refused without a request, and told apart from a wrong one`() {
+        for (bad in listOf("1234", "123456789", "1234 567a", "", "1234_5678")) {
+            assertEquals(Enroller.Outcome.MALFORMED_CODE, enroller.enrol(bad, "x"), bad)
+        }
         assertEquals(0, http.requests.size)
+    }
+
+    @Test
+    fun `spaces and dashes in the code are ignored`() {
+        assertEquals("12345678", Enroller.normaliseCode("1234-5678"))
+        assertEquals("12345678", Enroller.normaliseCode(" 12 34 - 56 78 "))
+        http.on("POST", "/functions/v1/enrol-device", 200, response)
+        assertEquals(Enroller.Outcome.ENROLLED, enroller.enrol("1234-5678", "x"))
+        assertEquals("12345678", Json.parseToJsonElement(http.requests.single().body!!).jsonObject.getValue("code").jsonPrimitive.content)
+    }
+
+    @Test
+    fun `a server error stores nothing`() {
+        http.on("POST", "/functions/v1/enrol-device", 500, """{"error":"server"}""")
+        assertEquals(Enroller.Outcome.SERVER_ERROR, enroller.enrol("12345678", "x"))
+        assertEquals(EnrolmentState.NOT_ENROLLED, settings.enrolmentState)
     }
 
     @Test
