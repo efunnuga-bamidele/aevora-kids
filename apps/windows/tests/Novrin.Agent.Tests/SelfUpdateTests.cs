@@ -359,14 +359,49 @@ public sealed class SelfUpdateTests : IDisposable
         Assert.Null(RollBackProgram($"\"{inNew}\"", _dir, newDir));
     }
 
+    private static readonly TimeSpan Up = TimeSpan.FromHours(1);
+
     [Fact]
     public void ShouldRollBackOnceStoppedOrPastTheGrace()
     {
         var at = new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero);
-        Assert.False(ShouldRollBack(false, at, at.AddMinutes(1)));                 // starting or running: may still be committed
-        Assert.True(ShouldRollBack(true, at, at.AddMinutes(1)));                   // ended while starting or running
-        Assert.True(ShouldRollBack(false, at, at + PendingGrace));                 // running, never committed
-        Assert.True(ShouldRollBack(false, at, at.AddMinutes(-1)));                 // the clock moved back
-        Assert.False(ShouldRollBack(false, at, at.AddMinutes(4), TimeSpan.FromMinutes(5)));
+        Assert.Equal(new RollBackDecision(false, false), ShouldRollBack(false, at, at.AddMinutes(1), Up, false));   // starting or running: may still be committed
+        Assert.Equal(new RollBackDecision(true, true), ShouldRollBack(true, at, at.AddMinutes(1), Up, false));      // ended without ever reporting healthy: failed
+        Assert.Equal(new RollBackDecision(true, false), ShouldRollBack(false, at, at + PendingGrace, Up, true));    // running, never committed: retried later
+        Assert.Equal(new RollBackDecision(true, false), ShouldRollBack(false, at, at + PendingGrace, Up, false));
+        Assert.Equal(new RollBackDecision(true, false), ShouldRollBack(false, at, at.AddMinutes(-1), Up, false));   // the clock moved back
+        Assert.Equal(new RollBackDecision(false, false), ShouldRollBack(false, at, at.AddMinutes(4), Up, false, TimeSpan.FromMinutes(5)));
+    }
+
+    [Fact]
+    public void ShouldRollBackLeavesAStoppedServiceAloneJustAfterBoot()
+    {
+        var at = new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero);
+        // The task can run before the Service Control Manager starts the service at boot.
+        Assert.Equal(new RollBackDecision(false, false), ShouldRollBack(true, at, at.AddMinutes(1), TimeSpan.FromMinutes(1), false));
+        Assert.Equal(new RollBackDecision(false, false), ShouldRollBack(true, at, at.AddMinutes(1), BootGrace - TimeSpan.FromSeconds(1), false));
+        Assert.Equal(new RollBackDecision(true, true), ShouldRollBack(true, at, at.AddMinutes(1), BootGrace, false));
+        // Past the switch's grace it is undone even then, but not recorded as failed.
+        Assert.Equal(new RollBackDecision(true, false), ShouldRollBack(true, at, at + PendingGrace, TimeSpan.FromMinutes(1), false));
+    }
+
+    [Fact]
+    public void AStoppedVersionThatReportedHealthyIsRolledBackButNotRecordedAsFailed()
+    {
+        var at = new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero);
+        // A restart of the PC during the soak: it ran and reported healthy, so it is tried again at the next check.
+        Assert.Equal(new RollBackDecision(true, false), ShouldRollBack(true, at, at.AddMinutes(5), Up, true));
+    }
+
+    [Fact]
+    public void HealthSeenAfterOnlyForTheNewVersionSinceTheSwitch()
+    {
+        var at = new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero);
+        Assert.True(HealthSeenAfter("v0.2.2", "0.2.2", at.AddSeconds(30), at));
+        Assert.True(HealthSeenAfter("v0.2.2", "0.2.2", at, at));
+        Assert.False(HealthSeenAfter("v0.2.2", "0.2.2", at.AddSeconds(-1), at));   // from before the switch
+        Assert.False(HealthSeenAfter("v0.2.2", "0.2.1", at.AddSeconds(30), at));   // the previous version
+        Assert.False(HealthSeenAfter("v0.2.2", null, null, at));
+        Assert.False(HealthSeenAfter("bad", "0.2.2", at.AddSeconds(30), at));
     }
 }

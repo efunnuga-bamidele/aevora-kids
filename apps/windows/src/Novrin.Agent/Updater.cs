@@ -26,8 +26,9 @@ public static class Updater
     public const string RollBackSwitch = "--roll-back";
     /// <summary>
     /// The scheduled task that runs the previous program --roll-back while an update is pending (<see cref="CreateRollBackTask"/>).
+    /// In its own task folder, not the root folder, where any user can register a task of the same name first.
     /// </summary>
-    public const string RollBackTask = "NovrinAgentRollBack";
+    public const string RollBackTask = @"\Novrin\AgentRollBack";
     public static readonly TimeSpan HealthTimeout = TimeSpan.FromMinutes(3);
     public static readonly TimeSpan HealthSoak = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan ServiceWait = TimeSpan.FromSeconds(60);
@@ -105,11 +106,13 @@ public static class Updater
         bool switched = false;
         try
         {
+            // Until the commit: a marker, and a task that runs the previous program --roll-back each minute and at boot.
+            // Written before the stop, so an updater that ends from here on still has the service started again
+            // (--roll-back with the service path unchanged starts it).
+            UpdatePaths.Write(UpdatePaths.Pending, new SelfUpdate.Pending(plan.Tag, oldImage, oldTray, DateTimeOffset.UtcNow));
+            CreateRollBackTask(oldExe, Log);
             // A previous version that does not stop within a minute has its process ended, as in a rollback.
             StopOrEnd(svc, Log);
-            // Until the commit: a marker, and a task that runs the previous program --roll-back each minute and at boot.
-            UpdatePaths.Write(UpdatePaths.Pending, new SelfUpdate.Pending(plan.Tag, oldImage, oldTray, DateTimeOffset.UtcNow));
-            CreateRollBackTask(oldExe);
             SetImage(svc, $"\"{staged.AgentExe}\"");
             switched = true;
             SetTray($"\"{staged.TrayExe}\"");
@@ -220,7 +223,7 @@ public static class Updater
     /// pending, or started by a new version whose switch was not committed in time (<see cref="SelfUpdate.OnPending"/>).
     /// With update\pending.json for a switch the service still points at, the updater not running, and the service
     /// stopped or the switch <see cref="SelfUpdate.PendingGrace"/> old (<see cref="SelfUpdate.ShouldRollBack"/>): the same
-    /// <see cref="RollBack"/> as the updater's, and the tag recorded as failed; before that, nothing (it may still be
+    /// <see cref="RollBack"/> as the updater's, the tag recorded as failed only when the new version was seen to fail; before that, nothing (it may still be
     /// committed). Without one: the task is removed and the service started. Anyone but SYSTEM or an administrator: nothing.
     /// </summary>
     public static int RollBackPending()
@@ -245,12 +248,15 @@ public static class Updater
                 return 0;
             }
             svc.Refresh();
-            if (!SelfUpdate.ShouldRollBack(svc.Status == ServiceControllerStatus.Stopped, pending.SwitchedAt, DateTimeOffset.UtcNow))
-                return 0;   // still starting, or running within its grace: it may yet be committed
+            var health = UpdatePaths.Read<HealthReport>(UpdatePaths.Health);
+            var decision = SelfUpdate.ShouldRollBack(svc.Status == ServiceControllerStatus.Stopped, pending.SwitchedAt, DateTimeOffset.UtcNow,
+                TimeSpan.FromMilliseconds(Environment.TickCount64), SelfUpdate.HealthSeenAfter(pending.Tag, health?.Version, health?.At, pending.SwitchedAt));
+            if (!decision.Act) return 0;   // still starting (or just booted), or running within its grace: it may yet be committed
             var why = $"{pending.Tag} was switched to at {pending.SwitchedAt:u} and never committed";
-            Log(LogLevel.Error, $"{why}; rolling back to {pending.OldImage}");
+            Log(LogLevel.Error, $"{why}; rolling back to {pending.OldImage}{(decision.Blacklist ? "" : "; it is tried again at the next check")}");
             RollBack(svc, pending.Tag, pending.OldImage, pending.OldTray, newDir, Log);
-            WriteResult(new UpdateResult(pending.Tag, false, why, DateTimeOffset.UtcNow), Log);
+            // Only a version seen to fail is recorded as failed (result.json, read by the restarted service).
+            if (decision.Blacklist) WriteResult(new UpdateResult(pending.Tag, false, why, DateTimeOffset.UtcNow), Log);
             return 1;
         }
         catch (Exception ex) { Log(LogLevel.Critical, $"{RollBackSwitch} failed: {ex.Message}"); return 1; }
@@ -275,8 +281,11 @@ public static class Updater
     /// too. The service's own recovery is no use here: the Service Control Manager runs it only for a service that
     /// connected to it and then failed, never for one whose process ends while starting (CI's e2e test shows 7000/7009,
     /// no recovery). --roll-back acts only once the service has stopped or the switch is <see cref="SelfUpdate.PendingGrace"/> old.
+    /// A task that cannot be registered (one of that name someone else made and SYSTEM may not replace, for example)
+    /// does not stop the update: it goes on without it, and the new version's own watch
+    /// (<see cref="SelfUpdate.OnPending"/>) still rolls back a switch that is never committed.
     /// </summary>
-    private static void CreateRollBackTask(string oldExe)
+    private static void CreateRollBackTask(string oldExe, Action<LogLevel, string> log)
     {
         XNamespace t = "http://schemas.microsoft.com/windows/2004/02/mit/task";
         var doc = new XDocument(new XElement(t + "Task", new XAttribute("version", "1.2"),
@@ -296,8 +305,12 @@ public static class Updater
             new XElement(t + "Actions", new XAttribute("Context", "System"),
                 new XElement(t + "Exec", new XElement(t + "Command", oldExe), new XElement(t + "Arguments", RollBackSwitch)))));
         var xml = Path.Combine(UpdatePaths.Dir, "rollback-task.xml");
-        using (var w = new StreamWriter(xml, false, Encoding.Unicode)) doc.Save(w);
-        try { RunSystemTool("schtasks.exe", "/Create", "/TN", RollBackTask, "/XML", xml, "/F"); }
+        try
+        {
+            using (var w = new StreamWriter(xml, false, Encoding.Unicode)) doc.Save(w);
+            RunSystemTool("schtasks.exe", "/Create", "/TN", RollBackTask, "/XML", xml, "/F");
+        }
+        catch (Exception ex) { log(LogLevel.Warning, $"scheduled task {RollBackTask} not registered ({ex.Message}); going on without it"); }
         finally { File.Delete(xml); }
     }
 

@@ -287,13 +287,33 @@ public static partial class SelfUpdate
         return now < pending.SwitchedAt || now - pending.SwitchedAt >= (grace ?? PendingGrace) ? PendingAction.RollBack : PendingAction.Wait;
     }
 
+    /// <summary>How long after boot a stopped service is left for the Service Control Manager to start it.</summary>
+    public static readonly TimeSpan BootGrace = TimeSpan.FromMinutes(3);
+
+    /// <param name="Act">Undo the switch.</param>
+    /// <param name="Blacklist">Record the tag as failed (not downloaded again): only when the new version was seen to fail.</param>
+    public sealed record RollBackDecision(bool Act, bool Blacklist);
+
     /// <summary>
-    /// Whether --roll-back undoes an uncommitted switch the service still points at: when the service has stopped (the
-    /// new version ended while starting or running), or the switch is <paramref name="grace"/> old, or the clock moved
-    /// back. Not while it starts or runs within its grace: its updater, or the new version itself, may still commit it.
+    /// Whether --roll-back undoes an uncommitted switch the service still points at. A stopped service, once the PC has
+    /// been up <see cref="BootGrace"/> (before that the Service Control Manager may not have started it yet): undone, and
+    /// the tag recorded as failed unless the new version reported healthy after the switch
+    /// (<paramref name="newVersionHealthSeenAfterSwitch"/>: it ran, and may only have stopped for a restart of the PC, so
+    /// it is tried again at the next check). The switch <paramref name="grace"/> old, or the clock moved back: undone,
+    /// not recorded as failed (its updater ended, or the PC restarted, before it could commit). Otherwise nothing: its
+    /// updater, or the new version itself, may still commit it.
     /// </summary>
-    public static bool ShouldRollBack(bool serviceStopped, DateTimeOffset switchedAt, DateTimeOffset now, TimeSpan? grace = null)
-        => serviceStopped || now < switchedAt || now - switchedAt >= (grace ?? PendingGrace);
+    public static RollBackDecision ShouldRollBack(bool serviceStopped, DateTimeOffset switchedAt, DateTimeOffset now, TimeSpan uptime,
+        bool newVersionHealthSeenAfterSwitch, TimeSpan? grace = null)
+    {
+        if (serviceStopped && uptime >= BootGrace) return new(true, !newVersionHealthSeenAfterSwitch);
+        if (now < switchedAt || now - switchedAt >= (grace ?? PendingGrace)) return new(true, false);
+        return new(false, false);
+    }
+
+    /// <summary>Whether the health report (<paramref name="healthVersion"/>, <paramref name="healthAt"/>) is <paramref name="tag"/>'s version reporting at or after <paramref name="switchedAt"/>.</summary>
+    public static bool HealthSeenAfter(string tag, string? healthVersion, DateTimeOffset? healthAt, DateTimeOffset switchedAt)
+        => ParseTag(tag) is { } v && healthVersion == v.ToString() && healthAt is { } at && at >= switchedAt;
 
     /// <summary>
     /// The previous program to roll back to, from its service image path: only one that exists inside the install root
