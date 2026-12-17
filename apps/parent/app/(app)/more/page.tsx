@@ -9,8 +9,8 @@ const LINKS: { href: string; label: string; hint: string; icon: ReactNode; soon?
   { href: "/controls", label: "Phone controls", hint: "Apps, installing, camera and safe browsing", icon: <ShieldIcon /> },
   { href: "/schedule", label: "Schedule and apps", hint: "Bedtime, school times, fun time and app categories", icon: <ClockIcon /> },
   { href: "/settings", label: "Settings", hint: "Parent numbers and SMS commands", icon: <SlidersIcon /> },
-  { href: "/commands", label: "Commands", hint: "History of commands sent", icon: <BoltIcon />, soon: true },
-  { href: "/messages", label: "Messages", hint: "Messages from your children", icon: <ChatIcon />, soon: true },
+  { href: "/commands", label: "Commands", hint: "History of commands sent", icon: <BoltIcon /> },
+  { href: "/messages", label: "Messages", hint: "Messages from your children", icon: <ChatIcon /> },
 ];
 
 /** On phones, the sections that do not fit in the tab bar. */

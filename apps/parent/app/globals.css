@@ -357,3 +357,8 @@ ol.steps li::before {
 }
 ol.steps li[aria-current=step] { color: var(--fg); font-weight: 600; }
 ol.steps li[aria-current=step]::before { background: var(--brand); border-color: var(--brand); color: var(--brand-fg); }
+
+/* Messages: a long message shows its preview, or (once opened) the whole text, never both. */
+.msg-more:has(details[open]) .msg-preview { display: none; }
+.msg-more details[open] .more-label,
+.msg-more details:not([open]) .less-label { display: none; }
