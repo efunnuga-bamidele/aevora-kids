@@ -224,7 +224,10 @@ public static class Updater
     /// With update\pending.json for a switch the service still points at, the updater not running, and the service
     /// stopped or the switch <see cref="SelfUpdate.PendingGrace"/> old (<see cref="SelfUpdate.ShouldRollBack"/>): the same
     /// <see cref="RollBack"/> as the updater's, the tag recorded as failed only when the new version was seen to fail; before that, nothing (it may still be
-    /// committed). Without one: the task is removed and the service started. Anyone but SYSTEM or an administrator: nothing.
+    /// committed). A pending.json that is there but cannot be read (torn by a power cut) is undone the same way when
+    /// <see cref="SelfUpdate.ForUnreadablePending"/> finds the service in another version folder than this program's, with
+    /// the file's last-write time as the switch's. Without one: the task is removed and the service started. Anyone but
+    /// SYSTEM or an administrator: nothing.
     /// </summary>
     public static int RollBackPending()
     {
@@ -236,11 +239,27 @@ public static class Updater
         try
         {
             using var svc = new ServiceController(AgentHost.ServiceName);
-            var pending = UpdatePaths.Read<SelfUpdate.Pending>(UpdatePaths.Pending);
+            var pending = UpdatePaths.Read<SelfUpdate.Pending>(UpdatePaths.Pending, out var unreadable);
             var root = SelfUpdate.InstallRoot(AppContext.BaseDirectory);
-            var newDir = pending is not null && SelfUpdate.ParseTag(pending.Tag) is not null && !pending.Tag.Contains('-') ? SelfUpdate.StagedPaths(root, pending.Tag).Dir : null;
-            if (pending is null || newDir is null || SelfUpdate.RollBackProgram(pending.OldImage, root, newDir) is null
-                || !SelfUpdate.IsInside(SelfUpdate.ImageExe(ReadImage()), newDir))
+            string? tag = null, oldImage = null, oldTray = null, newDir = null;
+            var switchedAt = DateTimeOffset.MinValue;
+            if (unreadable)
+            {
+                // Torn by a power cut, for example: worked out from the service path and this program, which is the previous one.
+                if (SelfUpdate.ForUnreadablePending(ReadImage(), Environment.ProcessPath, root) is { } u)
+                {
+                    (tag, newDir, oldImage, oldTray) = (u.Tag, u.NewDir, $"\"{u.OldExe}\"", u.OldTray is null ? null : $"\"{u.OldTray}\"");
+                    switchedAt = new DateTimeOffset(File.GetLastWriteTimeUtc(UpdatePaths.Pending), TimeSpan.Zero);
+                    Log(LogLevel.Warning, $"{RollBackSwitch}: {UpdatePaths.Pending} cannot be read; the service points at {tag}, written {switchedAt:u}");
+                }
+            }
+            else if (pending is not null && SelfUpdate.ParseTag(pending.Tag) is not null && !pending.Tag.Contains('-'))
+            {
+                var dir = SelfUpdate.StagedPaths(root, pending.Tag).Dir;
+                if (SelfUpdate.RollBackProgram(pending.OldImage, root, dir) is not null && SelfUpdate.IsInside(SelfUpdate.ImageExe(ReadImage()), dir))
+                    (tag, newDir, oldImage, oldTray, switchedAt) = (pending.Tag, dir, pending.OldImage, pending.OldTray, pending.SwitchedAt);
+            }
+            if (tag is null || newDir is null || oldImage is null)
             {
                 Log(LogLevel.Information, $"{RollBackSwitch}: no uncommitted update to undo; scheduled task removed, service started");
                 ClearPending(Log);
@@ -249,14 +268,14 @@ public static class Updater
             }
             svc.Refresh();
             var health = UpdatePaths.Read<HealthReport>(UpdatePaths.Health);
-            var decision = SelfUpdate.ShouldRollBack(svc.Status == ServiceControllerStatus.Stopped, pending.SwitchedAt, DateTimeOffset.UtcNow,
-                TimeSpan.FromMilliseconds(Environment.TickCount64), SelfUpdate.HealthSeenAfter(pending.Tag, health?.Version, health?.At, pending.SwitchedAt));
+            var decision = SelfUpdate.ShouldRollBack(svc.Status == ServiceControllerStatus.Stopped, switchedAt, DateTimeOffset.UtcNow,
+                TimeSpan.FromMilliseconds(Environment.TickCount64), SelfUpdate.HealthSeenAfter(tag, health?.Version, health?.At, switchedAt));
             if (!decision.Act) return 0;   // still starting (or just booted), or running within its grace: it may yet be committed
-            var why = $"{pending.Tag} was switched to at {pending.SwitchedAt:u} and never committed";
-            Log(LogLevel.Error, $"{why}; rolling back to {pending.OldImage}{(decision.Blacklist ? "" : "; it is tried again at the next check")}");
-            RollBack(svc, pending.Tag, pending.OldImage, pending.OldTray, newDir, Log);
+            var why = $"{tag} was switched to at {switchedAt:u} and never committed";
+            Log(LogLevel.Error, $"{why}; rolling back to {oldImage}{(decision.Blacklist ? "" : "; it is tried again at the next check")}");
+            RollBack(svc, tag, oldImage, oldTray, newDir, Log);
             // Only a version seen to fail is recorded as failed (result.json, read by the restarted service).
-            if (decision.Blacklist) WriteResult(new UpdateResult(pending.Tag, false, why, DateTimeOffset.UtcNow), Log);
+            if (decision.Blacklist) WriteResult(new UpdateResult(tag, false, why, DateTimeOffset.UtcNow), Log);
             return 1;
         }
         catch (Exception ex) { Log(LogLevel.Critical, $"{RollBackSwitch} failed: {ex.Message}"); return 1; }

@@ -324,4 +324,31 @@ public static partial class SelfUpdate
         var exe = string.IsNullOrWhiteSpace(oldImage) ? null : ImageExe(oldImage);
         return exe is not null && IsInside(exe, installRoot) && !IsInside(exe, newDir) && File.Exists(exe) ? exe : null;
     }
+
+    /// <summary>What --roll-back undoes when pending.json is there but cannot be read (torn by a power cut).</summary>
+    /// <param name="OldExe">The program to go back to (the one running --roll-back).</param>
+    /// <param name="OldTray">Its tray program, when there.</param>
+    public sealed record UnreadablePending(string Tag, string NewDir, string OldExe, string? OldTray);
+
+    /// <summary>
+    /// With an unreadable pending.json, --roll-back still undoes a switch when the service's program
+    /// (<paramref name="configuredImage"/>) is in a plain version folder under <paramref name="installRoot"/> other than
+    /// the folder of <paramref name="processPath"/>: the scheduled task and the new version's watch always run the
+    /// previous program, so that is the one to go back to (it must exist inside the install root). The tag is the
+    /// version folder's name. Null otherwise (the service already points at this program's folder, or at no version
+    /// folder): the marker is only removed.
+    /// </summary>
+    public static UnreadablePending? ForUnreadablePending(string configuredImage, string? processPath, string installRoot)
+    {
+        var exe = ImageExe(configuredImage);
+        if (exe is null || processPath is null || !IsInside(exe, installRoot) || !IsInside(processPath, installRoot) || !File.Exists(processPath)) return null;
+        var tag = Path.GetRelativePath(Path.GetFullPath(installRoot), Path.GetFullPath(exe)).Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0];
+        if (ParseTag(tag) is null || tag.Contains('-')) return null;
+        var newDir = StagedPaths(installRoot, tag).Dir;
+        if (IsInside(processPath, newDir)) return null;
+        // <root>\vX.Y.Z\agent beside <root>\vX.Y.Z\tray; the install's own <root>\Agent beside <root>\Tray.
+        var agentDir = Path.GetDirectoryName(processPath)!;
+        var tray = Path.Combine(Path.GetDirectoryName(agentDir)!, Path.GetFileName(agentDir) == "Agent" ? "Tray" : "tray", "Novrin.Tray.exe");
+        return new UnreadablePending(tag, newDir, processPath, File.Exists(tray) ? tray : null);
+    }
 }

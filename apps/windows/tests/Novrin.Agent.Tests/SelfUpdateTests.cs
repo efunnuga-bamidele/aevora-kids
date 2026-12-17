@@ -404,4 +404,67 @@ public sealed class SelfUpdateTests : IDisposable
         Assert.False(HealthSeenAfter("v0.2.2", null, null, at));
         Assert.False(HealthSeenAfter("bad", "0.2.2", at.AddSeconds(30), at));
     }
+
+    private string Program(params string[] parts)
+    {
+        var exe = Path.Combine(new[] { _dir }.Concat(parts).ToArray());
+        Directory.CreateDirectory(Path.GetDirectoryName(exe)!);
+        File.WriteAllText(exe, "x");
+        return exe;
+    }
+
+    [Fact]
+    public void UnreadablePendingRollsBackToThisProgramWhenTheServiceIsInAnotherVersionFolder()
+    {
+        var oldExe = Program("v0.2.1", "agent", "Novrin.Agent.exe");
+        var oldTray = Program("v0.2.1", "tray", "Novrin.Tray.exe");
+        var image = $"\"{Path.Combine(_dir, "v0.2.2", "agent", "Novrin.Agent.exe")}\"";
+        Assert.Equal(new UnreadablePending("v0.2.2", Path.Combine(_dir, "v0.2.2"), oldExe, oldTray), ForUnreadablePending(image, oldExe, _dir));
+        // From the install's own Agent folder, whose tray is <root>\Tray; no tray there: none.
+        var installExe = Program("Agent", "Novrin.Agent.exe");
+        Assert.Equal(new UnreadablePending("v0.2.2", Path.Combine(_dir, "v0.2.2"), installExe, null), ForUnreadablePending(image, installExe, _dir));
+        var installTray = Program("Tray", "Novrin.Tray.exe");
+        Assert.Equal(installTray, ForUnreadablePending(image, installExe, _dir)!.OldTray);
+    }
+
+    [Fact]
+    public void UnreadablePendingIsOnlyRemovedWhenThereIsNoOtherVersionFolderToUndo()
+    {
+        var oldExe = Program("v0.2.1", "agent", "Novrin.Agent.exe");
+        string Image(params string[] parts) => $"\"{Path.Combine(new[] { _dir }.Concat(parts).ToArray())}\"";
+        // The service already points at this program's folder: the switch never happened or was undone.
+        Assert.Null(ForUnreadablePending(Image("v0.2.1", "agent", "Novrin.Agent.exe"), oldExe, _dir));
+        // Not a plain version folder, or not one at all.
+        Assert.Null(ForUnreadablePending(Image("Agent", "Novrin.Agent.exe"), oldExe, _dir));
+        Assert.Null(ForUnreadablePending(Image("v0.2.2-rc1", "agent", "Novrin.Agent.exe"), oldExe, _dir));
+        Assert.Null(ForUnreadablePending(Image("v0.2.2.partial", "agent", "Novrin.Agent.exe"), oldExe, _dir));
+        Assert.Null(ForUnreadablePending($"\"{Path.Combine(Path.GetTempPath(), "v0.2.2", "agent", "Novrin.Agent.exe")}\"", oldExe, _dir));
+        Assert.Null(ForUnreadablePending("", oldExe, _dir));
+        // This program missing, unknown, or outside the install root.
+        var newImage = Image("v0.2.2", "agent", "Novrin.Agent.exe");
+        Assert.Null(ForUnreadablePending(newImage, Path.Combine(_dir, "v0.2.0", "agent", "Novrin.Agent.exe"), _dir));
+        Assert.Null(ForUnreadablePending(newImage, null, _dir));
+        Assert.Null(ForUnreadablePending(newImage, oldExe, Path.Combine(_dir, "elsewhere")));
+    }
+
+    public sealed record Marker(string Tag);
+
+    [Fact]
+    public void JsonFileTellsAnUnreadableFileFromNone()
+    {
+        var path = Path.Combine(_dir, "update", "pending.json");
+        Assert.Null(JsonFile.Read<Marker>(path, System.Text.Json.JsonSerializerOptions.Default, out var unreadable));
+        Assert.False(unreadable);
+        JsonFile.Write(path, new Marker("v0.2.2"), System.Text.Json.JsonSerializerOptions.Default);
+        JsonFile.Write(path, new Marker("v0.2.3"), System.Text.Json.JsonSerializerOptions.Default);   // replaces it
+        Assert.Equal(new Marker("v0.2.3"), JsonFile.Read<Marker>(path, System.Text.Json.JsonSerializerOptions.Default, out unreadable));
+        Assert.False(unreadable);
+        Assert.False(File.Exists(path + ".tmp"));
+        foreach (var torn in new[] { "", "{\"Tag\": \"v0", "\0\0\0\0", "null" })
+        {
+            File.WriteAllText(path, torn);
+            Assert.Null(JsonFile.Read<Marker>(path, System.Text.Json.JsonSerializerOptions.Default, out unreadable));
+            Assert.True(unreadable, $"'{torn}'");
+        }
+    }
 }

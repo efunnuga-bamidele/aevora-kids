@@ -29,19 +29,14 @@ public static class UpdatePaths
 
     public static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
-    public static T? Read<T>(string path) where T : class
-    {
-        try { return File.Exists(path) ? JsonSerializer.Deserialize<T>(File.ReadAllText(path), Json) : null; }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { return null; }
-    }
+    /// <summary>Null when there is no file or it cannot be read.</summary>
+    public static T? Read<T>(string path) where T : class => JsonFile.Read<T>(path, Json, out _);
 
-    public static void Write<T>(string path, T value)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var tmp = path + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(value, Json));
-        File.Move(tmp, path, overwrite: true);
-    }
+    /// <summary>As <see cref="Read{T}(string)"/>; <paramref name="unreadable"/> when a file is there that cannot be read.</summary>
+    public static T? Read<T>(string path, out bool unreadable) where T : class => JsonFile.Read<T>(path, Json, out unreadable);
+
+    /// <summary>Through to the disk, then moved over the previous file (<see cref="JsonFile.Write{T}"/>).</summary>
+    public static void Write<T>(string path, T value) => JsonFile.Write(path, value, Json);
 }
 
 public sealed record UpdateState(DateTimeOffset? LastCheck, string? FailedTag);
