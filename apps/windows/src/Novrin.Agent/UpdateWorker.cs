@@ -24,6 +24,8 @@ public static class UpdatePaths
     public static string Download => Path.Combine(Dir, "download");
     /// <summary>An update switched to but not yet committed: <see cref="SelfUpdate.Pending"/>.</summary>
     public static string Pending => Path.Combine(Dir, "pending.json");
+    /// <summary>Held by the updater and --roll-back for their whole run: <see cref="UpdateLock"/>.</summary>
+    public static string Lock => Path.Combine(Dir, "updater.lock");
 
     public static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 

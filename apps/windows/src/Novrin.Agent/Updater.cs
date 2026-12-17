@@ -24,8 +24,6 @@ public static class Updater
     public const string Switch = "--apply-update";
     /// <summary>"Novrin.Agent.exe --roll-back": see <see cref="RollBackPending"/>.</summary>
     public const string RollBackSwitch = "--roll-back";
-    /// <summary>Held by the updater and by --roll-back for their whole run. Only SYSTEM and administrators can create a Global\ object.</summary>
-    public const string MutexName = @"Global\NovrinAgentUpdater";
     /// <summary>
     /// The scheduled task that runs the previous program --roll-back while an update is pending (<see cref="CreateRollBackTask"/>).
     /// </summary>
@@ -49,24 +47,18 @@ public static class Updater
         };
     }
 
-    /// <summary>Takes the updater mutex without waiting; one left behind by an ended process is taken over.</summary>
-    private static bool TryHold(Mutex mutex)
+    /// <summary>
+    /// The updater's lock (<see cref="UpdateLock"/>, update\updater.lock), held for the whole run; a few seconds' wait
+    /// covers the service's brief <see cref="IsRunning"/> probe. Null when another updater or --roll-back holds it.
+    /// </summary>
+    private static FileStream? TryHold()
     {
-        try { return mutex.WaitOne(0); }
-        catch (AbandonedMutexException) { return true; }
+        Directory.CreateDirectory(UpdatePaths.Dir);
+        return UpdateLock.TryAcquire(UpdatePaths.Lock, TimeSpan.FromSeconds(5));
     }
 
     /// <summary>True while an updater or a --roll-back runs (or when that cannot be read: the caller waits).</summary>
-    public static bool IsRunning()
-    {
-        try
-        {
-            if (!Mutex.TryOpenExisting(MutexName, out var m)) return false;
-            m.Dispose();
-            return true;
-        }
-        catch (UnauthorizedAccessException) { return true; }
-    }
+    public static bool IsRunning() => UpdateLock.IsHeld(UpdatePaths.Lock);
 
     public static int Run(string planPath)
     {
@@ -75,10 +67,9 @@ public static class Updater
 
         // The service starts this as SYSTEM; anyone else cannot change the service anyway.
         if (!UpdateWorker.IsSystemOrAdmin()) { Log(LogLevel.Error, $"{Switch} needs an administrator or SYSTEM"); return 5; }
-        using var mutex = new Mutex(false, MutexName);
-        if (!TryHold(mutex)) { Log(LogLevel.Warning, "another update or rollback is running; nothing changed"); return 3; }
-        try { return Apply(planPath, Log); }
-        finally { mutex.ReleaseMutex(); }
+        using var held = TryHold();
+        if (held is null) { Log(LogLevel.Warning, "another update or rollback is running; nothing changed"); return 3; }
+        return Apply(planPath, Log);
     }
 
     private static int Apply(string planPath, Action<LogLevel, string> Log)
@@ -237,8 +228,8 @@ public static class Updater
         if (!UpdateWorker.IsSystemOrAdmin()) { Console.Error.WriteLine($"{RollBackSwitch} needs an administrator or SYSTEM"); return 5; }
         var Log = OpenLog(out var factory);
         using var _ = factory;
-        using var mutex = new Mutex(false, MutexName);
-        if (!TryHold(mutex)) { Log(LogLevel.Information, $"{RollBackSwitch}: the updater is running and decides"); return 0; }
+        using var held = TryHold();
+        if (held is null) { Log(LogLevel.Information, $"{RollBackSwitch}: the updater is running and decides"); return 0; }
         try
         {
             using var svc = new ServiceController(AgentHost.ServiceName);
@@ -263,7 +254,6 @@ public static class Updater
             return 1;
         }
         catch (Exception ex) { Log(LogLevel.Critical, $"{RollBackSwitch} failed: {ex.Message}"); return 1; }
-        finally { mutex.ReleaseMutex(); }
     }
 
     /// <summary>
