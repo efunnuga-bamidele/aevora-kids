@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <!-- STATUS replies and tamper alerts, to parent numbers only (sms/ParentSms.kt). Granted by the app as Device Owner. -->
+    <uses-permission android:name="android.permission.SEND_SMS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Fun time used (SHARED_RULES.md 4): UsageStatsManager. Not granted by Device Owner; the on-phone setup sets the
          GET_USAGE_STATS app-op over Wireless debugging. -->

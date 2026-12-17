@@ -56,6 +56,8 @@ class SyncEngine(
     private val apps: AppSource? = null,
     /** Finds the phone for a `locate` command; null acks it failed. */
     private val locator: Locator? = null,
+    /** After a command was refused for a bad signature (a tamper event): alert the parents by SMS. */
+    private val onTamper: () -> Unit = {},
 ) {
     enum class Outcome { NOT_ENROLLED, OK, OFFLINE, AUTH_FAILED, RELEASED }
 
@@ -121,8 +123,8 @@ class SyncEngine(
                 return true
             }
             val status = if (!verified) {
-                // TODO(slice: tamper alerts): upload tamper events to the parent.
                 settings.tamperEvents = settings.tamperEvents + 1
+                try { onTamper() } catch (e: RuntimeException) { /* an alert must never stop the sync */ }
                 "failed"
             } else {
                 if (execute(cmd)) "done" else "failed"

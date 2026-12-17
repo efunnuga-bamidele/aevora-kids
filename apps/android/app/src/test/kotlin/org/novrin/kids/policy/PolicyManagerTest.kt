@@ -51,7 +51,7 @@ class PolicyManagerTest {
         assertTrue(dpm.userControlDisabledFlag)
         assertEquals(Protection.entries.map { it.restriction }.toSet(), dpm.restrictions)
         assertEquals(Protection.entries.toSet(), policy.activeProtections())
-        assertEquals(setOf(Manifest.permission.RECEIVE_SMS), dpm.granted)
+        assertEquals(setOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.SEND_SMS), dpm.granted)
     }
 
     @Test

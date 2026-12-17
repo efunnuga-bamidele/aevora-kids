@@ -262,6 +262,7 @@ class PolicyManager(
             }
         }
         step("hand back SMS permission") { dpm.resetRuntimePermission(Manifest.permission.RECEIVE_SMS) }
+        step("hand back SMS send permission") { dpm.resetRuntimePermission(Manifest.permission.SEND_SMS) }
         for (perm in LOCATE_PERMISSIONS) step("hand back $perm") { dpm.resetRuntimePermission(perm) }
         step("clear Device Owner") { dpm.clearDeviceOwner() }
         return failed
@@ -291,8 +292,13 @@ class PolicyManager(
         dpm.setLocationEnabled(true)
     }
 
-    /** Lets the SMS receiver work without asking the child. */
-    fun grantSmsPermission(): Boolean = dpm.isDeviceOwner && dpm.grantRuntimePermission(Manifest.permission.RECEIVE_SMS)
+    /** Lets the SMS receiver work, and send STATUS replies and tamper alerts, without asking the child. */
+    fun grantSmsPermission(): Boolean {
+        if (!dpm.isDeviceOwner) return false
+        val receive = dpm.grantRuntimePermission(Manifest.permission.RECEIVE_SMS)
+        dpm.grantRuntimePermission(Manifest.permission.SEND_SMS)
+        return receive
+    }
 
     fun activeProtections(): Set<Protection> {
         if (!dpm.isDeviceOwner) return emptySet()

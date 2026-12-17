@@ -336,7 +336,7 @@ Both JSS children's phones have SIM cards, so the phones can obey **SMS commands
 - Accepted **only from the parents' numbers**; every other sender is ignored.
 - The `<code>` changes every time (shown in the parent app), so a forwarded or screenshotted SMS cannot be reused.
 - Optional **status reply** by SMS (uses the child's airtime), e.g. "Locked ✓ · Today: 50 min study, 20 min fun, 35 MB data".
-- **Tamper alerts by SMS:** SIM removed, many wrong PINs.
+- **Tamper alerts by SMS:** many wrong codes and bad-signature cloud commands (built, SHARED_RULES.md 1.3); SIM removed not yet.
 - **Cost:** the parent's normal SMS rate (a few naira in Nigeria, more from abroad). The parent at home can send commands from her own number. Receiving is free.
 - Laptops cannot receive SMS; they follow saved rules and the on-site PIN.
 

@@ -1,0 +1,93 @@
+package org.novrin.kids.sms
+
+import org.novrin.kids.store.Settings
+
+/**
+ * Rate limits for what the phone texts (each SMS costs the child's airtime) and the wrong-code pause
+ * (SHARED_RULES.md 1.3). Times are epoch millis; a time more than a day in the future (the clock went back) is
+ * forgotten, so a wrong clock cannot silence the phone for long.
+ */
+object SmsLimits {
+    const val DAY_MS = 24 * 60 * 60 * 1000L
+    const val REPLY_GAP_MS = 60_000L
+    const val REPLIES_PER_DAY = 20
+    const val WRONG_CODES = 5
+    const val WRONG_CODE_WINDOW_MS = 10 * 60_000L
+    const val CODE_PAUSE_MS = 10 * 60_000L
+    const val ALERT_GAP_MS = 60 * 60_000L
+    const val ALERTS_PER_DAY = 10
+
+    /** The times still within a day of [now] (either side). */
+    fun recent(times: List<Long>, now: Long): List<Long> = times.filter { it > now - DAY_MS && it < now + DAY_MS }
+
+    /** A STATUS reply may go: none in the last minute and fewer than [REPLIES_PER_DAY] in the last 24 hours. */
+    fun replyAllowed(sent: List<Long>, now: Long): Boolean {
+        val day = recent(sent, now)
+        return day.size < REPLIES_PER_DAY && day.none { now - it < REPLY_GAP_MS }
+    }
+
+    /** Codes are refused until [pausedUntil]; an end further away than one pause means the clock went back. */
+    fun codesPaused(pausedUntil: Long, now: Long): Boolean = now < pausedUntil && pausedUntil - now <= CODE_PAUSE_MS
+
+    /**
+     * Records one wrong code at [now]. Returns the wrong-code times to keep and whether this one is the
+     * [WRONG_CODES]th within [WRONG_CODE_WINDOW_MS] (then the list is emptied and codes pause).
+     */
+    fun wrongCode(times: List<Long>, now: Long): Pair<List<Long>, Boolean> {
+        val window = times.filter { it in (now - WRONG_CODE_WINDOW_MS + 1)..now } + now
+        return if (window.size >= WRONG_CODES) emptyList<Long>() to true else window to false
+    }
+
+    /** An alert of [kind] may be raised: none of that kind in the last hour, fewer than [ALERTS_PER_DAY] in 24 hours. */
+    fun alertAllowed(raised: List<Pair<String, Long>>, kind: String, now: Long): Boolean {
+        val day = raised.filter { it.second > now - DAY_MS && it.second < now + DAY_MS }
+        return day.size < ALERTS_PER_DAY && day.none { it.first == kind && now - it.second < ALERT_GAP_MS }
+    }
+}
+
+/** What a tamper alert is about. */
+enum class TamperKind { WRONG_CODES, BAD_COMMAND_SIGNATURE }
+
+/**
+ * Tamper alerts by SMS (PLAN.md 7.8) to every parent number, through [ParentSms] only. Rate limited by
+ * [SmsLimits.alertAllowed]; a message the phone refuses to send (no SIM, no permission) stays queued, per number, and
+ * is tried again by [flush] on the next sync.
+ */
+class TamperAlerts(
+    private val settings: Settings,
+    private val sms: ParentSms,
+    private val now: () -> Long = System::currentTimeMillis,
+    /** How the parent can tell this phone from the others, e.g. its model; "this phone" when blank. */
+    private val phoneLabel: String? = null,
+) {
+    fun raise(kind: TamperKind) {
+        val t = now()
+        if (!SmsLimits.alertAllowed(settings.smsAlertLog, kind.name, t)) return
+        settings.smsAlertLog = settings.smsAlertLog.filter { it.second > t - SmsLimits.DAY_MS && it.second < t + SmsLimits.DAY_MS } + (kind.name to t)
+        val text = text(kind)
+        settings.smsAlertQueue = (settings.smsAlertQueue + settings.parentNumbers.map { it to text }).takeLast(MAX_QUEUED)
+        flush()
+    }
+
+    /** Sends every queued alert; keeps those the phone refused. A number no longer a parent's is dropped. */
+    fun flush() {
+        val queued = settings.smsAlertQueue
+        if (queued.isEmpty()) return
+        val parents = settings.parentNumbers
+        settings.smsAlertQueue = queued.filter { (to, text) -> to in parents && !sms.send(to, text) }
+    }
+
+    fun text(kind: TamperKind): String {
+        val phone = phoneLabel?.let(SmsText::clean)?.trim()?.take(30)?.takeIf { it.isNotEmpty() }?.let { "phone $it" } ?: "this phone"
+        return SmsText.clean(when (kind) {
+            TamperKind.WRONG_CODES ->
+                "Novrin: ${SmsLimits.WRONG_CODES} wrong command codes on $phone. Codes paused ${SmsLimits.CODE_PAUSE_MS / 60_000} min."
+            TamperKind.BAD_COMMAND_SIGNATURE ->
+                "Novrin: $phone refused a cloud command with a bad signature. Someone may be tampering."
+        })
+    }
+
+    private companion object {
+        const val MAX_QUEUED = 20
+    }
+}

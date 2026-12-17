@@ -38,6 +38,9 @@ NOVRIN <COMMAND> [ARGUMENT] <CODE>
 
 - The SMS is ignored entirely (no reply) unless the sender's number is in `parent_number` with `can_send_sms_commands = true`. Numbers are compared after normalising to E.164 Nigerian form: `0803…` → `+234803…`, `234803…` → `+234803…`. After normalising, a parent number must match `^\+\d{8,15}$`; anything containing a letter is rejected (the parent app must refuse such numbers, and the phone ignores senders that don't match).
 - Parse results: `ok`, `not_novrin` (first token isn't NOVRIN), `unknown_command`, `bad_argument`, `bad_code_format`.
+- **Wrong codes (Android):** after 5 wrong SMS codes in 10 minutes the phone refuses every SMS code, a right one too, for 10 minutes, and texts a tamper alert to every parent number.
+- **STATUS reply (Android):** one plain-ASCII SMS (at most 160 characters) to the sender only, after a valid code, at most once a minute and 20 times in 24 hours, e.g. `Novrin: LOCKED. Fun 20 min used, 40 left. Data ON, 35 MB today. Battery 80%. Protected yes. Synced 09:00` (Synced = last cloud rules fetch, Lagos time).
+- **Tamper alerts (Android):** plain SMS to every parent number for 5 wrong SMS codes and for a cloud command refused for a bad signature. At most one per kind per hour and 10 per 24 hours; one the phone cannot send stays queued and is retried at each sync. The phone never texts any other number.
 
 ---
 

@@ -10,11 +10,18 @@ import org.novrin.kids.store.ParentNumber
 import org.novrin.kids.store.Settings
 import org.novrin.kids.store.StoreUnreadableException
 
-/** SHARED_RULES.md 1.1 and 1.3, PLAN.md 7.8. Never replies to anyone in this slice. */
+/**
+ * SHARED_RULES.md 1.1 and 1.3, PLAN.md 7.8. Texts only through [sms], which sends to parent numbers alone: a STATUS
+ * reply to the verified sender, and a tamper alert after [SmsLimits.WRONG_CODES] wrong codes.
+ */
 class SmsCommandProcessor(
     private val settings: Settings,
     private val actions: DeviceActions,
     private val now: () -> Long = System::currentTimeMillis,
+    private val sms: ParentSms? = null,
+    /** What the phone knows now, for a STATUS reply; null sends none. */
+    private val status: () -> StatusSnapshot? = { null },
+    private val alerts: TamperAlerts? = null,
 ) {
     sealed interface Outcome {
         /** Sender is not a parent number (or not a phone number at all): nothing is parsed, stored or sent. */
@@ -28,6 +35,9 @@ class SmsCommandProcessor(
 
         /** Wrong, reused or out-of-window code, or no secret enrolled. */
         data object RejectedCode : Outcome
+
+        /** After too many wrong codes every code is refused for a while, a right one too (nothing is counted). */
+        data object RejectedCodesPaused : Outcome
 
         data class Executed(val command: SmsCommand, val argument: String?) : Outcome
     }
@@ -46,11 +56,18 @@ class SmsCommandProcessor(
         if (parsed.status != ParseStatus.OK) return Outcome.IgnoredNotCommand(parsed.status)
         val command = parsed.command!!
 
+        val t = now()
+        if (SmsLimits.codesPaused(settings.codesPausedUntil, t)) return Outcome.RejectedCodesPaused
         val secret = settings.hotpSecret
         val counter = secret?.let { Codes.acceptHotp(it, settings.hotpLastUsed, parsed.code!!) }
         if (counter == null) {
-            // TODO(slice: tamper alerts): repeated wrong codes should alert the parent.
             settings.rejectedSmsCodes = settings.rejectedSmsCodes + 1
+            val (kept, pause) = SmsLimits.wrongCode(settings.wrongCodeTimes, t)
+            settings.wrongCodeTimes = kept
+            if (pause) {
+                settings.codesPausedUntil = t + SmsLimits.CODE_PAUSE_MS
+                alerts?.raise(TamperKind.WRONG_CODES)
+            }
             return Outcome.RejectedCode
         }
         // Persist before acting, so the code cannot be replayed even if the command fails part-way.
@@ -68,9 +85,14 @@ class SmsCommandProcessor(
             }
             // Parsed: N 1..240, today's fun bonus (Africa/Lagos).
             SmsCommand.BONUS -> actions.addBonus(parsed.argument!!.toInt())
-            // TODO(slice: SMS status reply): STATUS texts a short status back to this parent number only.
-            SmsCommand.STATUS ->
-                settings.recordPending(now(), command.name, parsed.argument)
+            // Only to this verified parent number, at most once a minute and 20 times a day.
+            SmsCommand.STATUS -> {
+                val snapshot = status()
+                if (sms != null && snapshot != null && SmsLimits.replyAllowed(settings.smsReplyTimes, t)) {
+                    settings.smsReplyTimes = SmsLimits.recent(settings.smsReplyTimes, t) + t
+                    sms.send(from, StatusText.build(snapshot))
+                }
+            }
         }
         return Outcome.Executed(command, parsed.argument)
     }

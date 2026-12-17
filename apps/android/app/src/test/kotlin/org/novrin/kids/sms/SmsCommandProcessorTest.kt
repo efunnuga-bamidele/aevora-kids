@@ -110,13 +110,13 @@ class SmsCommandProcessorTest {
     }
 
     @Test
-    fun `BEDTIME and BONUS act and STATUS is recorded for a later slice`() {
+    fun `BEDTIME and BONUS act and STATUS is no longer recorded as pending (it replies now)`() {
         processor.process(parent, "NOVRIN BEDTIME ${code(1)}")
         processor.process(parent, "NOVRIN BONUS 30 ${code(2)}")
         processor.process(parent, "NOVRIN DATA OFF ${code(3)}")
         processor.process(parent, "NOVRIN STATUS ${code(4)}")
         assertEquals(listOf("bedtime", "bonus 30"), actions.calls)
-        assertEquals(listOf("1000|STATUS|"), settings.pendingCommands)
+        assertEquals(emptyList<String>(), settings.pendingCommands)
         assertEquals(4L, settings.hotpLastUsed)
     }
 
