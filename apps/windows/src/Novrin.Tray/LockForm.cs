@@ -100,7 +100,8 @@ internal sealed class LockForm : Form
 
     /// <summary>
     /// The child cannot close it (Alt+F4, Task Manager's "End task", taskkill without /f, or anything else); only Windows
-    /// shutting down or the tray itself exiting can.
+    /// shutting down or the tray itself exiting can. If the tray process itself is ended, the service starts it again in
+    /// the child's session (TrayGuardianWorker), and the lock screen comes back.
     /// </summary>
     protected override void OnFormClosing(FormClosingEventArgs e)
     {

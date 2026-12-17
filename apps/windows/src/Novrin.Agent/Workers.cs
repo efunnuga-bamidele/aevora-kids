@@ -86,8 +86,92 @@ public sealed class ProcessWatcher(AgentHost host, ILogger<ProcessWatcher> log) 
         // Lock screen: the tray in each child session asks for status, which carries Locked (LockDecision), and shows a
         // full-screen lock form and locks Windows. Whether or not the tray runs, while locked the engine closes every
         // program except always-allowed ones in child sessions (KillLocked); Windows, explorer and Novrin's tray are
-        // protected and keep running, and the parent's session is never touched.
-        // TODO(slice: tray-guardian): relaunch the tray in the child's session if it is closed.
+        // protected and keep running, and the parent's session is never touched. If a child ends the tray (Task Manager),
+        // TrayGuardianWorker starts it again in that session.
+    }
+}
+
+/// <summary>
+/// Every 5 s, outside the watcher's 2 s tick: finds active child sessions where Novrin's tray is not running and,
+/// when <see cref="TrayGuardian"/> says so (after the sign-in grace, with back-off), starts it again in that session
+/// as the signed-in user, records a tamper event and logs it. The tray is single-instance, so a duplicate is harmless.
+/// The tray is only ever started from &lt;InstallDir&gt;\Tray, and only while it is an admin-placed regular file there.
+/// </summary>
+public sealed class TrayGuardianWorker(AgentHost host, ILogger<TrayGuardianWorker> log) : BackgroundService
+{
+    public static readonly TimeSpan CheckInterval = TimeSpan.FromSeconds(5);
+
+    private readonly TrayGuardian _guardian = new();
+
+    protected override async Task ExecuteAsync(CancellationToken ct)
+    {
+        var paths = SystemPaths.ForThisMachine(Environment.GetFolderPath(Environment.SpecialFolder.Windows));
+        var tray = TrayGuardian.TrayPath(AppContext.BaseDirectory, paths);
+        if (tray is null)
+        {
+            log.LogError("The tray is not in the install folder next to the agent ({Dir}); it will not be restarted if closed", AppContext.BaseDirectory);
+            return;
+        }
+        using var timer = new PeriodicTimer(CheckInterval);
+        while (await timer.WaitForNextTickAsync(ct))
+        {
+            try
+            {
+                Check(tray, paths);
+            }
+            catch (Exception ex)
+            {
+                log.LogError(ex, "Tray guardian check failed");
+            }
+        }
+    }
+
+    private void Check(string tray, SystemPaths paths)
+    {
+        var sessions = Native.ActiveSessions().Select(id =>
+        {
+            var user = Native.SessionUser(id);
+            return new GuardedSession(id, user, string.IsNullOrEmpty(user) ? null : Native.IsLocalAdmin(user));
+        }).ToList();
+
+        var running = new List<SessionProcess>();
+        foreach (var p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(TrayGuardian.TrayFileName)))
+        {
+            using (p)
+            {
+                try { running.Add(new SessionProcess(p.SessionId, Native.ImagePath(p.Id))); }
+                catch (Exception) { }   // exited meanwhile
+            }
+        }
+
+        foreach (var r in _guardian.Due(sessions, running, tray, host.Engine.Rules))
+        {
+            string outcome;
+            try
+            {
+                if (TrustedTray(tray, paths) is { } refused) throw new InvalidOperationException(refused);
+                int pid = Native.StartInSession(r.SessionId, tray);
+                outcome = "started it again";
+                log.LogWarning("Novrin tray was not running in {User}'s session {Session}; started it again (pid {Pid}, restart {Count} in {Window})",
+                    r.User, r.SessionId, pid, r.RecentRestarts, TrayGuardian.BurstWindow);
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException)
+            {
+                outcome = "could not start it again: " + ex.Message;
+                log.LogError(ex, "Novrin tray was not running in {User}'s session {Session}; could not start it again", r.User, r.SessionId);
+            }
+            host.Engine.RecordEvent(new AgentEvent(DateTimeOffset.Now, "tamper", $"Novrin tray was not running in {r.User}'s session; {outcome}"));
+        }
+    }
+
+    /// <summary>Null when the tray file is a regular file owned by SYSTEM, Administrators or TrustedInstaller; otherwise why not.</summary>
+    private static string? TrustedTray(string tray, SystemPaths paths)
+    {
+        using var handle = Native.OpenNoFollow(tray, Native.ReadControl | Native.FileReadAttributes);
+        if (handle is null) return $"{tray} is missing";
+        var attributes = Native.Identity(handle).Attributes;
+        if (attributes.HasFlag(FileAttributes.ReparsePoint) || attributes.HasFlag(FileAttributes.Directory)) return $"{tray} is not a regular file";
+        return paths.IsAdminPlaced(tray, Native.Owner(handle).Value) ? null : $"{tray} is not owned by an administrator";
     }
 }
 

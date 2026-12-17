@@ -97,6 +97,88 @@ internal static class Native
         finally { WTSFreeMemory(buffer); }
     }
 
+    [DllImport("wtsapi32.dll", SetLastError = true, EntryPoint = "WTSEnumerateSessionsW")]
+    private static extern bool WTSEnumerateSessions(IntPtr server, int reserved, int version, out IntPtr sessions, out int count);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WtsSessionInfo { public int SessionId; public IntPtr WinStationName; public int State; }
+
+    private const int WtsActive = 0;
+
+    /// <summary>Ids of the sessions in the WTSActive state (a user is signed in and it is on screen or connected).</summary>
+    public static List<int> ActiveSessions()
+    {
+        var ids = new List<int>();
+        if (!WTSEnumerateSessions(IntPtr.Zero, 0, 1, out var buffer, out int count)) throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not list sessions");
+        try
+        {
+            int size = Marshal.SizeOf<WtsSessionInfo>();
+            for (int i = 0; i < count; i++)
+            {
+                var info = Marshal.PtrToStructure<WtsSessionInfo>(buffer + i * size);
+                if (info.State == WtsActive && info.SessionId != 0) ids.Add(info.SessionId);
+            }
+        }
+        finally { WTSFreeMemory(buffer); }
+        return ids;
+    }
+
+    [DllImport("wtsapi32.dll", SetLastError = true)]
+    private static extern bool WTSQueryUserToken(int sessionId, out IntPtr token);
+
+    [DllImport("userenv.dll", SetLastError = true)]
+    private static extern bool CreateEnvironmentBlock(out IntPtr environment, IntPtr token, bool inherit);
+
+    [DllImport("userenv.dll", SetLastError = true)]
+    private static extern bool DestroyEnvironmentBlock(IntPtr environment);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct StartupInfo
+    {
+        public int Size;
+        public string? Reserved, Desktop, Title;
+        public int X, Y, XSize, YSize, XCountChars, YCountChars, FillAttribute, Flags;
+        public short ShowWindow, Reserved2;
+        public IntPtr Reserved3, StdInput, StdOutput, StdError;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ProcessInformation { public IntPtr Process, Thread; public int ProcessId, ThreadId; }
+
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "CreateProcessAsUserW")]
+    private static extern bool CreateProcessAsUser(IntPtr token, string application, System.Text.StringBuilder commandLine, IntPtr processAttributes,
+        IntPtr threadAttributes, bool inheritHandles, uint flags, IntPtr environment, string currentDirectory, ref StartupInfo startup, out ProcessInformation info);
+
+    /// <summary>
+    /// Starts <paramref name="exe"/> as the user signed in to <paramref name="sessionId"/>, on that user's desktop
+    /// (winsta0\default), with the user's own environment and no handles inherited. Returns the new process id.
+    /// Needs SeTcbPrivilege (LocalSystem holds it).
+    /// </summary>
+    /// <exception cref="Win32Exception">The session has no user token, or the process could not be started.</exception>
+    public static int StartInSession(int sessionId, string exe)
+    {
+        const uint CreateUnicodeEnvironment = 0x400;
+        if (!WTSQueryUserToken(sessionId, out var token)) throw new Win32Exception(Marshal.GetLastWin32Error(), $"No user token for session {sessionId}");
+        var environment = IntPtr.Zero;
+        try
+        {
+            if (!CreateEnvironmentBlock(out environment, token, false)) throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not build the user's environment");
+            var startup = new StartupInfo { Size = Marshal.SizeOf<StartupInfo>(), Desktop = @"winsta0\default" };
+            var commandLine = new System.Text.StringBuilder("\"" + exe + "\"");
+            if (!CreateProcessAsUser(token, exe, commandLine, IntPtr.Zero, IntPtr.Zero, false, CreateUnicodeEnvironment, environment,
+                    Path.GetDirectoryName(exe)!, ref startup, out var info))
+                throw new Win32Exception(Marshal.GetLastWin32Error(), $"Could not start {exe} in session {sessionId}");
+            CloseHandle(info.Thread);
+            CloseHandle(info.Process);
+            return info.ProcessId;
+        }
+        finally
+        {
+            if (environment != IntPtr.Zero) DestroyEnvironmentBlock(environment);
+            CloseHandle(token);
+        }
+    }
+
     private const uint TokenAdjustPrivileges = 0x20, TokenQuery = 0x8, PrivilegeEnabled = 0x2;
     private const int ErrorNotAllAssigned = 1300;
     public const uint OwnerSecurityInformation = 0x1, DaclSecurityInformation = 0x4;
