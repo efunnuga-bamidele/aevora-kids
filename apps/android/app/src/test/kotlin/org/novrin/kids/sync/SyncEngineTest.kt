@@ -436,8 +436,8 @@ class SyncEngineTest {
 
         val failed = policy.release()
 
-        // SMS plus the three location permissions are handed back in separate steps (Locate): 1 + 1 + 4.
-        assertEquals(6, failed.size, failed.toString())
+        // SMS receive and send plus the three location permissions are handed back in separate steps (Locate): 1 + 1 + 5.
+        assertEquals(7, failed.size, failed.toString())
         assertEquals(emptySet<String>(), dpm.restrictions)
         assertFalse(dpm.userControlDisabledFlag)
         assertTrue(dpm.deviceOwnerCleared)
