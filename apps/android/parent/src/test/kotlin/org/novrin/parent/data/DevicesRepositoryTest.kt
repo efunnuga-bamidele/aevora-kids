@@ -218,5 +218,30 @@ class DevicesRepositoryTest {
         assertEquals(2, server.requestCount)
     }
 
+    @Test
+    fun `add device makes a new code when the waiting device was linked in between`() {
+        server.enqueue(ok("""[{"id":"d5"}]"""))
+        server.enqueue(raised("device not found or already enrolled"))
+        server.enqueue(ok("""[{"device_id":"d10","code":"11112222","expires_at":"2027-03-09T18:30:00Z"}]"""))
+        assertEquals(
+            CodeOutcome.Ok(EnrolCode("d10", "android", "Tobi", "11112222", "2027-03-09T18:30:00Z")),
+            repo().addDevice(ChildNameRow("c1", "Tobi"), "android"),
+        )
+        server.takeRequest()
+        assertEquals("/rest/v1/rpc/renew_enrolment_code", server.takeRequest().url.encodedPath)
+        val create = server.takeRequest()
+        assertEquals("/rest/v1/rpc/create_enrolment_code", create.url.encodedPath)
+        assertEquals("""{"p_child_id":"c1","p_platform":"android"}""", create.body!!.utf8())
+        assertEquals(3, server.requestCount)
+    }
+
+    @Test
+    fun `add device still reports other refusals while renewing a waiting device`() {
+        server.enqueue(ok("""[{"id":"d5"}]"""))
+        server.enqueue(raised("not your child"))
+        assertEquals(CodeOutcome.Failed("This child is not on your account. Sign out and in again."), repo().addDevice(ChildNameRow("c1", "Tobi"), "android"))
+        assertEquals(2, server.requestCount)
+    }
+
     private fun JsonObject.str(k: String) = (getValue(k) as JsonPrimitive).content
 }

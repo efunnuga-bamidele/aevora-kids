@@ -214,7 +214,13 @@ class DevicesRepository(
             supabase.get("/rest/v1/device?select=id&child_id=eq.${child.id}&platform=eq.$platform&owner_status=eq.pending&auth_user_id=is.null&order=created_at.desc&limit=1"),
         ).firstOrNull()
         if (waiting != null) {
-            val renewed = json.decodeFromString<List<NewCodeRow>>(supabase.rpc("renew_enrolment_code", buildJsonObject { put("p_device_id", waiting.id) })).firstOrNull()
+            val renewed = try {
+                json.decodeFromString<List<NewCodeRow>>(supabase.rpc("renew_enrolment_code", buildJsonObject { put("p_device_id", waiting.id) })).firstOrNull()
+            } catch (e: HttpException) {
+                // The waiting device was linked (or removed) between the lookup and now: make a new device and code instead.
+                if (DeviceErrors.plain(e, "") != DeviceErrors.ALREADY_LINKED) throw e
+                null
+            }
             if (renewed != null) return@coding CodeOutcome.Ok(EnrolCode(waiting.id, platform, child.name, renewed.code, renewed.expiresAt))
         }
         val row = json.decodeFromString<List<NewCodeRow>>(

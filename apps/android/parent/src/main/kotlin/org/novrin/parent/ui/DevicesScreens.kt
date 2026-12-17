@@ -295,12 +295,12 @@ fun DeviceScreen(holder: DeviceScreenState, back: () -> Unit) {
                         item { LoadingOrError(state.loading, state.error) { holder.refresh() } }
                         return@LazyColumn
                     }
+                    if (d.device.ownerStatus == "pending" || (state.code != null && d.device.ownerStatus == "active")) item { SetupCodeCard(state, holder, d.device.ownerStatus) }
                     item { UpdatedLine(d.fetchedAtMs, d.fromCache || state.error != null, now) }
                     item { DeviceHeader(d, now) }
                     val busy = state.sending != null
                     if (d.controllable) item { ControlsCard(d, busy, holder::request) }
                     if (d.controllable && d.device.platform == "android") item { LocateCard(d, busy, now, holder::request) }
-                    if (d.device.ownerStatus == "pending" || (state.code != null && d.device.ownerStatus == "active")) item { SetupCodeCard(state, holder, d.device.ownerStatus) }
                     if (d.device.ownerStatus != "pending") {
                         item {
                             Column {

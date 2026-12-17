@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.novrin.parent.Tab
 import org.novrin.parent.auth.SignIn
 import org.novrin.parent.data.CodeOutcome
 import org.novrin.parent.data.DeviceList
@@ -36,7 +37,6 @@ data class DeviceLineUi(
 
 /** A waiting device's line in a list says this, as its status does. */
 const val WAITING_LINE = "Waiting to be set up"
-
 
 data class ChildDevicesUi(val childId: String, val name: String, val devices: List<DeviceLineUi>)
 
@@ -155,7 +155,35 @@ internal fun initialAddChild(preselected: String?, childIds: List<String>): Stri
     if (preselected != null) preselected.takeIf { it in childIds } else childIds.singleOrNull()
 
 /** Where back goes once "Add a device" is left: the tab it was opened from, so a child's page is not lost under Devices. */
-internal fun addDeviceReturnTab(from: org.novrin.parent.Tab): org.novrin.parent.Tab? = from.takeIf { it != org.novrin.parent.Tab.DEVICES }
+internal fun addDeviceReturnTab(from: Tab): Tab? = from.takeIf { it != Tab.DEVICES }
 
 /** The tab shown after leaving Add a device or the device page it opened: [returnTo] if set, else where the parent is. */
-internal fun backFromAddDevice(current: org.novrin.parent.Tab, returnTo: org.novrin.parent.Tab?): org.novrin.parent.Tab = returnTo ?: current
+internal fun backFromAddDevice(current: Tab, returnTo: Tab?): Tab = returnTo ?: current
+
+/**
+ * The back-navigation memory of "Add a device": which tab it was opened from. Plain Kotlin so the sequences are unit-tested.
+ * Choosing a tab forgets it; [openAdd] must forget first and remember after, or the memory would be lost at once.
+ */
+internal class AddDeviceNav {
+    private var returnTo: Tab? = null
+
+    /** The parent chose [tab] themselves: nothing to return to. */
+    fun select(tab: Tab): Tab {
+        returnTo = null
+        return tab
+    }
+
+    /** "Add a device" opened from [from]: the Devices tab, remembering where back goes. */
+    fun openAdd(from: Tab): Tab {
+        select(Tab.DEVICES)
+        returnTo = addDeviceReturnTab(from)
+        return Tab.DEVICES
+    }
+
+    /** Add a device (or the device page it opened) is left while [current] is shown: the tab to show now. */
+    fun leave(current: Tab): Tab {
+        val tab = backFromAddDevice(current, returnTo)
+        returnTo = null
+        return tab
+    }
+}

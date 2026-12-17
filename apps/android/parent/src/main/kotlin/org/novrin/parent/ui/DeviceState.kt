@@ -22,6 +22,7 @@ import org.novrin.parent.data.Outcome
 import org.novrin.parent.data.SignedOutException
 import org.novrin.parent.domain.DeviceCommands
 import org.novrin.parent.domain.Devices
+import java.text.Normalizer
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -124,9 +125,15 @@ fun setupCode(
     return SetupCodeUi(shown, "Works until $until (expires in $minutes min). Use it once.", expired = false)
 }
 
-/** The child's Windows account name as the installer line suggests it: the child's name in small letters, without spaces or signs. */
-fun windowsUserName(childName: String?): String =
-    childName?.lowercase(Locale.ROOT)?.filter { it in 'a'..'z' || it in '0'..'9' }?.takeIf { it.isNotEmpty() } ?: "child"
+/**
+ * The child's Windows account name as the website suggests it (apps/parent/lib/devices.ts, shared/test-vectors/windows-user-name.json):
+ * the first word of the name, accents turned into plain letters, lowercase, letters and digits only, at most 20, else "child".
+ */
+fun windowsUserName(childName: String?): String {
+    val first = childName.orEmpty().trim().split(Regex("\\s+")).first()
+    val plain = Normalizer.normalize(first, Normalizer.Form.NFD).filter { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' }
+    return plain.lowercase(Locale.ROOT).take(20).ifEmpty { "child" }
+}
 
 /** The exact installer line for a Windows laptop, with the code filled in, for the Copy button. */
 fun windowsInstallLine(code: EnrolCode): String =

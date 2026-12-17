@@ -77,10 +77,10 @@ class DevicePageTest {
         assertEquals("On the child's phone, open Novrin Kids and tap Enter setup code. Then type this code.", setupSteps(phone))
         val laptop = phone.copy(platform = "windows", childName = "Ada-Grace O.")
         assertEquals(
-            "powershell -ExecutionPolicy Bypass -File .\\Install-NovrinKids.ps1 -ChildUser adagraceo -EnrolCode \"1234 5678\"",
+            "powershell -ExecutionPolicy Bypass -File .\\Install-NovrinKids.ps1 -ChildUser adagrace -EnrolCode \"1234 5678\"",
             windowsInstallLine(laptop),
         )
-        assertTrue(setupSteps(laptop).contains("change adagraceo to that name"))
+        assertTrue(setupSteps(laptop).contains("change adagrace to that name"))
         assertEquals("child", windowsUserName(null))
     }
 
