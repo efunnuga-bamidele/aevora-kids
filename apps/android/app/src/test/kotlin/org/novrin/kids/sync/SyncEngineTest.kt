@@ -117,6 +117,20 @@ class SyncEngineTest {
     }
 
     @Test
+    fun `each bad-signature command alerts the parents exactly once, an expired one never`() {
+        var alerts = 0
+        val e = SyncEngine(Backend(FakeHttp.BASE, "pk", http, { now }, settings), settings, actions, { now }, onTamper = { alerts++ })
+        val bad = signed(id(5), "lock").copy(signature = "00".repeat(32))
+        queue(json(bad), json(signed(id(6), "unlock").copy(signature = "11".repeat(32))), json(signed(id(7), "lock", expires = "2027-03-10T12:00:00Z")))
+        e.cycle()
+        assertEquals(2, alerts)
+        e.cycle() // the same ids again: already handled, never alerted twice
+        assertEquals(2, alerts)
+        assertEquals(emptyList<String>(), actions.calls)
+        assertEquals(3, settings.tamperEvents)
+    }
+
+    @Test
     fun `an expired command is refused`() {
         queue(json(signed(id(3), "lock", expires = "2027-03-10T12:00:00Z")))
         engine.cycle()

@@ -18,7 +18,8 @@ class SmsStatusTamperTest {
     private val settings = Settings(MemoryStore()).apply { parentNumbers = setOf(mum, dad); hotpSecret = secret }
     private val sent = mutableListOf<Pair<String, String>>()
     private var refuse = false
-    private val sms = ParentSms(settings) { to, text -> if (refuse) false else { sent += to to text; true } }
+    private val kinds = mutableListOf<SmsKind>()
+    private val sms = ParentSms(settings) { to, text, kind -> if (refuse) false else { sent += to to text; kinds += kind; true } }
     private var t = 1_800_000_000_000L
     private val snapshot = StatusSnapshot(
         locked = true, bedtime = false, funMinutesUsed = 20, funMinutesLeft = 40, dataOff = false, mobileMbToday = 35,
@@ -63,9 +64,9 @@ class SmsStatusTamperTest {
 
     @Test
     fun `ParentSms never sends to a number that is not a parent's`() {
-        assertFalse(sms.send(stranger, "hi"))
-        assertFalse(sms.send("08000000001", "hi")) // not normalised: not in the list as is
-        assertTrue(sms.send(mum, "hi"))
+        assertFalse(sms.send(stranger, "hi", SmsKind.STATUS))
+        assertFalse(sms.send("08000000001", "hi", SmsKind.ALERT)) // not normalised: not in the list as is
+        assertTrue(sms.send(mum, "hi", SmsKind.STATUS))
         assertEquals(listOf(mum to "hi"), sent)
     }
 
@@ -131,6 +132,68 @@ class SmsStatusTamperTest {
         assertEquals(emptyList<Pair<String, String>>(), settings.smsAlertQueue)
         alerts.raise(TamperKind.BAD_COMMAND_SIGNATURE) // within the hour: deduplicated
         assertEquals(1, sent.size)
+    }
+
+    @Test
+    fun `a tamper alert the radio fails to send is queued again and sent at the next flush`() {
+        alerts.raise(TamperKind.BAD_COMMAND_SIGNATURE)
+        assertEquals(2, sent.size) // handed to the radio, so out of the queue
+        assertEquals(listOf(SmsKind.ALERT, SmsKind.ALERT), kinds)
+        assertEquals(emptyList<Pair<String, String>>(), settings.smsAlertQueue)
+        val (to, text) = sent[0]
+        // The radio reports no service for mum's copy.
+        assertTrue(TamperAlerts.onSent(settings, SmsKind.ALERT, to, text, ok = false))
+        assertFalse(TamperAlerts.onSent(settings, SmsKind.ALERT, to, text, ok = false)) // never queued twice
+        assertFalse(TamperAlerts.onSent(settings, SmsKind.ALERT, sent[1].first, text, ok = true)) // dad's went
+        assertEquals(listOf(to to text), settings.smsAlertQueue)
+        // The dedup log already holds this kind: a new raise within the hour adds nothing...
+        t += 60_000
+        alerts.raise(TamperKind.BAD_COMMAND_SIGNATURE)
+        assertEquals(listOf(to to text), settings.smsAlertQueue)
+        assertEquals(2, sent.size)
+        // ...but the failed copy was not used up by it: the next flush sends it.
+        alerts.flush()
+        assertEquals(to to text, sent.last())
+        assertEquals(3, sent.size)
+        assertEquals(emptyList<Pair<String, String>>(), settings.smsAlertQueue)
+    }
+
+    @Test
+    fun `a STATUS reply the radio fails to send is not retried`() {
+        assertTrue(processor.process(mum, "NOVRIN STATUS ${code(1)}") is Outcome.Executed)
+        assertEquals(listOf(SmsKind.STATUS), kinds)
+        assertFalse(TamperAlerts.onSent(settings, SmsKind.STATUS, mum, sent[0].second, ok = false))
+        assertFalse(TamperAlerts.onSent(settings, null, mum, sent[0].second, ok = false))
+        assertEquals(emptyList<Pair<String, String>>(), settings.smsAlertQueue)
+        // A failed alert to a number no longer a parent's is not queued either.
+        assertFalse(TamperAlerts.onSent(settings, SmsKind.ALERT, stranger, "x", ok = false))
+        assertEquals(emptyList<Pair<String, String>>(), settings.smsAlertQueue)
+    }
+
+    @Test
+    fun `STATUS over the reply limit never reads the phone's state`() {
+        var reads = 0
+        val counting = SmsCommandProcessor(settings, RecordingActions(), { t }, sms, { reads++; snapshot }, alerts)
+        counting.process(mum, "NOVRIN STATUS ${code(1)}")
+        counting.process(mum, "NOVRIN STATUS ${code(2)}") // within the minute: refused before the snapshot
+        assertEquals(1, reads)
+        assertEquals(1, sent.size)
+    }
+
+    @Test
+    fun `SMS text keeps only the GSM basic characters, none that need an escape`() {
+        assertEquals("ab", SmsText.clean("a[]{}\\^~|\u20ac`b"))
+        assertEquals("Caf\u00e9 \u00a35 @_\$! ok?", SmsText.clean("Caf\u00e9 \u00a35 @_\$! ok?"))
+        assertEquals("ab", SmsText.clean("a\nb\r\t\u001b"))
+        assertEquals("ab", SmsText.clean("a\uD83D\uDE00b")) // emoji
+        assertEquals(SmsText.MAX, SmsText.clean("\u00e9".repeat(500)).length)
+    }
+
+    @Test
+    fun `no service means the SMS is not handed to the radio`() {
+        assertTrue(SmsService.canTry(airplaneMode = false, anySimReady = true))
+        assertFalse(SmsService.canTry(airplaneMode = true, anySimReady = true))
+        assertFalse(SmsService.canTry(airplaneMode = false, anySimReady = false))
     }
 
     @Test

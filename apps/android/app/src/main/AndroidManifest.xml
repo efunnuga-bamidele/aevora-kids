@@ -127,6 +127,12 @@
             </intent-filter>
         </receiver>
 
+        <!-- The radio's result for a tamper alert or STATUS reply the app sent (a failed alert is queued again). Reached
+             only through the app's own explicit, immutable PendingIntent. -->
+        <receiver
+            android:name=".sms.SmsSentReceiver"
+            android:exported="false" />
+
         <!-- Re-applies the protections after a reboot or an update. Both broadcasts come from the system, so it need not be exported. -->
         <receiver
             android:name=".policy.ReapplyReceiver"

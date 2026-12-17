@@ -19,6 +19,18 @@ import org.novrin.kids.store.Settings
 class SmsCommandReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
+        val app = context.applicationContext
+        // Off the main thread: the store's Keystore work, the schedule and the data-usage query can take seconds.
+        SmsThread.run(goAsync()) {
+            try {
+                handle(app, intent)
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "SMS not handled", e) // never the sender or the body
+            }
+        }
+    }
+
+    private fun handle(context: Context, intent: Intent) {
         val parts = Telephony.Sms.Intents.getMessagesFromIntent(intent) ?: return
         if (parts.isEmpty()) return
         val sender = parts[0].originatingAddress ?: return

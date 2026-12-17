@@ -123,7 +123,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             val outcome = SyncEngine(backend, settings, policy, Clock(System::currentTimeMillis), ::battery, { policy.isUninstallBlocked() },
                 ::isMetered, setupModeChanged, released, AndroidAppSource(applicationContext), AndroidLocator(applicationContext, gateway, policy::turnOnLocation),
                 onTamper = { alerts.raise(TamperKind.BAD_COMMAND_SIGNATURE) }).cycle()
-            // Tamper alerts the phone could not send before (no signal) go now; never after a release.
+            // Tamper alerts still queued (refused for no service, or put back when the radio reported a failed send) go
+            // now; never after a release. Outside SyncLock: TamperAlerts has its own lock.
             if (outcome != SyncEngine.Outcome.RELEASED) try { alerts.flush() } catch (e: RuntimeException) { Log.w(TAG, "tamper alerts not sent", e) }
             Log.i(TAG, "sync: $outcome")
             watchSafeBrowsing(outcome, gateway, settings)

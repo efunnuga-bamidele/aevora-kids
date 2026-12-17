@@ -50,8 +50,14 @@ enum class TamperKind { WRONG_CODES, BAD_COMMAND_SIGNATURE }
 
 /**
  * Tamper alerts by SMS (PLAN.md 7.8) to every parent number, through [ParentSms] only. Rate limited by
- * [SmsLimits.alertAllowed]; a message the phone refuses to send (no SIM, no permission) stays queued, per number, and
- * is tried again by [flush] on the next sync.
+ * [SmsLimits.alertAllowed], counted when raised. Each alert is queued per number and leaves the queue once handed to the
+ * radio; one the phone refuses (no SIM, no service, no permission) stays queued, and one the radio later reports as not
+ * sent is put back ([onSent]). [flush] tries the queue again at each sync. The rate-limit log is never consulted again
+ * for a queued alert, so a failed send cannot use up the alert: it is still sent later.
+ *
+ * Every read-modify-write of the queue and the log holds [LOCK]: the SMS receiver, the sent-result receiver and the
+ * sync worker run on different threads. [LOCK] never takes [org.novrin.kids.sync.SyncLock], so the sync (which holds
+ * SyncLock while it raises an alert) cannot deadlock with it.
  */
 class TamperAlerts(
     private val settings: Settings,
@@ -60,22 +66,22 @@ class TamperAlerts(
     /** How the parent can tell this phone from the others, e.g. its model; "this phone" when blank. */
     private val phoneLabel: String? = null,
 ) {
-    fun raise(kind: TamperKind) {
+    fun raise(kind: TamperKind) { synchronized(LOCK) {
         val t = now()
         if (!SmsLimits.alertAllowed(settings.smsAlertLog, kind.name, t)) return
         settings.smsAlertLog = settings.smsAlertLog.filter { it.second > t - SmsLimits.DAY_MS && it.second < t + SmsLimits.DAY_MS } + (kind.name to t)
         val text = text(kind)
         settings.smsAlertQueue = (settings.smsAlertQueue + settings.parentNumbers.map { it to text }).takeLast(MAX_QUEUED)
         flush()
-    }
+    } }
 
-    /** Sends every queued alert; keeps those the phone refused. A number no longer a parent's is dropped. */
-    fun flush() {
+    /** Hands every queued alert to the radio; keeps those the phone refused. A number no longer a parent's is dropped. */
+    fun flush() { synchronized(LOCK) {
         val queued = settings.smsAlertQueue
         if (queued.isEmpty()) return
         val parents = settings.parentNumbers
-        settings.smsAlertQueue = queued.filter { (to, text) -> to in parents && !sms.send(to, text) }
-    }
+        settings.smsAlertQueue = queued.filter { (to, text) -> to in parents && !sms.send(to, text, SmsKind.ALERT) }
+    } }
 
     fun text(kind: TamperKind): String {
         val phone = phoneLabel?.let(SmsText::clean)?.trim()?.take(30)?.takeIf { it.isNotEmpty() }?.let { "phone $it" } ?: "this phone"
@@ -87,7 +93,22 @@ class TamperAlerts(
         })
     }
 
-    private companion object {
-        const val MAX_QUEUED = 20
+    companion object {
+        private const val MAX_QUEUED = 20
+
+        /** Guards [Settings.smsAlertQueue] and [Settings.smsAlertLog] in this process. */
+        private val LOCK = Any()
+
+        /**
+         * The radio's result for an SMS handed over with [kind]. A tamper alert not sent ([ok] false) goes back in the
+         * queue, once, for the next [flush]; a STATUS reply is never retried. Returns true when it was re-queued.
+         */
+        fun onSent(settings: Settings, kind: SmsKind?, to: String, text: String, ok: Boolean): Boolean = synchronized(LOCK) inner@{
+            if (ok || kind != SmsKind.ALERT || to !in settings.parentNumbers) return@inner false
+            val queued = settings.smsAlertQueue
+            if ((to to text) in queued) return@inner false
+            settings.smsAlertQueue = (queued + (to to text)).takeLast(MAX_QUEUED)
+            true
+        }
     }
 }

@@ -56,7 +56,7 @@ class SyncEngine(
     private val apps: AppSource? = null,
     /** Finds the phone for a `locate` command; null acks it failed. */
     private val locator: Locator? = null,
-    /** After a command was refused for a bad signature (a tamper event): alert the parents by SMS. */
+    /** After a command was refused for a bad signature (a tamper event), once per command: alert the parents by SMS. */
     private val onTamper: () -> Unit = {},
 ) {
     enum class Outcome { NOT_ENROLLED, OK, OFFLINE, AUTH_FAILED, RELEASED }
@@ -114,7 +114,8 @@ class SyncEngine(
                 signature = o.str("signature") ?: "",
             )
             val now = Instant.ofEpochMilli(clock.nowMillis()).truncatedTo(ChronoUnit.SECONDS).toString()
-            val verified = Commands.verify(key, cmd, now) == VerifyResult.OK
+            val result = Commands.verify(key, cmd, now)
+            val verified = result == VerifyResult.OK
             val provisional = if (verified) "done" else "failed"
             // Recorded before running, so neither a crash part-way nor another run can ever run it again.
             settings.markCommandHandled(id, provisional)
@@ -124,7 +125,8 @@ class SyncEngine(
             }
             val status = if (!verified) {
                 settings.tamperEvents = settings.tamperEvents + 1
-                try { onTamper() } catch (e: RuntimeException) { /* an alert must never stop the sync */ }
+                // Only a bad signature alerts the parents: an expired command is the normal result of a long time offline.
+                if (result == VerifyResult.BAD_SIGNATURE) try { onTamper() } catch (e: RuntimeException) { /* an alert must never stop the sync */ }
                 "failed"
             } else {
                 if (execute(cmd)) "done" else "failed"

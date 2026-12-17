@@ -86,11 +86,13 @@ class SmsCommandProcessor(
             // Parsed: N 1..240, today's fun bonus (Africa/Lagos).
             SmsCommand.BONUS -> actions.addBonus(parsed.argument!!.toInt())
             // Only to this verified parent number, at most once a minute and 20 times a day.
-            SmsCommand.STATUS -> {
+            // The limit is checked first, so a refused reply never pays for reading the phone's state.
+            SmsCommand.STATUS -> if (sms != null && SmsLimits.replyAllowed(settings.smsReplyTimes, t)) {
                 val snapshot = status()
-                if (sms != null && snapshot != null && SmsLimits.replyAllowed(settings.smsReplyTimes, t)) {
+                if (snapshot != null) {
                     settings.smsReplyTimes = SmsLimits.recent(settings.smsReplyTimes, t) + t
-                    sms.send(from, StatusText.build(snapshot))
+                    // Not retried if the radio fails to send it: the parent can ask again.
+                    sms.send(from, StatusText.build(snapshot), SmsKind.STATUS)
                 }
             }
         }
