@@ -118,7 +118,7 @@ object DeviceCommands {
         "setup_mode" -> if (payload["minutes"] == 0L || payload["minutes"] == 0) "End setup mode" else "Setup mode ${payload["minutes"]} min"
         "release" -> "Removed Novrin"
         "locate" -> "Locate"
-        "approve_install" -> "Allow installing ${payload["app_name"]}"
+        "approve_install" -> "Allow one app install (asked for: ${payload["app_name"]})"
         else -> kind
     }
 

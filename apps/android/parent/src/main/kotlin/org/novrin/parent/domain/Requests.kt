@@ -20,6 +20,17 @@ object Requests {
     private fun str(d: JsonObject?, key: String): String? =
         (d?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.takeIf { it.isNotEmpty() }
 
+    /**
+     * The child's app name as the phone accepts it, as the website's appName (lib/requests.ts): control characters become
+     * spaces, trimmed, at most 100 UTF-16 units without splitting a surrogate pair. Null when nothing is left.
+     */
+    fun appName(d: JsonObject?): String? {
+        val raw = (d?.get("app_name") as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+        var s = raw.map { if (it < ' ' || it == '\u007f') ' ' else it }.joinToString("").trim()
+        if (s.length > 100) s = s.substring(0, if (s[99].isHighSurrogate()) 99 else 100).trim()
+        return s.ifEmpty { null }
+    }
+
     private fun int(d: JsonObject?, key: String): Long? {
         val p = d?.get(key) as? JsonPrimitive ?: return null
         if (p.isString) return p.content.takeIf { Regex("^\\d+$").matches(it) }?.toLongOrNull()
@@ -34,7 +45,7 @@ object Requests {
     fun approvalCommand(kind: String, detail: JsonObject?): Command? = when (kind) {
         "more_time" -> Command("bonus", mapOf("minutes" to (int(detail, "minutes") ?: DEFAULT_BONUS_MINUTES.toLong()).coerceIn(1, 240).toString()))
         "more_data" -> Command("data", mapOf("mode" to "add", "mb" to (int(detail, "mb") ?: DEFAULT_BONUS_MB.toLong()).coerceIn(1, 2048).toString()))
-        "install_app" -> str(detail, "app_name")?.takeIf { DeviceCommands.isAppName(it) }?.let { name ->
+        "install_app" -> appName(detail)?.takeIf { DeviceCommands.isAppName(it) }?.let { name ->
             val pkg = str(detail, "package")?.takeIf { DeviceCommands.isPackageName(it) }
             Command("approve_install", mapOf("app_name" to name, "minutes" to INSTALL_MINUTES.toString()) + (pkg?.let { mapOf("package" to it) } ?: emptyMap()))
         }
@@ -69,6 +80,7 @@ object Requests {
 
     // The website's notices (lib/notices.ts) for the Requests page.
     const val APPROVED = "Approved."
+    const val NOTHING_TO_SEND = "Approved, but there was nothing to send to the phone."
     const val DENIED = "Denied."
     const val ALREADY = "That request was already decided."
     const val SEND_FAILED = "Could not send the extra time or data to the devices, so the request is still waiting. Please try again."

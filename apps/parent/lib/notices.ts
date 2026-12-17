@@ -2,6 +2,7 @@
 
 const NOTICES: Record<string, { text: string; error?: boolean }> = {
   approved: { text: "Approved." },
+  approved_nothing_to_send: { text: "Approved, but there was nothing to send to the phone." },
   approved_offline: { text: "Approved — devices will be updated when connected." },
   approved_no_phone: { text: "Approved, but your child has no phone set up with Novrin to send it to." },
   send_failed: { text: "Could not send the approval to the devices, so the request is still waiting. Please try again.", error: true },

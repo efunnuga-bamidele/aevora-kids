@@ -28,6 +28,8 @@ export async function decideRequest(form: FormData): Promise<void> {
   const cmd = approvalCommand(row.kind, row.detail);
   const already = sentTo(row.detail);
   const androidOnly = cmd && ANDROID_ONLY_APPROVALS.includes(cmd.kind) ? "android" : undefined;
+  // An install request whose name the phone would refuse has nothing to send: approved, and the parent is told.
+  if (!cmd && row.kind === "install_app") redirect("/requests?notice=approved_nothing_to_send");
   const sent = cmd ? await issueToActiveDevicesExcept(supabase, [row.child_id], cmd.kind, cmd.input, already, androidOnly) : null;
   if (sent && !sent.ok) {
     // Not everything was queued: put the request back so the parent can try again, remembering who already has it.

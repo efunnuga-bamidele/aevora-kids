@@ -99,6 +99,13 @@ describe("decideRequest", () => {
     expect(updates).toHaveLength(1);
   });
 
+  it("an app install with no usable name stays approved, sends nothing, and says so", async () => {
+    decided = { child_id: "c1", kind: "install_app", detail: { app_name: " \n " } };
+    await expect(decideRequest(form())).rejects.toThrow("REDIRECT /requests?notice=approved_nothing_to_send");
+    expect(issue).not.toHaveBeenCalled();
+    expect(updates).toHaveLength(1);
+  });
+
   it("other approvals still go to every active device", async () => {
     await expect(decideRequest(form())).rejects.toThrow("REDIRECT /requests?notice=approved");
     expect(issue.mock.calls[0][5]).toBeUndefined();

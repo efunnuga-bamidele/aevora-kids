@@ -51,7 +51,7 @@ class DeviceCommandsTest {
         assertEquals(Built.Error("The app's name is missing or too long."), ok("approve_install", "app_name" to "a".repeat(101), "minutes" to "60"))
         assertEquals(Built.Error("Install time must be 1 to 240 minutes."), ok("approve_install", "app_name" to "Duolingo", "minutes" to "241"))
         assertEquals(Built.Error("That is not an Android app package name."), ok("approve_install", "app_name" to "Duolingo", "minutes" to "60", "package" to "duolingo"))
-        assertEquals("Allow installing Duolingo", DeviceCommands.describe("approve_install", mapOf("app_name" to "Duolingo", "minutes" to 60)))
+        assertEquals("Allow one app install (asked for: Duolingo)", DeviceCommands.describe("approve_install", mapOf("app_name" to "Duolingo", "minutes" to 60)))
     }
 
     @Test

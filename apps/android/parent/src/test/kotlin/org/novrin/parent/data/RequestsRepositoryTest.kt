@@ -202,6 +202,15 @@ class RequestsRepositoryTest {
         assertEquals(3, server.requestCount)
     }
 
+    @Test fun `approving an install with a blank name records it and says there was nothing to send`() {
+        server.enqueue(ok("""[{"id":"p1"}]"""))
+        server.enqueue(ok("""[{"child_id":"c1","kind":"install_app","detail":{"app_name":"  "}}]"""))
+
+        assertEquals(Decision(Requests.NOTHING_TO_SEND, false), repo().decide("r1", approve = true))
+        assertEquals(emptyList<Any>(), sent)
+        assertEquals(2, server.requestCount)
+    }
+
     @Test fun `when the phone cannot be sent the install approval the request goes back to pending`() {
         sendOutcome = Outcome.Failed("no")
         server.enqueue(ok("""[{"id":"p1"}]"""))

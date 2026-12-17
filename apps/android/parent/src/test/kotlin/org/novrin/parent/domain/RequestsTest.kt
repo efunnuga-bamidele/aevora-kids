@@ -23,14 +23,23 @@ class RequestsTest {
         assertEquals("Duolingo · “French”", Requests.describeDetail("install_app", detail("""{"app_name":"Duolingo","reason":"French"}""")))
     }
 
+    @Test fun `the app name is cleaned like the website's appName`() {
+        assertEquals("Duo lingo", Requests.appName(detail("""{"app_name":"Duo\nlingo\u007f"}""")))
+        assertEquals("a".repeat(100), Requests.appName(detail("""{"app_name":"${"a".repeat(150)}"}""")))
+        assertEquals("a".repeat(99), Requests.appName(detail("""{"app_name":"${"a".repeat(99)}\uD83D\uDE00"}""")))
+        assertEquals(null, Requests.appName(detail("""{"app_name":"  "}""")))
+        assertEquals(null, Requests.appName(detail("""{"app_name":7}""")))
+        assertEquals("Duo lingo", (Requests.approvalCommand("install_app", detail("""{"app_name":"Duo\nlingo"}"""))?.input?.get("app_name")))
+        assertEquals("a".repeat(100), Requests.approvalCommand("install_app", detail("""{"app_name":"${"a".repeat(101)}"}"""))?.input?.get("app_name"))
+    }
+
     @Test fun `approve_install drops a bad package and sends nothing without a name the phone accepts`() {
         assertEquals(
             Requests.Command("approve_install", mapOf("app_name" to "Duolingo", "minutes" to "60")),
             Requests.approvalCommand("install_app", detail("""{"app_name":"Duolingo","package":"duolingo; rm"}""")),
         )
         assertEquals(null, Requests.approvalCommand("install_app", detail("""{"package":"com.duolingo"}""")))
-        assertEquals(null, Requests.approvalCommand("install_app", detail("""{"app_name":"${"a".repeat(101)}"}""")))
-        assertEquals(null, Requests.approvalCommand("install_app", detail("""{"app_name":"Duo\nlingo"}""")))
+        assertEquals(null, Requests.approvalCommand("install_app", detail("""{"app_name":" \n "}""")))
         assertEquals(null, Requests.approvalCommand("skip_topic", detail("""{"topic":"Fractions"}""")))
     }
 

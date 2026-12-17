@@ -186,6 +186,7 @@ describe("notices", () => {
     expect(noticeFor(changed("approved", false))).toEqual({ text: "Approved — devices will be updated when connected.", error: false });
     expect(noticeFor(changed("saved", true))).toEqual({ text: "Saved.", error: false });
     expect(noticeFor("error")?.error).toBe(true);
+    expect(noticeFor("approved_nothing_to_send")).toEqual({ text: "Approved, but there was nothing to send to the phone.", error: false });
     expect(noticeFor("approved_no_phone")).toEqual({ text: "Approved, but your child has no phone set up with Novrin to send it to.", error: false });
     expect(noticeFor("constructor")).toBeNull();
     expect(noticeFor(undefined)).toBeNull();

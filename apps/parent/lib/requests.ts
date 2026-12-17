@@ -19,7 +19,7 @@ const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null
 const int = (v: unknown) => (typeof v === "number" && Number.isInteger(v) ? v : typeof v === "string" && /^\d+$/.test(v) ? Number(v) : null);
 
 /** The child's app name as the phone accepts it: control characters become spaces, at most 100 UTF-16 units. */
-function appName(v: unknown): string | null {
+export function appName(v: unknown): string | null {
   let s = typeof v === "string" ? [...v].map((c) => (c < " " || c === "\u007f" ? " " : c)).join("").trim() : "";
   if (s.length > 100) s = s.slice(0, /[\ud800-\udbff]/.test(s[99]) ? 99 : 100).trim();
   return s || null;

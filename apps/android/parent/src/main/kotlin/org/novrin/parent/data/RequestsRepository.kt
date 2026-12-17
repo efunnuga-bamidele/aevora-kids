@@ -86,6 +86,7 @@ class RequestsRepository(
             else -> {
                 val cmd = Requests.approvalCommand(row.kind, row.detail)
                 val already = Requests.sentTo(row.detail)
+                if (cmd == null && row.kind == "install_app") return Decision(Requests.NOTHING_TO_SEND, false)
                 val sent = if (cmd == null) null else sendToActive(row.childId, cmd, already)
                 if (sent == null || sent.ok) {
                     Decision(if (sent?.none == true) Requests.NO_PHONE else Requests.APPROVED, false)
