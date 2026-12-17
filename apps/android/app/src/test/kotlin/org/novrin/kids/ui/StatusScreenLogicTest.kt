@@ -115,7 +115,10 @@ class StatusScreenLogicTest {
         for (o in listOf(Enroller.Outcome.OFFLINE, Enroller.Outcome.SERVER_ERROR)) {
             assertTrue(enrolResult(o).message.contains("The code still works for 30 minutes from when it was made."), o.name)
         }
-        assertTrue(enrolResult(Enroller.Outcome.BAD_CODE).message.contains("make a new one in Novrin Parent"))
+        // A refused code sends the grown-up to "Get a new code" on the device waiting to be set up, not to a new device.
+        for (o in listOf(Enroller.Outcome.BAD_CODE, Enroller.Outcome.TRY_LATER)) {
+            assertTrue(enrolResult(o).message.contains("Get a new code"), o.name)
+        }
         assertTrue(enrolResult(Enroller.Outcome.TRY_LATER).message.contains("Wait 10 minutes"))
     }
 
@@ -123,6 +126,9 @@ class StatusScreenLogicTest {
     fun `a setup code from the QR setup waiting for internet is explained until the phone is linked`() {
         val waiting = allGood.copy(enrolment = EnrolmentState.NOT_ENROLLED, enrolCodeWaiting = true)
         assertEquals(ENROL_WAITING_MESSAGE, enrolWaitingLine(waiting))
+        // The wait may be due to too many tries or a server problem, not only to no internet.
+        assertTrue(!ENROL_WAITING_MESSAGE.contains("internet"))
+        assertTrue(ENROL_WAITING_MESSAGE.contains("Get a new code"))
         assertNull(enrolWaitingLine(waiting.copy(enrolCodeWaiting = false)))
         assertNull(enrolWaitingLine(waiting.copy(enrolment = EnrolmentState.ENROLLED)))
     }

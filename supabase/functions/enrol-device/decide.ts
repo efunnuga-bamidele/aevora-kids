@@ -1,5 +1,8 @@
 // Pure decision for enrol-device (no I/O), so the security rules can be read and reasoned about on their own.
-// See docs/specs/DEVICE_SYNC.md section 1.
+// See docs/specs/DEVICE_SYNC.md section 1. Tests: decide.test.ts (node --experimental-strip-types --test).
+
+/** How long after a code is used the same code may finish a lost enrolment ("resume", "in_progress"). */
+export const RESUME_WINDOW_MS = 5 * 60_000;
 
 /** The code row that matched the hash and platform, and its device, as read before anything is changed. */
 export interface CodeState {
@@ -8,25 +11,36 @@ export interface CodeState {
   ownerStatus: string;          // device.owner_status
   authUserId: string | null;    // device.auth_user_id
   lastSeen: string | null;      // device.last_seen (set only by device_heartbeat, i.e. once the device has synced)
+  /** last_sign_in_at of the device's auth user; null when it has none or has never signed in. A device signs in
+   *  before its first heartbeat, so this closes most of the gap before last_seen is set. */
+  lastSignInAt: string | null;
 }
 
 /**
  * - "enrol": a fresh code for a pending device: claim the code, create the device's auth user, activate.
  * - "resume": the same code again after a reply that never arrived (timeout, dropped Wi-Fi). Allowed only while
- *   the code is still inside its original 30 minutes and the device it activated has never synced: a fresh password
- *   is issued for that device's auth user. A device that has synced, a retired or lost one, or an expired code
- *   never qualifies, so the code cannot be used to take over a working device.
+ *   the code is inside its original 30 minutes, at most [RESUME_WINDOW_MS] after it was used, and the device it
+ *   activated has never signed in nor synced: a fresh password is issued for that device's auth user. A device
+ *   that has signed in or synced, a retired or lost one, an expired code or one used too long ago never
+ *   qualifies, so the code cannot be used to take over a working device.
+ * - "in_progress": the code was just claimed by another request that has not finished (device still pending,
+ *   no auth user). Answered as a server error, which both clients retry, and not counted as a failed attempt.
  * - "bad_code": anything else (counted as a failed attempt by the caller).
  */
-export type Decision = "enrol" | "resume" | "bad_code";
+export type Decision = "enrol" | "resume" | "in_progress" | "bad_code";
 
 export function decide(s: CodeState | null, now: Date): Decision {
   if (!s) return "bad_code";
-  if (!(Date.parse(s.expiresAt) > now.getTime())) return "bad_code";
+  const t = now.getTime();
+  if (!(Date.parse(s.expiresAt) > t)) return "bad_code";       // also refuses an unreadable expiry
   if (s.usedAt === null) {
     return s.ownerStatus === "pending" && s.authUserId === null ? "enrol" : "bad_code";
   }
-  if (s.ownerStatus === "active" && s.authUserId !== null && s.lastSeen === null) return "resume";
+  if (!(t - Date.parse(s.usedAt) <= RESUME_WINDOW_MS)) return "bad_code";   // also refuses an unreadable used_at
+  if (s.ownerStatus === "pending" && s.authUserId === null) return "in_progress";
+  if (s.ownerStatus === "active" && s.authUserId !== null && s.lastSeen === null && s.lastSignInAt === null) {
+    return "resume";
+  }
   return "bad_code";
 }
 

@@ -125,12 +125,13 @@ fun enrolResult(outcome: Enroller.Outcome): SetupResult = when (outcome) {
     Enroller.Outcome.MALFORMED_CODE -> SetupResult("A setup code has 8 numbers. Check it and type it again.", ok = false)
     Enroller.Outcome.BAD_CODE -> SetupResult(
         "That code did not work. Check the 8 numbers and try again. If it still fails, the code may be used or more " +
-            "than 30 minutes old: make a new one in Novrin Parent (Add a device) and type it here.",
+            "than 30 minutes old: in Novrin Parent, find this phone (it says Waiting to be set up), tap Get a new code " +
+            "and type the new code here. Add a device also works.",
         ok = false,
     )
     Enroller.Outcome.TRY_LATER -> SetupResult(
         "Too many wrong codes were tried. Wait 10 minutes, then try again. If the code is more than 30 minutes old by " +
-            "then, make a new one in Novrin Parent.",
+            "then, tap Get a new code on this phone in Novrin Parent (it says Waiting to be set up) and type the new code.",
         ok = false,
     )
     Enroller.Outcome.OFFLINE -> SetupResult(
@@ -149,13 +150,17 @@ fun enrolResult(outcome: Enroller.Outcome): SetupResult = when (outcome) {
     )
 }
 
-/** While a setup code from the QR setup waits for internet (SyncWorker retries it by itself); null otherwise. */
+/**
+ * While a setup code from the QR setup has not been redeemed yet (SyncWorker retries it by itself after no internet,
+ * too many tries or a server problem; the cause is not kept, so the text fits all three); null otherwise.
+ */
 fun enrolWaitingLine(s: Status): String? =
     if (s.enrolCodeWaiting && s.enrolment == EnrolmentState.NOT_ENROLLED) ENROL_WAITING_MESSAGE else null
 
 const val ENROL_WAITING_MESSAGE =
-    "Linking to Novrin Parent with the setup code from the QR code. This happens by itself as soon as the phone has " +
-        "internet. If it is not linked within 30 minutes, make a new code in Novrin Parent and type it below."
+    "Linking to Novrin Parent with the setup code from the QR code. Novrin will try the setup code again by itself " +
+        "in a few minutes. If this phone is not linked within 30 minutes, tap Get a new code on this phone in Novrin " +
+        "Parent (it says Waiting to be set up) and type the new code below."
 
 /** Keeps only the digits 0-9 of what was typed or pasted, at most the 8 a setup code has. */
 fun cleanSetupCode(raw: String): String = raw.filter { it in '0'..'9' }.take(SETUP_CODE_LENGTH)
