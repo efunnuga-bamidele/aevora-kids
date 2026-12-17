@@ -106,6 +106,16 @@ is needed.
   `Program Files` or `Program Files (x86)`. Other assistive tools can be added to `always` in the rules.
   Known limits: a game re-stamped with a fake version resource as, for example, `Zoom.exe` could count as `always`
   if Zoom is always-allowed; and administrator programs started inside the child's session are closed during lock.
+- If the child ends the Novrin tray (for example with Task Manager), the service starts it again in the child's
+  account, so the lock screen, the time left and the unlock box come back. It waits a minute after sign-in (the tray
+  starts by itself then) and a minute after each restart, restarts it at most 3 times in 10 minutes and then at most
+  once every 5 minutes. It records a tamper event when a tray that was running in this sign-in is gone at two checks
+  in a row (5 seconds apart), on the first restart of a burst and when restarts slow down, and once when a tray it
+  started closes at once because another program holds its lock. A tray that never came up after sign-in is started
+  without a tamper event, and a session that is signing out (or shutting down) is left alone until the next sign-in.
+  It only does this in child accounts, never in a parent's, and only starts the tray from the protected install folder.
+  It checks that the tray process exists, not that it responds: a tray that is suspended (for example with a debugger
+  or a process tool) is not restarted.
 
 ## Next: set the rules
 
