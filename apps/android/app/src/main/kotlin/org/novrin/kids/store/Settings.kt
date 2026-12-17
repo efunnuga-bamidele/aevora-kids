@@ -391,6 +391,11 @@ class Settings(private val store: KeyValueStore) {
         }
     }
 
+    /** Epoch millis of the child's recent "Ask to install" requests, for [org.novrin.kids.sync.InstallAsk]'s limit. */
+    var installAskTimes: List<Long>
+        get() = longList(INSTALL_ASK_TIMES)
+        set(value) = store.put(INSTALL_ASK_TIMES, value.joinToString(",").ifEmpty { null })
+
     // ---------- SMS status replies and tamper alerts (org.novrin.kids.sms) ----------
 
     /** Epoch millis of recent STATUS replies, for [org.novrin.kids.sms.SmsLimits.replyAllowed]. */
@@ -451,6 +456,7 @@ class Settings(private val store: KeyValueStore) {
         const val MAX_SETUP_MODE_MS = (240 + 5) * 60_000L
         const val INSTALL_APPROVED_UNTIL = "install_approved_until"
         const val INSTALL_APPROVED_APP = "install_approved_app"
+        const val INSTALL_ASK_TIMES = "install_ask_times"
         /** The longest `approve_install` window (DEVICE_SYNC.md 4: minutes 1-240), plus a margin. */
         const val MAX_INSTALL_APPROVAL_MS = (240 + 5) * 60_000L
         private const val SELF_PACKAGE = "org.novrin.kids"

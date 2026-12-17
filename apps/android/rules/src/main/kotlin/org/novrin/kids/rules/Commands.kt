@@ -76,20 +76,21 @@ object Commands {
                 else -> false
             }
             "approve_install" -> (extra == setOf("app_name", "minutes") || extra == setOf("app_name", "minutes", "package")) &&
-                intIn(p["minutes"], 1..240) && appName(p["app_name"]) && (p["package"] == null || packageName(p["package"]))
+                intIn(p["minutes"], 1..240) && isAppName(p["app_name"]) && (p["package"] == null || isPackageName(p["package"]))
             // lock, unlock, status, apply_rules, release, locate: `expires_at` only.
             else -> extra.isEmpty()
         }
         return if (ok) VerifyResult.OK else VerifyResult.BAD_PAYLOAD
     }
 
-    /** The app the child named: 1-100 characters, not blank, no control characters. */
-    private fun appName(v: Any?): Boolean =
+    /** The app the child named: 1-100 characters, not blank, no control characters. Also checks a child's ask. */
+    fun isAppName(v: Any?): Boolean =
         v is String && v.length in 1..100 && v.isNotBlank() && v.none { it < ' ' || it == '\u007f' }
 
     private val PACKAGE = Regex("^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z0-9_]+)+$")
 
-    private fun packageName(v: Any?): Boolean = v is String && v.length <= 255 && PACKAGE.matches(v)
+    /** An Android package name as `approve_install` accepts it. Also checks a child's ask. */
+    fun isPackageName(v: Any?): Boolean = v is String && v.length <= 255 && PACKAGE.matches(v)
 
     private fun intIn(v: Any?, range: IntRange): Boolean = when (v) {
         is Int -> v in range

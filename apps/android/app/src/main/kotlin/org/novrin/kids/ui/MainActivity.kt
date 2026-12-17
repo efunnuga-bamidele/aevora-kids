@@ -43,6 +43,8 @@ import org.novrin.kids.store.KeystoreStore
 import org.novrin.kids.store.Settings
 import org.novrin.kids.store.StoreUnreadableException
 import org.novrin.kids.sync.Enroller
+import org.novrin.kids.sync.AskResult
+import org.novrin.kids.sync.InstallAsk
 import org.novrin.kids.sync.SyncWorker
 
 data class Status(
@@ -102,10 +104,24 @@ class MainActivity : ComponentActivity() {
                 if (showSetup) {
                     SetupScreen(setupActions(), resumes)
                 } else {
-                    status?.let { StatusScreen(it, ::enrol, ::uninstall) { showSetup = true } }
+                    status?.let { StatusScreen(it, ::enrol, ::uninstall, ::askInstall) { showSetup = true } }
                 }
             }
         }
+    }
+
+    /** "Ask to install an app": queues the ask off the main thread, then syncs so the parent sees it soon. */
+    private suspend fun askInstall(name: String, pkg: String): AskResult {
+        val result = try {
+            withContext(Dispatchers.IO) { InstallAsk.ask(Settings(KeystoreStore(this@MainActivity)), name, pkg, System.currentTimeMillis()) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "install ask not saved", e)
+            AskResult("Could not save that. Try again.", ok = false)
+        }
+        if (result.ok) SyncWorker.syncNow(this)
+        return result
     }
 
     /** "Enter setup code": redeems the code off the main thread, then refreshes the screen and syncs. */

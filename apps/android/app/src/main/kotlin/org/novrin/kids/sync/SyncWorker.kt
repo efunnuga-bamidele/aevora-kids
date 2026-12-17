@@ -99,9 +99,14 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 SetupModeWorker.reapply(applicationContext)
                 SetupModeWorker.scheduleEnd(applicationContext, settings.setupModeUntil)
             }
-            val installApproved = { _: String, _: Int ->
+            val installApproved = { name: String, minutes: Int ->
                 SetupModeWorker.reapply(applicationContext)
                 SetupModeWorker.scheduleInstallApprovalEnd(applicationContext, settings.installApprovedUntil)
+                try {
+                    InstallApprovedNotification.show(applicationContext, name, minutes)
+                } catch (e: RuntimeException) {
+                    Log.w(TAG, "approval notice not shown", e)
+                }
             }
             val released: () -> Unit = {
                 policy.release().forEach { Log.w(TAG, "release step failed: $it") }

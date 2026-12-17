@@ -91,6 +91,10 @@ Do **not** take or send a photo of the QR code.
 
 ---
 
+**Ask to install.** Your child can ask for a new app from the Novrin Kids screen ("Ask to install an app"). The
+ask shows in Novrin Parent under Requests. If you approve, the phone lets your child install that app for the next 60
+minutes, then installs are blocked again. Asking works once the phone is linked to Novrin Parent.
+
 ## 3. A child's Windows laptop
 
 1. Sign in to the laptop with **your** account (the administrator account the children do not know the password of).

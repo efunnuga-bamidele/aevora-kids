@@ -258,6 +258,11 @@ Removing Device Owner needs the parent's PIN **and** a remote approval from the 
 
 Phone calls and SMS to and from family stay **Always allowed** on both phones.
 
+**Ask to install.** On the Novrin Kids screen the child taps "Ask to install an app" and types the app's name
+(and its package name if they know it). The phone sends an `install_app` request to the Approval Inbox, at most 5 an
+hour. When a parent approves, the phone gets an `approve_install` command: installs open for that one app for 60
+minutes, the child sees "Approved: you can install <name> now", and the first new app installed closes it again.
+
 ### 7.5 iPad Air (KG2) — ⏸ PAUSED
 *This section is on hold until the parent says to resume. It is kept here so nothing is lost.*
 
