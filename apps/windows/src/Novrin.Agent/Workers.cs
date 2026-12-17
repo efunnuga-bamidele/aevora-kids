@@ -9,6 +9,8 @@ namespace Novrin.Agent;
 /// <summary>Every 2 s: list processes, let <see cref="AgentEngine.Tick"/> decide, and kill what it says.</summary>
 public sealed class ProcessWatcher(AgentHost host, ILogger<ProcessWatcher> log) : BackgroundService
 {
+    private readonly KillBackoff _backoff = new();
+
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
         string windowsDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
@@ -62,14 +64,18 @@ public sealed class ProcessWatcher(AgentHost host, ILogger<ProcessWatcher> log) 
             {
                 if (actions[i] is not (ProcessAction.KillBlocked or ProcessAction.KillFun or ProcessAction.KillLocked)) continue;
                 var info = infos[i];
+                if (!_backoff.ShouldTry(info.Pid, info.ImagePath)) continue;
                 try
                 {
                     procs[i].Kill();
-                    log.LogInformation("Stopped {Name} (pid {Pid}, session {Session}): {Action}", info.Name, info.Pid, info.SessionId, actions[i]);
+                    var level = _backoff.Record(info.Pid, info.ImagePath, true) == KillLogNote.First ? LogLevel.Information : LogLevel.Debug;
+                    log.Log(level, "Stopped {Name} (pid {Pid}, session {Session}): {Action}", info.Name, info.Pid, info.SessionId, actions[i]);
                 }
                 catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
                 {
-                    log.LogWarning(ex, "Could not stop {Name} (pid {Pid})", info.Name, info.Pid);
+                    // Skipped for a few minutes by the back-off; one warning per window, then debug.
+                    var level = _backoff.Record(info.Pid, info.ImagePath, false) == KillLogNote.First ? LogLevel.Warning : LogLevel.Debug;
+                    log.Log(level, ex, "Could not stop {Name} (pid {Pid})", info.Name, info.Pid);
                 }
             }
         }
