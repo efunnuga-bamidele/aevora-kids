@@ -2,6 +2,7 @@
 // Deployed with verify_jwt = false: the device has no session yet; the publishable key is enough to reach it.
 // Runs with the service role (bypasses RLS), so every check below matters.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { decide, normaliseCode } from "./decide.ts";
 
 const MAX_FAILS = 20;            // failed attempts, all callers together
 const FAIL_WINDOW_MIN = 10;
@@ -42,65 +43,88 @@ Deno.serve(async (req) => {
   let body: { code?: unknown; platform?: unknown; model?: unknown };
   try { body = await req.json(); } catch { return json(400, { error: "bad_request" }); }
 
-  const code = typeof body.code === "string" ? body.code.replace(/\s+/g, "") : "";
+  const code = normaliseCode(body.code);
   const platform = body.platform;
   const model = typeof body.model === "string" ? body.model.slice(0, 100) : null;
-  if (!/^\d{8}$/.test(code) || (platform !== "android" && platform !== "windows")) {
+  if (code === null || (platform !== "android" && platform !== "windows")) {
     return json(400, { error: "bad_request" });
   }
 
-  // Throttle: too many failures recently (all callers) → refuse before looking at the code.
+  // Throttle: too many failures recently (all callers) -> refuse before looking at the code.
   const since = new Date(Date.now() - FAIL_WINDOW_MIN * 60_000).toISOString();
   const { count, error: cErr } = await admin.from("enrol_attempt")
     .select("id", { count: "exact", head: true }).gt("at", since);
   if (cErr) return json(500, { error: "server" });
   if ((count ?? 0) >= MAX_FAILS) return json(429, { error: "try_later" });
 
-  // Claim the code atomically: only one caller can flip used_at from null.
-  const nowIso = new Date().toISOString();
-  const { data: claimed, error: uErr } = await admin.from("device_enrolment")
-    .update({ used_at: nowIso })
+  // Read everything first. Nothing is changed until every read that can fail has succeeded, so a server error
+  // never spends the code or leaves a device active without its secrets having been read.
+  const { data: row, error: rErr } = await admin.from("device_enrolment")
+    .select("device_id, expires_at, used_at")
     .eq("code_hash", "\\x" + (await sha256Hex(code)))
     .eq("platform", platform)
-    .is("used_at", null)
-    .gt("expires_at", nowIso)
-    .select("device_id");
-  if (uErr) return json(500, { error: "server" });
-  if (!claimed || claimed.length !== 1) { await recordFail(); return json(400, { error: "bad_code" }); }
-  const deviceId: string = claimed[0].device_id;
+    .maybeSingle();
+  if (rErr) return json(500, { error: "server" });
 
-  const release = () => admin.from("device_enrolment").update({ used_at: null }).eq("device_id", deviceId);
-
-  const { data: dev, error: dErr } = await admin.from("device")
-    .select("id, child_id, owner_status, auth_user_id, child:child_id(family_id)")
-    .eq("id", deviceId).single();
-  if (dErr || !dev || dev.owner_status !== "pending" || dev.auth_user_id) {
-    await recordFail();
-    return json(400, { error: "bad_code" });   // already enrolled or retired: the code stays used
+  let dev: { id: string; child_id: string; owner_status: string; auth_user_id: string | null; last_seen: string | null; child: unknown } | null = null;
+  if (row) {
+    const { data, error } = await admin.from("device")
+      .select("id, child_id, owner_status, auth_user_id, last_seen, child:child_id(family_id)")
+      .eq("id", row.device_id).maybeSingle();
+    if (error) return json(500, { error: "server" });
+    dev = data;
   }
+  const decision = decide(row && dev ? {
+    expiresAt: row.expires_at, usedAt: row.used_at, ownerStatus: dev.owner_status,
+    authUserId: dev.auth_user_id, lastSeen: dev.last_seen,
+  } : null, new Date());
+  if (decision === "bad_code" || !row || !dev) { await recordFail(); return json(400, { error: "bad_code" }); }
+  const deviceId: string = row.device_id;
 
-  const email = `device-${deviceId}@devices.novrin.invalid`;
-  const password = randomPassword();
-  const { data: created, error: aErr } = await admin.auth.admin.createUser({
-    email, password, email_confirm: true, app_metadata: { novrin_device: deviceId },
-  });
-  if (aErr || !created.user) { await release(); return json(500, { error: "server" }); }
-
-  const { error: upErr } = await admin.from("device")
-    .update({ auth_user_id: created.user.id, model, owner_status: "active" })
-    .eq("id", deviceId).eq("owner_status", "pending");
-  if (upErr) {
-    await admin.auth.admin.deleteUser(created.user.id);
-    await release();
-    return json(500, { error: "server" });
-  }
-
-  const familyId = (dev.child as unknown as { family_id: string }).family_id;
+  const familyId = (dev.child as { family_id: string }).family_id;
   const [{ data: sec, error: sErr }, { data: nums, error: nErr }] = await Promise.all([
     admin.from("device_secret").select("hotp_secret, totp_secret, command_key").eq("device_id", deviceId).single(),
     admin.from("parent_number").select("phone").eq("family_id", familyId).eq("can_send_sms_commands", true),
   ]);
   if (sErr || !sec || nErr) return json(500, { error: "server" });
+
+  const email = `device-${deviceId}@devices.novrin.invalid`;
+  const password = randomPassword();
+
+  if (decision === "enrol") {
+    // Claim the code atomically: only one caller can flip used_at from null.
+    const nowIso = new Date().toISOString();
+    const { data: claimed, error: uErr } = await admin.from("device_enrolment")
+      .update({ used_at: nowIso })
+      .eq("device_id", deviceId)
+      .is("used_at", null)
+      .gt("expires_at", nowIso)
+      .select("device_id");
+    if (uErr) return json(500, { error: "server" });
+    if (!claimed || claimed.length !== 1) { await recordFail(); return json(400, { error: "bad_code" }); }
+
+    const release = () => admin.from("device_enrolment").update({ used_at: null }).eq("device_id", deviceId);
+
+    const { data: created, error: aErr } = await admin.auth.admin.createUser({
+      email, password, email_confirm: true, app_metadata: { novrin_device: deviceId },
+    });
+    if (aErr || !created.user) { await release(); return json(500, { error: "server" }); }
+
+    const { data: activated, error: upErr } = await admin.from("device")
+      .update({ auth_user_id: created.user.id, model, owner_status: "active" })
+      .eq("id", deviceId).eq("owner_status", "pending")
+      .select("id");
+    if (upErr || !activated || activated.length !== 1) {
+      await admin.auth.admin.deleteUser(created.user.id);
+      await release();
+      return json(500, { error: "server" });
+    }
+  } else {
+    // "resume": the first reply was lost. The device has never synced (decide() checked last_seen), so the only
+    // copy of the old password is gone with that reply: give the same auth user a fresh one.
+    const { error: pErr } = await admin.auth.admin.updateUserById(dev.auth_user_id!, { password });
+    if (pErr) return json(500, { error: "server" });
+  }
 
   return json(200, {
     device_id: deviceId,

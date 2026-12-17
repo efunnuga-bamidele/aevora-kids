@@ -17,15 +17,24 @@ can read and write.
    - A new code for the same device replaces the old one.
 2. **Device** sends `POST {SUPABASE_URL}/functions/v1/enrol-device` with headers `apikey: <publishable key>`,
    `Content-Type: application/json` and body `{"code": "12345678", "platform": "android" | "windows", "model": "..."}`
-   (spaces in the code are ignored).
-3. **Edge function `enrol-device`** (runs with the service role, never exposed elsewhere):
+   (spaces and dashes in the code are ignored; anything but 8 digits is HTTP 400 `{"error":"bad_request"}`).
+3. **Edge function `enrol-device`** (runs with the service role, never exposed elsewhere; decision rules in
+   `supabase/functions/enrol-device/decide.ts`):
    - refuses if more than 20 failed attempts were recorded in the last 10 minutes (all callers together), with
      HTTP 429 `{"error":"try_later"}`;
-   - finds an unused, unexpired code whose hash matches and whose platform matches; otherwise records a failed
-     attempt and returns HTTP 400 `{"error":"bad_code"}`;
-   - creates an auth user `device-<device_id>@devices.novrin.invalid` with a random 32-byte password
-     (base64url), email confirmed;
-   - sets `device.auth_user_id`, `device.model`, `owner_status = 'active'`; marks the code used;
+   - reads the code row whose hash and platform match, its device, the device's secrets and the family's SMS
+     numbers **before changing anything**: a read that fails is HTTP 500 `{"error":"server"}` and the code still
+     works;
+   - **enrol**: an unused, unexpired code of a `pending` device with no auth user. Marks the code used
+     (atomically, so only one caller wins), creates an auth user `device-<device_id>@devices.novrin.invalid` with
+     a random 32-byte password (base64url), email confirmed, and sets `device.auth_user_id`, `device.model`,
+     `owner_status = 'active'` (any failure undoes the user and frees the code);
+   - **resume after a lost reply**: the same code again while it is still inside its original 30 minutes, for a
+     device that this code made `active` and that has **never synced** (`last_seen` is null; only
+     `device_heartbeat` sets it). A fresh password is set on that device's auth user and the same answer is
+     returned, so a phone or laptop whose first reply was lost (timeout, dropped Wi-Fi) links with the same code.
+     A device that has synced, a `lost` or `retired` one, or an expired code never qualifies;
+   - anything else records a failed attempt and returns HTTP 400 `{"error":"bad_code"}`;
    - returns HTTP 200:
 
 ```json
