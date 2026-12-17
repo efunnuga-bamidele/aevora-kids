@@ -118,7 +118,7 @@ Do **not** take or send a photo of the QR code.
 9. Wait for **Novrin Kids is installed.** The laptop appears under **Devices** in Novrin Parent within a few minutes.
 
 If a red message appears, it says what to do. The common ones: a wrong or expired code (get a new one and run the
-line again) and no internet (connect and run the line again; the code is not used up).
+line again) and no internet (connect and run the line again; the code still works for 30 minutes from when it was made).
 
 ---
 

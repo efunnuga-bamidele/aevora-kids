@@ -1,0 +1,21 @@
+name: backend
+
+on:
+  push:
+    paths: ['supabase/**', '.github/workflows/backend.yml']
+  pull_request:
+    paths: ['supabase/**', '.github/workflows/backend.yml']
+
+jobs:
+  edge-function-rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Edge function rules (node:test)
+        # Fails the job when any test fails (node exits non-zero); ls fails it when no test file is found.
+        run: |
+          ls supabase/functions/*/*.test.ts
+          node --experimental-strip-types --test 'supabase/functions/**/*.test.ts'

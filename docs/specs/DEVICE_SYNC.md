@@ -21,21 +21,39 @@ can read and write.
      falls back to `create_enrolment_code`.
 2. **Device** sends `POST {SUPABASE_URL}/functions/v1/enrol-device` with headers `apikey: <publishable key>`,
    `Content-Type: application/json` and body `{"code": "12345678", "platform": "android" | "windows", "model": "..."}`
-   (spaces in the code are ignored).
-3. **Edge function `enrol-device`** (runs with the service role, never exposed elsewhere):
-   - refuses if more than 20 failed attempts were recorded in the last 10 minutes (all callers together), with
-     HTTP 429 `{"error":"try_later"}`;
-   - finds an unused, unexpired code whose hash matches and whose platform matches; otherwise records a failed
-     attempt and returns HTTP 400 `{"error":"bad_code"}`;
-   - creates an auth user `device-<device_id>@devices.novrin.invalid` with a random 32-byte password
-     (base64url), email confirmed;
-   - sets `device.auth_user_id`, `device.model`, `owner_status = 'active'`; marks the code used;
+   (spaces and dashes in the code are ignored; anything but 8 digits is HTTP 400 `{"error":"bad_request"}`).
+3. **Edge function `enrol-device`** (runs with the service role, never exposed elsewhere; decision rules in
+   `supabase/functions/enrol-device/decide.ts`):
+   - records the attempt first, then refuses if more than 20 failed attempts were recorded in the last 10 minutes
+     before it (all callers together), with HTTP 429 `{"error":"try_later"}`. Recording before counting means
+     parallel requests see each other and cannot slip past the limit together; the record is removed again unless
+     the answer is `bad_code`, so only refused codes count as failures;
+   - reads the code row whose hash and platform match, its device, the device's secrets and the family's SMS
+     numbers **before changing anything**: a read that fails is HTTP 500 `{"error":"server"}` and the code still
+     works;
+   - **enrol**: an unused, unexpired code of a `pending` device with no auth user. Marks the code used
+     (atomically, so only one caller wins), creates an auth user `device-<device_id>.<8 random hex>@devices.novrin.invalid` (new for every attempt, so a user left behind by a failed attempt never blocks the device; clients only store it) with
+     a random 32-byte password (base64url), email confirmed, and sets `device.auth_user_id`, `device.model`,
+     `owner_status = 'active'` (any failure undoes the user and frees the code);
+   - **still in progress**: the code was used less than **5 minutes** ago and its device is still `pending` with
+     no auth user (another request with the same code, for example a quick retry, has not finished; or it lost the
+     race to mark the code used). HTTP 500 `{"error":"server"}`, not counted as a failed attempt: both clients
+     retry a server error, and the retry is answered by the rules here once the first request has finished;
+   - **resume after a lost reply**: the same code again while it is still inside its original 30 minutes **and**
+     at most **5 minutes** after it was used, for a device that this code made `active` and that has **never signed
+     in** (its auth user's `last_sign_in_at` is null; a device signs in before its first heartbeat) **nor synced**
+     (`last_seen` is null; only `device_heartbeat` sets it). A fresh password is set on that device's auth user and
+     the same answer is returned, so a phone or laptop whose first reply was lost (timeout, dropped Wi-Fi) links with
+     the same code. A device that has signed in or synced, a `lost` or `retired` one, an expired code or one used
+     more than 5 minutes ago never qualifies (that is a failed attempt, `bad_code`), so whoever holds the code cannot
+     take over a device that is already working;
+   - anything else records a failed attempt and returns HTTP 400 `{"error":"bad_code"}`;
    - returns HTTP 200:
 
 ```json
 {
   "device_id": "uuid", "child_id": "uuid",
-  "email": "device-<uuid>@devices.novrin.invalid", "password": "<base64url>",
+  "email": "device-<uuid>.<8 hex>@devices.novrin.invalid", "password": "<base64url>",
   "hotp_secret_hex": "40 hex", "totp_secret_hex": "40 hex", "command_key_hex": "64 hex",
   "parent_numbers": ["+2348031234567"],
   "time_zone": "Africa/Lagos"

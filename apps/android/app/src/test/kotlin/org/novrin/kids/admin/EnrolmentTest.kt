@@ -20,6 +20,12 @@ class EnrolmentTest {
     }
 
     @Test
+    fun `keeps a setup code written with a dash`() {
+        assertTrue(Enrolment.import(mapOf(Enrolment.ENROL_CODE to "1234-5678")::get, settings))
+        assertEquals("12345678", settings.pendingEnrolCode)
+    }
+
+    @Test
     fun `secrets and parent numbers in the extras are never read`() {
         val extras = mapOf(
             "novrin.parent_numbers" to "+2348031234567",

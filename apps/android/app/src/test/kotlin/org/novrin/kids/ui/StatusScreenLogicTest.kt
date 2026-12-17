@@ -4,8 +4,11 @@ import org.novrin.kids.policy.Protection
 import org.novrin.kids.policy.ScheduleStatus
 import org.novrin.kids.rules.ScheduleMode
 import org.novrin.kids.store.EnrolmentState
+import org.novrin.kids.sync.Enroller
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.time.Instant
 import java.time.LocalDateTime
@@ -95,5 +98,38 @@ class StatusScreenLogicTest {
         val everything = allGood.copy(enrolment = EnrolmentState.STORE_UNREADABLE, locked = true, released = true)
         assertEquals(Mood.RELEASED, moodOf(everything))
         assertEquals("Novrin has been removed from this phone. You can uninstall it now.", RELEASED_MESSAGE)
+    }
+
+    @Test
+    fun `every setup-code outcome has its own plain message`() {
+        assertEquals(
+            SetupResult("A setup code has 8 numbers. Check it and type it again.", ok = false),
+            enrolResult(Enroller.Outcome.MALFORMED_CODE),
+        )
+        assertNotEquals(enrolResult(Enroller.Outcome.MALFORMED_CODE), enrolResult(Enroller.Outcome.BAD_CODE))
+        val messages = Enroller.Outcome.entries.map { enrolResult(it).message }
+        assertEquals(messages.size, messages.toSet().size)
+        assertEquals(setOf(Enroller.Outcome.ENROLLED, Enroller.Outcome.ALREADY_ENROLLED),
+            Enroller.Outcome.entries.filter { enrolResult(it).ok }.toSet())
+        // Only where waiting and retrying the same code can work does the message say the code still works.
+        for (o in listOf(Enroller.Outcome.OFFLINE, Enroller.Outcome.SERVER_ERROR)) {
+            assertTrue(enrolResult(o).message.contains("The code still works for 30 minutes from when it was made."), o.name)
+        }
+        // A refused code sends the grown-up to "Get a new code" on the device waiting to be set up, not to a new device.
+        for (o in listOf(Enroller.Outcome.BAD_CODE, Enroller.Outcome.TRY_LATER)) {
+            assertTrue(enrolResult(o).message.contains("Get a new code"), o.name)
+        }
+        assertTrue(enrolResult(Enroller.Outcome.TRY_LATER).message.contains("Wait 10 minutes"))
+    }
+
+    @Test
+    fun `a setup code from the QR setup waiting for internet is explained until the phone is linked`() {
+        val waiting = allGood.copy(enrolment = EnrolmentState.NOT_ENROLLED, enrolCodeWaiting = true)
+        assertEquals(ENROL_WAITING_MESSAGE, enrolWaitingLine(waiting))
+        // The wait may be due to too many tries or a server problem, not only to no internet.
+        assertTrue(!ENROL_WAITING_MESSAGE.contains("internet"))
+        assertTrue(ENROL_WAITING_MESSAGE.contains("Get a new code"))
+        assertNull(enrolWaitingLine(waiting.copy(enrolCodeWaiting = false)))
+        assertNull(enrolWaitingLine(waiting.copy(enrolment = EnrolmentState.ENROLLED)))
     }
 }

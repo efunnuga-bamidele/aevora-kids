@@ -65,11 +65,12 @@ You need:
 
    | Message | What to do |
    |---|---|
-   | `That setup code is wrong or has expired. Get a new one in Novrin Parent → Devices.` | Check the digits, or get a new code (codes last 30 minutes and work once) and run the line again. |
-   | `Too many tries; wait 10 minutes.` | Too many wrong codes were tried. Wait 10 minutes, then run the line again. |
-   | `This laptop needs internet for setup.` | Connect the laptop to Wi-Fi and run the line again. The code is not used up. |
-   | `The setup code must be 8 digits ...` | Copy the code again; keep the quotes around it. |
-   | `This laptop is not enrolled yet ...` | Add `-EnrolCode "<code>"` with a code from Novrin Parent. |
+   | `That setup code did not work. Check the 8 numbers and run the line again. ...` | Check the numbers. If it still fails, the code was used or is more than 30 minutes old: in Novrin Parent, find this laptop (it says Waiting to be set up), tap **Get a new code** and run the line with the new code. If it already shows Active but this laptop is not linked, tap **Remove device** there and use Add a device, Windows. |
+   | `Too many wrong codes were tried. Wait 10 minutes, then run the line again. ...` | Wait 10 minutes, then run the line again. If your code is more than 30 minutes old by then, tap **Get a new code** on this laptop in Novrin Parent and use the new code. |
+   | `Could not reach Novrin: this laptop needs internet for setup. ...` | Connect the laptop to Wi-Fi and run the line again. The code still works for 30 minutes from when it was made. |
+   | `Novrin had a problem linking this laptop (HTTP ...)` or `Novrin's answer was incomplete ...` | Wait a minute and run the line again with the same code; it still works for 30 minutes from when it was made. |
+   | `A setup code has 8 numbers. Check it and type it again ...` | Copy the code again; keep the quotes around it. Spaces and dashes in it are fine. |
+   | `This laptop is not linked yet ...` | Add `-EnrolCode "<code>"` with a code from Novrin Parent. |
 
 ## Running the installer again
 

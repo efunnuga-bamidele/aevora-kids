@@ -73,7 +73,7 @@ Read by `apps/android/app/src/main/kotlin/org/novrin/kids/admin/Enrolment.kt` fr
 
 | Key | Value |
 |---|---|
-| `novrin.enrol_code` | The 8-digit one-time code from `create_enrolment_code` (spaces allowed, e.g. `1234 5678`). Kept in the encrypted store; the sync worker redeems it at `functions/v1/enrol-device` as soon as there is a network, retrying while offline. A rejected code (`bad_code`) is dropped and the status screen offers **Enter setup code** |
+| `novrin.enrol_code` | The 8-digit one-time code from `create_enrolment_code` (spaces and dashes allowed, e.g. `1234 5678`). Kept in the encrypted store; the sync worker redeems it at `functions/v1/enrol-device` as soon as there is a network, retrying while offline or on a server error, and the status screen says it is linking by itself meanwhile. A rejected code (`bad_code`) is dropped and the status screen offers **Enter setup code** |
 
 ### QR code payload
 

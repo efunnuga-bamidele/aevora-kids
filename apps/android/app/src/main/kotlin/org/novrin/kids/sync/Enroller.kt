@@ -17,7 +17,8 @@ class Enroller(
     private val settings: Settings,
     private val clock: Clock = Clock(System::currentTimeMillis),
 ) {
-    enum class Outcome { ENROLLED, ALREADY_ENROLLED, BAD_CODE, TRY_LATER, OFFLINE, SERVER_ERROR, STORE_UNREADABLE }
+    /** [MALFORMED_CODE]: not 8 digits, refused without asking the server; [BAD_CODE]: the server refused it. */
+    enum class Outcome { ENROLLED, ALREADY_ENROLLED, MALFORMED_CODE, BAD_CODE, TRY_LATER, OFFLINE, SERVER_ERROR, STORE_UNREADABLE }
 
     fun enrol(rawCode: String, model: String): Outcome = synchronized(SyncLock) {
         // First enrolment wins: a phone holding secrets (or whose store cannot be read) never enrols again.
@@ -26,7 +27,7 @@ class Enroller(
             EnrolmentState.STORE_UNREADABLE -> return Outcome.STORE_UNREADABLE
             EnrolmentState.NOT_ENROLLED -> Unit
         }
-        val code = normaliseCode(rawCode) ?: return Outcome.BAD_CODE
+        val code = normaliseCode(rawCode) ?: return Outcome.MALFORMED_CODE
         val r = try { backend.enrol(code, model) } catch (e: IOException) { return Outcome.OFFLINE }
         when {
             r.code == 200 -> if (store(r.body)) Outcome.ENROLLED else Outcome.SERVER_ERROR
@@ -70,10 +71,10 @@ class Enroller(
         const val COMMAND_KEY_BYTES = 32
         /** Setup mode after a successful enrolment (Settings.isSetupMode). */
         const val SETUP_MODE_AFTER_ENROLMENT_MS = 60 * 60_000L
-        private val SPACES = Regex("\\s+")
+        private val SPACES_AND_DASHES = Regex("[\\s-]+")
         private val EIGHT_DIGITS = Regex("^[0-9]{8}$")
 
-        /** "1234 5678" becomes "12345678"; null unless exactly 8 digits remain. */
-        fun normaliseCode(raw: String): String? = raw.replace(SPACES, "").takeIf(EIGHT_DIGITS::matches)
+        /** "1234 5678" and "1234-5678" become "12345678"; null unless exactly 8 digits remain. */
+        fun normaliseCode(raw: String): String? = raw.replace(SPACES_AND_DASHES, "").takeIf(EIGHT_DIGITS::matches)
     }
 }

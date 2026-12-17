@@ -322,14 +322,14 @@ function Invoke-Enrolment {
         $status = $null
         if ($_.Exception.PSObject.Properties['Response'] -and $null -ne $_.Exception.Response) { $status = [int] $_.Exception.Response.StatusCode }
         # [char]0x2192 is the arrow: the script stays ASCII, which Windows PowerShell 5.1 reads correctly without a BOM.
-        if ($status -eq 400) { throw "That setup code is wrong or has expired. Get a new one in Novrin Parent $([char]0x2192) Devices." }
-        if ($status -eq 429) { throw 'Too many tries; wait 10 minutes.' }
-        if ($null -eq $status) { throw "This laptop needs internet for setup. Connect it and run this script again. ($($_.Exception.Message))" }
-        throw "Setup failed: Novrin answered HTTP $status. Try again later. ($($_.ErrorDetails))"
+        if ($status -eq 400) { throw "That setup code did not work. Check the 8 numbers and run the line again. If it still fails, the code may be used or more than 30 minutes old: in Novrin Parent, find this laptop (it says Waiting to be set up), tap Get a new code and use the new code. If it already shows Active but this laptop is not linked, tap Remove device there and use Add a device $([char]0x2192) Windows." }
+        if ($status -eq 429) { throw 'Too many wrong codes were tried. Wait 10 minutes, then run the line again. If the code is more than 30 minutes old by then, tap Get a new code on this laptop in Novrin Parent (it says Waiting to be set up) and use the new code.' }
+        if ($null -eq $status) { throw "Could not reach Novrin: this laptop needs internet for setup. Connect it to Wi-Fi and run the line again. The code still works for 30 minutes from when it was made. ($($_.Exception.Message))" }
+        throw "Novrin had a problem linking this laptop (HTTP $status). Wait a minute and run the line again. The code still works for 30 minutes from when it was made. ($($_.ErrorDetails))"
     }
     $required = 'device_id', 'child_id', 'email', 'password', 'hotp_secret_hex', 'totp_secret_hex', 'command_key_hex', 'parent_numbers', 'time_zone'
     $missing = @($required | Where-Object { $null -eq $response -or $null -eq $response.PSObject.Properties[$_] })
-    if ($missing.Count -gt 0) { throw "Setup failed: Novrin's answer is missing $($missing -join ', '). Get a new code and try again." }
+    if ($missing.Count -gt 0) { throw "Novrin's answer was incomplete (missing $($missing -join ', ')). Wait a minute and run the line again. The code still works for 30 minutes from when it was made." }
     return ($response | ConvertTo-Json -Depth 5)
 }
 
@@ -391,8 +391,8 @@ if ($null -ne $childAccount) {
 # section 4 moves it aside.
 $code = $null
 if ($PSBoundParameters.ContainsKey('EnrolCode')) {
-    $code = $EnrolCode -replace '\s', ''
-    if ($code -notmatch '^[0-9]{8}$') { throw "The setup code must be 8 digits, for example -EnrolCode `"1234 5678`" (with the quotes)." }
+    $code = $EnrolCode -replace '[\s-]', ''
+    if ($code -notmatch '^[0-9]{8}$') { throw "A setup code has 8 numbers. Check it and type it again, with the quotes: -EnrolCode `"1234 5678`"." }
 }
 if ($null -ne $code -and $SecretsFile) { throw 'Use -EnrolCode or -SecretsFile, not both.' }
 $keptDeviceId = $null
@@ -411,7 +411,7 @@ elseif ($null -ne $code) {
     Write-Verbose 'The setup code is used in section 3, after the account and the install folder are ready.'
 }
 else {
-    throw 'This laptop is not enrolled yet. In Novrin Parent, open Devices, Add device, Windows, and add the code it shows: -EnrolCode "1234 5678".'
+    throw 'This laptop is not linked yet. In Novrin Parent, tap Add a device, choose Windows, and add the code it shows to the line: -EnrolCode "1234 5678".'
 }
 
 # ---------------------------------------------------------------------------------------------------------------
