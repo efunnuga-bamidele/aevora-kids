@@ -60,7 +60,7 @@ public sealed class ProcessWatcher(AgentHost host, ILogger<ProcessWatcher> log) 
             var actions = host.Engine.Tick(now, elapsed, infos, self, windowsDir);
             for (int i = 0; i < procs.Count; i++)
             {
-                if (actions[i] is not (ProcessAction.KillBlocked or ProcessAction.KillFun)) continue;
+                if (actions[i] is not (ProcessAction.KillBlocked or ProcessAction.KillFun or ProcessAction.KillLocked)) continue;
                 var info = infos[i];
                 try
                 {
@@ -78,7 +78,9 @@ public sealed class ProcessWatcher(AgentHost host, ILogger<ProcessWatcher> log) 
             foreach (var p in procs) p.Dispose();
         }
         // Lock screen: the tray in each child session asks for status, which carries Locked (LockDecision), and shows a
-        // full-screen lock form and locks Windows. Nothing more is needed here: while locked, fun programs keep being closed.
+        // full-screen lock form and locks Windows. Whether or not the tray runs, while locked the engine closes every
+        // program except always-allowed ones in child sessions (KillLocked); Windows, explorer and Novrin's tray are
+        // protected and keep running, and the parent's session is never touched.
         // TODO(slice: tray-guardian): relaunch the tray in the child's session if it is closed.
     }
 }
@@ -181,13 +183,14 @@ public sealed class PipeServer(AgentHost host, ILogger<PipeServer> log) : Backgr
     }
 
     /// <summary>
-    /// Whether the rules apply to the account signed in to the client's session, so only a child's tray is told to lock
-    /// (a parent's own session is never locked). Unknown session or user: as <see cref="AgentRules.AppliesToAccount"/>.
+    /// Whether the account signed in to the client's session is positively a child (<see cref="AgentRules.IsChildAccount"/>),
+    /// so only a child's tray is told to lock. Unknown session or user, or admin membership that cannot be found out:
+    /// not a child, so a parent's own session is never locked.
     /// </summary>
     private bool CallerIsChild(NamedPipeServerStream server)
     {
         var user = Native.PipeClientSession(server.SafePipeHandle) is { } session ? Native.SessionUser(session) : null;
-        return host.Engine.Rules.AppliesToAccount(user, user is null ? null : Native.IsLocalAdmin(user));
+        return host.Engine.Rules.IsChildAccount(user, user is null ? null : Native.IsLocalAdmin(user));
     }
 
     private async Task ServeAsync(NamedPipeServerStream server, CancellationToken ct)
@@ -197,7 +200,8 @@ public sealed class PipeServer(AgentHost host, ILogger<PipeServer> log) : Backgr
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(5));
             var request = await PipeProtocol.ReadAsync<PipeRequest>(server, timeout.Token);
-            var response = host.Engine.Handle(request, DateTimeOffset.Now, CallerIsChild(server));
+            // Only "status" uses the caller's account, so the session and group lookups run for nothing else.
+            var response = host.Engine.Handle(request, DateTimeOffset.Now, request?.Type == "status" && CallerIsChild(server));
             await PipeProtocol.WriteAsync(server, response, timeout.Token);
         }
         catch (Exception ex) when (ex is IOException or OperationCanceledException)

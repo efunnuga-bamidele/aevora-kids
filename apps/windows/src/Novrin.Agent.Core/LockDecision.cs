@@ -24,13 +24,15 @@ public static class LockDecision
     /// <summary>How far ahead the end of a scheduled bedtime is looked for.</summary>
     public static readonly TimeSpan MaxLookAhead = TimeSpan.FromHours(24);
 
-    public static LockState Decide(DateTimeOffset now, bool overrideActive, bool parentLocked, bool bedtimeCommand, AgentRules rules)
+    /// <param name="withEnd">Whether to look for the end of a scheduled bedtime (<see cref="ScheduledBedtimeEnd"/>);
+    /// without it <see cref="LockState.Until"/> is null, for callers that only need whether it is locked.</param>
+    public static LockState Decide(DateTimeOffset now, bool overrideActive, bool parentLocked, bool bedtimeCommand, AgentRules rules, bool withEnd = true)
     {
         if (overrideActive) return LockState.Open;
         if (parentLocked) return new(true, ParentLock);
         if (bedtimeCommand) return new(true, Bedtime);
         if (rules.ModeAt(Local(now, rules)) != ScheduleMode.Bedtime) return LockState.Open;
-        return new(true, Bedtime, ScheduledBedtimeEnd(now, rules));
+        return new(true, Bedtime, withEnd ? ScheduledBedtimeEnd(now, rules) : null);
     }
 
     /// <summary>
