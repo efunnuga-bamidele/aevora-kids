@@ -12,6 +12,8 @@ import org.novrin.kids.rules.DataDecision
 import org.novrin.kids.rules.DataInput
 import org.novrin.kids.rules.DataLimits
 import org.novrin.kids.rules.DataRule
+import org.novrin.kids.rules.DataWarning
+import org.novrin.kids.rules.DataWarnings
 import org.novrin.kids.store.Settings
 import java.time.Instant
 import java.time.LocalDate
@@ -47,6 +49,26 @@ class DataDecisions(private val settings: Settings, private val strict: Boolean?
         return candidates.associateWith { DataLimits.decide(base.copy(app = ruleName(it))) }
             .filterValues { it.decision == DataDecision.Decision.BLOCK }
             .mapValues { it.value.reason }
+    }
+
+    /**
+     * The mobile-data warnings due at [nowMillis] (SHARED_RULES.md 3.4), each given once per period: the ones given
+     * are kept in [Settings.dataWarningsGiven].
+     */
+    fun warnings(todayBytesByApp: Map<String, Long>, weekBytes: Long, monthBytes: Long, nowMillis: Long): List<DataWarning> {
+        val check = DataWarnings.check(input(todayBytesByApp, weekBytes, monthBytes, nowMillis), settings.dataWarningsGiven)
+        if (check.given != settings.dataWarningsGiven) settings.dataWarningsGiven = check.given
+        return check.warnings
+    }
+
+    /**
+     * Takes [warnings] back out of the given ones, for when they could not be shown (notifications off): they are due
+     * again at the next check in the same period.
+     */
+    fun unmarkWarnings(warnings: List<DataWarning>, nowMillis: Long) {
+        if (warnings.isEmpty()) return
+        val date = lagosDate(nowMillis).toString()
+        settings.dataWarningsGiven = settings.dataWarningsGiven - warnings.map { DataWarnings.key(it, date) }.toSet()
     }
 
     private fun input(todayBytesByApp: Map<String, Long>, weekBytes: Long, monthBytes: Long, nowMillis: Long): DataInput {

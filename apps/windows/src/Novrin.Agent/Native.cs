@@ -84,6 +84,12 @@ internal static class Native
         finally { NetApiBufferFree(buffer); }
     }
 
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetNamedPipeClientSessionId(SafePipeHandle pipe, out uint sessionId);
+
+    /// <summary>The Windows session of the process at the other end of a connected pipe, or null.</summary>
+    public static int? PipeClientSession(SafePipeHandle pipe) => GetNamedPipeClientSessionId(pipe, out uint id) ? (int)id : null;
+
     public static string? SessionUser(int sessionId)
     {
         if (!WTSQuerySessionInformation(IntPtr.Zero, sessionId, WtsUserName, out var buffer, out _)) return null;

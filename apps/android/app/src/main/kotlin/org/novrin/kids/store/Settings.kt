@@ -379,13 +379,18 @@ class Settings(private val store: KeyValueStore) {
         get() = store.get(APPS_UPLOADED_DIGEST)
         set(value) = store.put(APPS_UPLOADED_DIGEST, value)
 
+    /** Keys of the mobile-data warnings already shown in their current periods ([org.novrin.kids.rules.DataWarnings]). */
+    var dataWarningsGiven: Set<String>
+        get() = store.get(DATA_WARNINGS_GIVEN)?.split(',')?.filter { it.isNotEmpty() }?.toSet() ?: emptySet()
+        set(value) = store.put(DATA_WARNINGS_GIVEN, value.takeIf { it.isNotEmpty() }?.sorted()?.joinToString(","))
+
     /** Clears every secret and the enrolment, so this phone can no longer act on a command (SMS or sync). */
     fun forgetEnrolment() {
         for (k in listOf(
             HOTP_SECRET, TOTP_SECRET, HOTP_LAST_USED, COMMAND_KEY, DEVICE_ID, CHILD_ID, DEVICE_EMAIL, DEVICE_PASSWORD,
             ACCESS_TOKEN, REFRESH_TOKEN, ACCESS_EXPIRES, PENDING_ENROL_CODE, PARENT_NUMBERS, PARENT_NUMBERS_MISSING,
             SETUP_MODE_UNTIL, LOCKED, BEDTIME, BEDTIME_UNTIL, FUN_BONUS, FUN_USED, SUSPENDED, DATA_OFF, DATA_BONUS, PENDING, UPLOAD_QUEUE, RULES_FETCHED_AT, INSTALL_LIFTED_AT,
-            INSTALL_APPROVED_UNTIL, INSTALL_APPROVED_APP, APPS_UPLOADED_AT, APPS_UPLOADED_DIGEST,
+            INSTALL_APPROVED_UNTIL, INSTALL_APPROVED_APP, APPS_UPLOADED_AT, APPS_UPLOADED_DIGEST, DATA_WARNINGS_GIVEN,
         ) + listOf("rule_set", "data_rule", "approved_contact").map { RULES_PREFIX + it }) {
             store.put(k, null)
         }
@@ -503,6 +508,7 @@ class Settings(private val store: KeyValueStore) {
         const val CODES_PAUSED_UNTIL = "sms_codes_paused_until"
         const val SMS_ALERT_LOG = "sms_alert_log"
         const val SMS_ALERT_QUEUE = "sms_alert_queue"
+        const val DATA_WARNINGS_GIVEN = "data_warnings_given"
     }
 }
 

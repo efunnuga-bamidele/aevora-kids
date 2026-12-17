@@ -87,6 +87,14 @@ Bonus data (`DATA +N`, or approved "more data" requests) raises **today's** limi
 - `warn_80`: total for today reaches 80% of today's limit (once per day).
 - `limit_reached`: a block from steps 4–6 starts (once per rule per period).
 
+Details (Android, `DataWarnings` in `apps/android/rules`; Windows does not warn yet):
+- A threshold counts as reached at or above it: 40 of 50 MB is 80%. Today's limit includes today's bonus.
+- Periods: today's limit and per-app limits per day, weekly per Monday–Sunday week, monthly per calendar month (Africa/Lagos).
+- Once given, a warning is not given again in its period, even if a bonus lifts the limit and the new limit is reached.
+- When today's limit is reached, the day's `warn_80` is no longer given: "used up" replaces it.
+- A rule with `limit_mb` 0 gives no warning (no data is allowed; nothing was used up), and nothing is given while `DATA OFF` is in force.
+- The child sees a notification: "You have used most of today's mobile data (40 of 50 MB). Save the rest for what matters." and, when used up, "Today's mobile data is used up. Novrin, calls and text messages still work, and so does Wi-Fi. Ask a parent for more." (week and month likewise; a per-app limit names the app).
+
 MB means 1,000,000 bytes everywhere.
 
 ---

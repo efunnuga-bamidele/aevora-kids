@@ -448,7 +448,7 @@ Mobile data is scarce and costs money, so the parent controls it like screen tim
 ### Windows laptop (tray app)
 1. Today's plan and earned time
 2. Ask for more time
-3. "Time's up" / bedtime lock screen
+3. Bedtime / parent-lock screen (built: full-screen tray window plus Windows lock; fun time running out closes fun apps only)
 4. Study opens the same lessons and quizzes in a full-screen window
 
 ### Early learner (KG2) — ⏸ paused with the iPad

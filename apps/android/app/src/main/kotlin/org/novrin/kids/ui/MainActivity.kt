@@ -252,6 +252,7 @@ class MainActivity : ComponentActivity() {
         // Re-apply on every open so the flags and the device agree (no-op unless Device Owner).
         policy.applyProtections()
         policy.grantSmsPermission()
+        policy.grantNotificationPermission()
         // Device Owner: pairing is over, so the code box goes and stops listening.
         if (policy.isDeviceOwner) pairingNotice.cancel()
         val active = policy.activeProtections()
