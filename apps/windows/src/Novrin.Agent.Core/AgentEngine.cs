@@ -343,24 +343,34 @@ public sealed class AgentEngine
         }
     }
 
-    public AgentStatus Status(DateTimeOffset now)
+    /// <summary>Whether a child's session must be locked now (<see cref="LockDecision"/>).</summary>
+    public LockState LockNow(DateTimeOffset now)
+    {
+        lock (_lock) return LockDecision.Decide(now, _overrideUntil is { } u && now < u, _control.Locked, _control.BedtimeOn, _rules);
+    }
+
+    /// <param name="forChild">Whether the asking session is one the rules apply to; only such a session is told to lock.</param>
+    public AgentStatus Status(DateTimeOffset now, bool forChild = true)
     {
         bool fun = FunAllowed(now);
+        var locked = forChild ? LockNow(now) : LockState.Open;
         lock (_lock)
         {
             var local = Local(now);
             DateTimeOffset? ov = _overrideUntil is { } u && now < u ? u : null;
             // TODO(slice: learning-plan): today's plan comes from the synced daily plan.
-            return new(Ledger.Balance, Ledger.UsedToday, _rules.DailyCap(local), ModeCore(local).ToString().ToLowerInvariant(), fun, ov, "Today's plan will appear here.");
+            return new(Ledger.Balance, Ledger.UsedToday, _rules.DailyCap(local), ModeCore(local).ToString().ToLowerInvariant(), fun, ov, "Today's plan will appear here.",
+                locked.Locked, locked.Reason, locked.Until);
         }
     }
 
-    public PipeResponse Handle(PipeRequest? req, DateTimeOffset now)
+    /// <param name="callerIsChild">Whether the pipe client's session is one the rules apply to (see <see cref="Status"/>).</param>
+    public PipeResponse Handle(PipeRequest? req, DateTimeOffset now, bool callerIsChild = true)
     {
         switch (req?.Type)
         {
             case "status":
-                return new(true, Status: Status(now));
+                return new(true, Status: Status(now, callerIsChild));
 
             case "foreground":
                 // Accepted for older trays but ignored: any user can send it, so it must not affect fun-time spending.

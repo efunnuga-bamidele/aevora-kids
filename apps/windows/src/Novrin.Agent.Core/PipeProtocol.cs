@@ -6,7 +6,11 @@ namespace Novrin.Agent.Core;
 /// <summary>Type: "status", "unlock" (Code), "ask_more_time" (Minutes, Note), "foreground" (Process; accepted from older trays but ignored).</summary>
 public sealed record PipeRequest(string Type, string? Code = null, int? Minutes = null, string? Note = null, string? Process = null);
 
-public sealed record AgentStatus(int Balance, int UsedToday, int DailyCap, string Mode, bool FunAllowed, DateTimeOffset? OverrideUntil, string PlanToday);
+/// <param name="Locked">The calling session must show the lock screen (<see cref="LockDecision"/>); always false for a session the rules do not apply to.</param>
+/// <param name="LockReason"><see cref="LockDecision.ParentLock"/> or <see cref="LockDecision.Bedtime"/> while locked.</param>
+/// <param name="LockUntil">When the lock ends by itself; null while unlocked or when a parent must end it.</param>
+public sealed record AgentStatus(int Balance, int UsedToday, int DailyCap, string Mode, bool FunAllowed, DateTimeOffset? OverrideUntil, string PlanToday,
+    bool Locked = false, string? LockReason = null, DateTimeOffset? LockUntil = null);
 
 /// <param name="Error">bad_request, not_enrolled, wrong_code, locked_out, too_many_requests.</param>
 public sealed record PipeResponse(bool Ok, string? Error = null, AgentStatus? Status = null, DateTimeOffset? OverrideUntil = null, DateTimeOffset? LockedUntil = null);

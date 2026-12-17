@@ -32,6 +32,9 @@ internal sealed class TrayContext : ApplicationContext
 {
     private readonly NotifyIcon _icon;
     private readonly MainForm _form = new();
+    private readonly LockForm _lock = new();
+    /// <summary>Whether the last status said locked; Windows itself is locked once on each change to locked.</summary>
+    private bool _locked;
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 5000 };
 
     public TrayContext()
@@ -42,6 +45,8 @@ internal sealed class TrayContext : ApplicationContext
         _form.Icon = appIcon;
         _icon = new NotifyIcon { Icon = appIcon, Text = "Novrin Kids", ContextMenuStrip = menu, Visible = true };
         _icon.DoubleClick += (_, _) => ShowForm();
+        _lock.Icon = appIcon;
+        _lock.Unlocked += async () => await RefreshAsync();
         _timer.Tick += async (_, _) => await RefreshAsync();
         _timer.Start();
         _ = RefreshAsync();
@@ -65,6 +70,7 @@ internal sealed class TrayContext : ApplicationContext
     {
         var response = await AgentClient.SendAsync(new PipeRequest("status"));
         _form.ShowStatus(response?.Status);
+        UpdateLock(response?.Status);
         var text = response switch
         {
             { Status: { } s } => $"Novrin Kids: {s.Balance} min fun time",
@@ -74,6 +80,27 @@ internal sealed class TrayContext : ApplicationContext
         _icon.Text = text.Length > 63 ? text[..63] : text;
     }
 
+    /// <summary>
+    /// Shows the lock screen while the service says locked, and locks Windows when it becomes locked. With no answer
+    /// (service not reachable or not verified) whatever is shown stays as it is.
+    /// </summary>
+    private void UpdateLock(AgentStatus? s)
+    {
+        if (s is null) return;
+        if (s.Locked)
+        {
+            _form.Hide();
+            _lock.ShowLocked(s);
+            if (!_locked) LockForm.LockWindows();
+            _locked = true;
+        }
+        else
+        {
+            _lock.Hide();
+            _locked = false;
+        }
+    }
+
     protected override void Dispose(bool disposing)
     {
         if (disposing)
@@ -81,6 +108,7 @@ internal sealed class TrayContext : ApplicationContext
             _timer.Dispose();
             _icon.Dispose();
             _form.Dispose();
+            _lock.Dispose();
         }
         base.Dispose(disposing);
     }

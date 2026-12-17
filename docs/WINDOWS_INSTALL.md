@@ -95,6 +95,11 @@ is needed.
   "Ask for more time" and unlock boxes.
 - If the child was already signed in during the installation, the child must sign out and in again once for the
   icon to appear.
+- At bedtime (a scheduled bedtime slot, or the parent's "bedtime on"), and while the parent has sent "lock", the tray
+  locks Windows and shows a full-screen Novrin screen in the child's account ("It's bedtime. Novrin will unlock at
+  06:00."). The child cannot close it; it goes away when bedtime ends, the parent unlocks, or the parent's 6-digit
+  offline unlock code is typed on it. A parent's (administrator) account is never locked. Running out of fun time
+  does not lock the laptop: only fun programs are closed, so study programs still work.
 
 ## Next: set the rules
 
