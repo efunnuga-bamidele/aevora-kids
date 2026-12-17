@@ -371,7 +371,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'publish agent 9.9.14 failed' }
           Compress-Archive -Path "$v14/*" -DestinationPath "$rel/NovrinKids-Windows-v9.9.14.zip"
           Get-ChildItem $rel -Filter *.zip | ForEach-Object { Write-Host ("{0}: {1:N1} MB" -f $_.Name, ($_.Length / 1MB)) }
-      - name: Self-update end to end (switch to v9.9.9, roll back v9.9.10, v9.9.11 and v9.9.12, then v9.9.13 and v9.9.14; Windows PowerShell 5.1)
+      - name: Self-update end to end (switch to v9.9.9, roll back v9.9.10, v9.9.11 and v9.9.12, v9.9.10 after a restart mid-update, then v9.9.13 and v9.9.14; Windows PowerShell 5.1)
         shell: powershell
         timeout-minutes: 45
         run: |
@@ -472,7 +472,57 @@ jobs:
             Check ((Get-Health).Version -eq '9.9.9') "after ${tag}: health.json version $((Get-Health).Version)"
           }
 
-          # 5. A version that hangs on stop is kept (v9.9.13); updating from it (v9.9.14) ends its process and switches.
+          # 5. A restart of the PC mid-update: the updater is ended just after it switched the service to v9.9.10 (which
+          # ends as soon as it starts), and the service is started again, as at boot. Nothing but the uncommitted switch
+          # (update\pending.json) and the service's recovery is left to roll it back.
+          $svcKey = 'HKLM:\SYSTEM\CurrentControlSet\Services\NovrinAgent'
+          $v999Image = "`"$installDir\v9.9.9\agent\Novrin.Agent.exe`""
+          Remove-Item -LiteralPath "$updateDir\update.log" -Force -ErrorAction SilentlyContinue
+          $caseStart = Get-Date
+          $exe = (Get-Service-Exe).Exe
+          Write-Host "step: stage v9.9.10 with $exe, then end its updater once the service is switched"
+          & $exe --stage-update (Join-Path $rel 'NovrinKids-Windows-v9.9.10.zip') 'v9.9.10'
+          Check ($LASTEXITCODE -eq 0) 'restart case: v9.9.10 staged and updater started'
+          $updater = @(Get-CimInstance Win32_Process -Filter "Name='Novrin.Agent.exe'" | Where-Object { $_.CommandLine -like '*--apply-update*' })
+          Check ($updater.Count -eq 1) "restart case: one updater running ($($updater.Count))"
+          $switchedImage = $null
+          for ($i = 0; $i -lt 2400; $i++) {
+            $image = (Get-ItemProperty $svcKey).ImagePath
+            if ($image -like "*\v9.9.10\*") { $switchedImage = $image; break }
+            Start-Sleep -Milliseconds 50
+          }
+          Stop-Process -Id $updater[0].ProcessId -Force -ErrorAction SilentlyContinue
+          Check ($null -ne $switchedImage) "restart case: service switched to v9.9.10 ($switchedImage) before the updater was ended"
+          Check (Test-Path "$updateDir\pending.json") 'restart case: pending.json left behind'
+          Write-Host "--- sc qfailure while pending ---"; & sc.exe qfailure NovrinAgent | ForEach-Object { Write-Host $_ }
+          Write-Host "--- sc start ---"; & sc.exe start NovrinAgent | ForEach-Object { Write-Host $_ }
+          $done = $false
+          for ($i = 0; $i -lt 180 -and -not $done; $i++) {
+            Start-Sleep 1
+            $now = Get-Service-Exe
+            $state = if (Test-Path "$updateDir\state.json") { Get-Content "$updateDir\state.json" -Raw | ConvertFrom-Json }
+            $done = (Get-ItemProperty $svcKey).ImagePath -eq $v999Image -and $now.Exe -eq "$installDir\v9.9.9\agent\Novrin.Agent.exe" -and
+              -not (Test-Path "$updateDir\pending.json") -and $state -and $state.FailedTag -eq 'v9.9.10'
+          }
+          Write-Host ("restart case: waited {0:N0} s after sc start" -f $i)
+          Show-UpdateLog
+          Write-Host '--- Service Control Manager events for the case ---'
+          Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Service Control Manager'; StartTime = $caseStart } -ErrorAction SilentlyContinue |
+            Where-Object { $_.Message -match 'Novrin' } | Sort-Object TimeCreated |
+            ForEach-Object { Write-Host "[$($_.TimeCreated)] $($_.Id): $($_.Message)" }
+          $qfailure = (& sc.exe qfailure NovrinAgent) -join "`n"
+          Write-Host "--- sc qfailure after ---`n$qfailure"
+          $now = Get-Service-Exe
+          Check ((Get-ItemProperty $svcKey).ImagePath -eq $v999Image) "restart case: ImagePath restored to v9.9.9 ($((Get-ItemProperty $svcKey).ImagePath))"
+          Check ($now.State -eq 'Running' -and $now.Exe -eq "$installDir\v9.9.9\agent\Novrin.Agent.exe") "restart case: service $($now.State), process runs $($now.Exe)"
+          Check (-not (Test-Path "$updateDir\pending.json")) 'restart case: pending.json removed'
+          Check ($qfailure -notmatch 'RUN PROCESS') 'restart case: usual recovery restored (no RUN PROCESS)'
+          $state = Get-Content "$updateDir\state.json" -Raw | ConvertFrom-Json
+          Check ($state.FailedTag -eq 'v9.9.10') "restart case: state.json FailedTag $($state.FailedTag)"
+          Check ((Get-Health).Version -eq '9.9.9') "restart case: health.json version $((Get-Health).Version)"
+          Write-Host 'ok: restart case: an uncommitted switch to a version that ends at start was rolled back'
+
+          # 6. A version that hangs on stop is kept (v9.9.13); updating from it (v9.9.14) ends its process and switches.
           Invoke-Stage 'v9.9.13'
           Check ((Get-Service-Exe).Exe -eq "$installDir\v9.9.13\agent\Novrin.Agent.exe") "after v9.9.13: service process runs $((Get-Service-Exe).Exe)"
           $result = Get-Content "$updateDir\result.json" -Raw | ConvertFrom-Json
