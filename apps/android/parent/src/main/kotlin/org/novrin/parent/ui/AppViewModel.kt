@@ -71,7 +71,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** The tab "Add a device" was opened from (a child's page on Children); back returns there. */
+    private var addReturnTo: Tab? = null
+
     fun select(tab: Tab) {
+        addReturnTo = null
         _device.value = null
         _schedule.value = null
         _controls.value = null
@@ -90,12 +94,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** "Add a device" from a child's page: the Devices tab with its add dialog open and [childId] chosen. */
     fun addDeviceFor(childId: String) {
+        val from = _tab.value
         select(Tab.DEVICES)
+        addReturnTo = addDeviceReturnTab(from)
         devices.openAdd(childId)
+    }
+
+    /** Cancel (or back) on the add dialog: back to the page it was opened from. */
+    fun closeAdd() {
+        devices.closeAdd()
+        if (!devices.state.value.addOpen) returnFromAdd()
     }
 
     fun closeDevice() {
         _device.value = null
+        returnFromAdd()
+    }
+
+    private fun returnFromAdd() {
+        _tab.value = backFromAddDevice(_tab.value, addReturnTo)
+        addReturnTo = null
     }
 
     /** Opens Schedule and apps, on [childId] if given (else the first child). */

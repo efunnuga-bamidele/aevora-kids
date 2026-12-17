@@ -146,3 +146,9 @@ class DevicesListState(
  */
 internal fun initialAddChild(preselected: String?, childIds: List<String>): String? =
     if (preselected != null) preselected.takeIf { it in childIds } else childIds.singleOrNull()
+
+/** Where back goes once "Add a device" is left: the tab it was opened from, so a child's page is not lost under Devices. */
+internal fun addDeviceReturnTab(from: org.novrin.parent.Tab): org.novrin.parent.Tab? = from.takeIf { it != org.novrin.parent.Tab.DEVICES }
+
+/** The tab shown after leaving Add a device or the device page it opened: [returnTo] if set, else where the parent is. */
+internal fun backFromAddDevice(current: org.novrin.parent.Tab, returnTo: org.novrin.parent.Tab?): org.novrin.parent.Tab = returnTo ?: current

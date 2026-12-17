@@ -119,7 +119,7 @@ private fun LoadingOrError(loading: Boolean, error: String?, retry: () -> Unit) 
 /** The Devices tab: each child with their devices, and "Add a device". */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DevicesScreen(holder: DevicesListState, open: (String) -> Unit) {
+fun DevicesScreen(holder: DevicesListState, open: (String) -> Unit, closeAdd: () -> Unit = holder::closeAdd) {
     val state by holder.state.collectAsState()
     val now = rememberNow()
     val context = LocalContext.current
@@ -167,7 +167,7 @@ fun DevicesScreen(holder: DevicesListState, open: (String) -> Unit) {
         }
     }
     val list = state.list
-    if (state.addOpen && list != null) AddDeviceDialog(list.children, state.addChildId, state.adding, state.addError, holder::closeAdd, holder::addDevice)
+    if (state.addOpen && list != null) AddDeviceDialog(list.children, state.addChildId, state.adding, state.addError, closeAdd, holder::addDevice)
 }
 
 @Composable

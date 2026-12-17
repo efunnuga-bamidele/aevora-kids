@@ -182,6 +182,14 @@ class DevicesRepository(
     /** Creates a pending device for a child and its one-time 8-digit code (valid 30 minutes). */
     override fun addDevice(child: ChildNameRow, platform: String): CodeOutcome = coding("Could not create a code. Please try again.") {
         if (platform != "android" && platform != "windows") return@coding CodeOutcome.Failed(("Choose Android or Windows."))
+        // Re-use, don't pile up: the newest device of this child and type still waiting to be set up gets a fresh code.
+        val waiting = json.decodeFromString<List<IdRow>>(
+            supabase.get("/rest/v1/device?select=id&child_id=eq.${child.id}&platform=eq.$platform&owner_status=eq.pending&auth_user_id=is.null&order=created_at.desc&limit=1"),
+        ).firstOrNull()
+        if (waiting != null) {
+            val renewed = json.decodeFromString<List<NewCodeRow>>(supabase.rpc("renew_enrolment_code", buildJsonObject { put("p_device_id", waiting.id) })).firstOrNull()
+            if (renewed != null) return@coding CodeOutcome.Ok(EnrolCode(waiting.id, platform, child.name, renewed.code, renewed.expiresAt))
+        }
         val row = json.decodeFromString<List<NewCodeRow>>(
             supabase.rpc("create_enrolment_code", buildJsonObject { put("p_child_id", child.id); put("p_platform", platform) }),
         ).firstOrNull() ?: return@coding CodeOutcome.Failed(("Could not create a code. Please try again."))
