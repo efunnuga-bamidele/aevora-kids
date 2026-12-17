@@ -43,6 +43,9 @@ interface DevicePolicyGateway {
     /** Packages with a launcher icon. */
     fun launchablePackages(): Set<String>
 
+    /** Every installed package, hidden ones included: an install approval's snapshot ([org.novrin.kids.store.Settings.installApprovedSnapshot]). */
+    fun installedPackages(): Set<String>
+
     /** Packages never suspended; see [ExemptPackages]. */
     fun alwaysAllowedPackages(): Set<String>
 

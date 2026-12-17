@@ -40,6 +40,17 @@ non-technical parent, light and dark themes.
 5. **Parity review and release:** screen-by-screen comparison with the website, fresh code review,
    release.
 
+## Requests: approving an install
+- Approving an `install_app` request sends a signed `approve_install` command (`app_name` from `detail.app_name`,
+  `minutes` 60, `package` only when `detail.package` is a valid Android package name, plus `expires_at`) to the child's
+  active **Android** phones only; a Windows device would refuse the unknown kind, and the app will not sign one for it.
+  The name is cleaned as the website does (`Requests.appName`: control characters become spaces, trimmed, clipped to 100 UTF-16 units without splitting a surrogate pair), so both apps send in the same cases. A request whose cleaned name is blank is approved with nothing sent, and the parent reads "Approved, but there was nothing to send to the phone."
+- With no active Android phone the approval is still recorded and the parent reads "Approved, but there is no phone to
+  send it to: this child has no Android phone set up with Novrin."
+- A phone that cannot be reached puts the request back to waiting, as for extra time (`detail.sent_to` keeps the phones
+  that got it). The payload is checked in tests with the phone's own verifier (`apps/android/rules` `Commands.verify`);
+  `approve_install` is in `shared/test-vectors/commands.json` (sign case 9, and verify vectors); the Windows tests skip it because Windows laptops never receive the kind.
+
 ## Adding a device (linking)
 - **Back navigation.** "Add a device" opened from a child's page returns to that child's page, whether the parent
   cancels, or opens the new device and goes back from it. Opened from the Devices tab, back stays on Devices.

@@ -64,7 +64,9 @@ import kotlinx.coroutines.launch
 import org.novrin.kids.R
 import org.novrin.kids.rules.ScheduleMode
 import org.novrin.kids.store.EnrolmentState
+import org.novrin.kids.sync.AskResult
 import org.novrin.kids.sync.Enroller
+import org.novrin.kids.sync.InstallAsk
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -171,7 +173,13 @@ private const val SETUP_CODE_LENGTH = 8
 const val RELEASED_MESSAGE = "Novrin has been removed from this phone. You can uninstall it now."
 
 @Composable
-fun StatusScreen(s: Status, enrol: suspend (String) -> SetupResult, uninstall: () -> Unit, openSetup: () -> Unit = {}) {
+fun StatusScreen(
+    s: Status,
+    enrol: suspend (String) -> SetupResult,
+    uninstall: () -> Unit,
+    askInstall: suspend (String, String) -> AskResult,
+    openSetup: () -> Unit = {},
+) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             Modifier
@@ -193,6 +201,7 @@ fun StatusScreen(s: Status, enrol: suspend (String) -> SetupResult, uninstall: (
                 // Shown only until the phone is enrolled (DEVICE_SYNC.md section 1).
                 enrolWaitingLine(s)?.let { Text(it, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.fillMaxWidth()) }
                 if (s.enrolment == EnrolmentState.NOT_ENROLLED) SetupCodeEntry(enrol)
+                AskInstallCard(s.enrolment == EnrolmentState.ENROLLED, askInstall)
                 ProtectedCard(s)
                 GrownUpsCard(s)
             }
@@ -405,6 +414,93 @@ internal fun SetupCodeEntry(enrol: suspend (String) -> SetupResult) {
                 Text("Set up this phone")
             }
         }
+    }
+}
+
+/** "Ask to install an app": the child names the app (package name optional); a parent decides in Novrin Parent. */
+@Composable
+private fun AskInstallCard(linked: Boolean, askInstall: suspend (String, String) -> AskResult) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    var name by rememberSaveable { mutableStateOf("") }
+    var pkg by rememberSaveable { mutableStateOf("") }
+    var result by remember { mutableStateOf<AskResult?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val ready = !busy && name.isNotBlank()
+    val submit = {
+        busy = true
+        result = null
+        scope.launch {
+            val r = askInstall(name, pkg)
+            result = r
+            if (r.ok) { name = ""; pkg = ""; open = false }
+            busy = false
+        }
+        Unit
+    }
+
+    SectionCard {
+        Text("Ask to install an app", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+        if (!linked) {
+            Text(InstallAsk.NOT_LINKED, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else if (!open) {
+            result?.let { Text(it.message, color = MaterialTheme.colorScheme.primary) }
+            Button(
+                onClick = { open = true; result = null },
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+            ) { Text("Ask to install an app") }
+        } else {
+            AskInstallFields(name, pkg, busy, ready, result, { name = it.take(100); result = null }, { pkg = it.take(255); result = null }, submit) {
+                open = false
+                result = null
+            }
+        }
+    }
+}
+
+@Composable
+private fun AskInstallFields(
+    name: String,
+    pkg: String,
+    busy: Boolean,
+    ready: Boolean,
+    result: AskResult?,
+    onName: (String) -> Unit,
+    onPkg: (String) -> Unit,
+    submit: () -> Unit,
+    cancel: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedTextField(
+            value = name,
+            onValueChange = onName,
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !busy,
+            singleLine = true,
+            label = { Text("App name") },
+            shape = MaterialTheme.shapes.medium,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+        )
+        OutlinedTextField(
+            value = pkg,
+            onValueChange = onPkg,
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !busy,
+            singleLine = true,
+            label = { Text("Package name (if you know it)") },
+            shape = MaterialTheme.shapes.medium,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { if (ready) submit() }),
+        )
+        result?.let { r -> Text(r.message, color = if (r.ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error) }
+        Button(
+            onClick = submit,
+            enabled = ready,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        ) { Text(if (busy) "Asking..." else "Ask") }
+        TextButton(onClick = cancel, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
     }
 }
 

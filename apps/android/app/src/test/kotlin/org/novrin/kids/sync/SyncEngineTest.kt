@@ -404,6 +404,66 @@ class SyncEngineTest {
         assertEquals(listOf(id(41) to "done"), acks())
     }
 
+    @Test
+    fun `approve_install opens the install window from now and lifts the install block`() {
+        val dpm = FakeGateway(isDeviceOwner = true)
+        val policy = PolicyManager(dpm, settings, { now })
+        policy.applyProtections()
+        var told: Pair<String, Int>? = null
+        val e = SyncEngine(Backend(FakeHttp.BASE, "pk", http, { now }, settings), settings, actions, { now },
+            installApproved = { name, minutes -> told = name to minutes; policy.applyProtections() })
+        queue(json(signed(id(42), "approve_install", extra = mapOf("app_name" to "Duolingo", "minutes" to 60, "package" to "com.duolingo"))))
+
+        e.cycle()
+
+        assertEquals(now + 60 * 60_000L, settings.installApprovedUntil)
+        assertEquals("Duolingo", settings.installApprovedApp)
+        assertEquals("Duolingo" to 60, told)
+        assertFalse(UserManager.DISALLOW_INSTALL_APPS in dpm.restrictions)
+        assertEquals(listOf(id(42) to "done"), acks())
+    }
+
+    @Test
+    fun `approve_install saves the installed packages as the window's snapshot`() {
+        val e = SyncEngine(Backend(FakeHttp.BASE, "pk", http, { now }, settings), settings, actions, { now },
+            installedPackages = { setOf("com.android.chrome", "org.novrin.kids") })
+        queue(json(signed(id(44), "approve_install", extra = mapOf("app_name" to "Duolingo", "minutes" to 60))))
+
+        e.cycle()
+
+        assertEquals(setOf("com.android.chrome", "org.novrin.kids"), settings.installApprovedSnapshot)
+        assertEquals(60, settings.installApprovedMinutes)
+        assertEquals(listOf(id(44) to "done"), acks())
+    }
+
+    @Test
+    fun `an approve_install whose re-apply fails closes the window again`() {
+        val e = SyncEngine(Backend(FakeHttp.BASE, "pk", http, { now }, settings), settings, actions, { now },
+            installApproved = { _, _ -> throw IllegalStateException("no WorkManager") })
+        queue(json(signed(id(45), "approve_install", extra = mapOf("app_name" to "Duolingo", "minutes" to 60))))
+
+        e.cycle()
+
+        assertEquals(0L, settings.installApprovedUntil)
+        assertFalse(settings.isInstallApproved(now))
+        assertEquals(listOf(id(45) to "failed"), acks())
+    }
+
+    @Test
+    fun `an approve_install changed after signing opens nothing`() {
+        var told = 0
+        val e = SyncEngine(Backend(FakeHttp.BASE, "pk", http, { now }, settings), settings, actions, { now },
+            installApproved = { _, _ -> told++ })
+        val cmd = signed(id(43), "approve_install", extra = mapOf("app_name" to "Duolingo", "minutes" to 60))
+        queue(json(cmd.copy(payload = cmd.payload + ("minutes" to 240)))) // the window stretched after signing
+
+        e.cycle()
+
+        assertEquals(0L, settings.installApprovedUntil)
+        assertEquals(0, told)
+        assertEquals(listOf(id(43) to "failed"), acks())
+    }
+
     // ---------- release ----------
 
     private fun releaseSetup(dpm: FakeGateway): Pair<PolicyManager, SyncEngine> {

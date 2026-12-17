@@ -41,6 +41,20 @@ class DeviceCommandsTest {
     }
 
     @Test
+    fun `approve_install builds app_name, minutes and an optional package, and refuses what the phone would`() {
+        assertEquals(Built.Ok(mapOf("app_name" to "Duolingo", "minutes" to 60, "expires_at" to expires)), ok("approve_install", "app_name" to "Duolingo", "minutes" to "60"))
+        assertEquals(
+            Built.Ok(mapOf("app_name" to "Duolingo", "minutes" to 60, "package" to "com.duolingo", "expires_at" to expires)),
+            ok("approve_install", "app_name" to "Duolingo", "minutes" to "60", "package" to "com.duolingo"),
+        )
+        assertEquals(Built.Error("The app's name is missing or too long."), ok("approve_install", "minutes" to "60"))
+        assertEquals(Built.Error("The app's name is missing or too long."), ok("approve_install", "app_name" to "a".repeat(101), "minutes" to "60"))
+        assertEquals(Built.Error("Install time must be 1 to 240 minutes."), ok("approve_install", "app_name" to "Duolingo", "minutes" to "241"))
+        assertEquals(Built.Error("That is not an Android app package name."), ok("approve_install", "app_name" to "Duolingo", "minutes" to "60", "package" to "duolingo"))
+        assertEquals("Allow one app install (asked for: Duolingo)", DeviceCommands.describe("approve_install", mapOf("app_name" to "Duolingo", "minutes" to 60)))
+    }
+
+    @Test
     fun `sms bodies match the website's smsBody`() {
         assertEquals(Sms.Ok("LOCK"), DeviceCommands.smsBody("LOCK", ""))
         assertEquals(Sms.Ok("UNLOCK"), DeviceCommands.smsBody("UNLOCK", ""))

@@ -38,7 +38,7 @@ interface RequestsSource {
 
 @Serializable private data class DecidedRow(@SerialName("child_id") val childId: String, val kind: String, val detail: JsonObject? = null)
 @Serializable private data class ParentIdRow(val id: String)
-@Serializable private data class ActiveDeviceRow(val id: String)
+@Serializable private data class ActiveDeviceRow(val id: String, val platform: String? = null)
 
 /** The website's Requests page and its decideRequest action (apps/parent/app/(app)/requests), with the parent's own session. */
 class RequestsRepository(
@@ -63,7 +63,9 @@ class RequestsRepository(
      * Records the decision on a still-pending request only (a double tap or a second parent cannot decide it twice).
      * Approving more_time / more_data then sends bonus / data add to each active device of the child that has not had it
      * yet; if any fails the request goes back to pending so the parent can try again, with the devices that did get it
-     * recorded in detail.sent_to so trying again does not send them a second bonus. Keep in step with the website's
+     * recorded in detail.sent_to so trying again does not send them a second bonus. Approving install_app sends
+     * approve_install the same way, to the child's active Android phones only; with none, it is approved with a note
+     * saying there is no phone to send it to. Keep in step with the website's
      * decideRequest (apps/parent/app/(app)/requests/actions.ts).
      */
     override fun decide(id: String, approve: Boolean): Decision = try {
@@ -84,9 +86,10 @@ class RequestsRepository(
             else -> {
                 val cmd = Requests.approvalCommand(row.kind, row.detail)
                 val already = Requests.sentTo(row.detail)
+                if (cmd == null && row.kind == "install_app") return Decision(Requests.NOTHING_TO_SEND, false)
                 val sent = if (cmd == null) null else sendToActive(row.childId, cmd, already)
                 if (sent == null || sent.ok) {
-                    Decision(Requests.APPROVED, false)
+                    Decision(if (sent?.none == true) Requests.NO_PHONE else Requests.APPROVED, false)
                 } else {
                     val sentTo = JsonArray((already + sent.done).distinct().map(::JsonPrimitive))
                     val back = buildJsonObject {
@@ -94,7 +97,7 @@ class RequestsRepository(
                         put("detail", JsonObject(row.detail.orEmpty() + (Requests.SENT_TO to sentTo)))
                     }
                     supabase.patch("/rest/v1/request?id=eq.$id&status=eq.approved", back.toString(), prefer = "return=minimal")
-                    Decision(Requests.SEND_FAILED, true)
+                    Decision(if (Requests.androidOnly(cmd!!)) Requests.SEND_FAILED_INSTALL else Requests.SEND_FAILED, true)
                 }
             }
         }
@@ -108,19 +111,30 @@ class RequestsRepository(
         Decision(Requests.ERROR, true)
     }
 
-    /** What [sendToActive] did: [ok] when every device it tried got the command, [done] the ids that got it. */
-    private class Sent(val ok: Boolean, val done: List<String>)
+    /**
+     * What [sendToActive] did: [ok] when every device it tried got the command, [done] the ids that got it, [none] when an
+     * Android-only command had no active Android phone to go to.
+     */
+    private class Sent(val ok: Boolean, val done: List<String>, val none: Boolean = false)
 
-    /** Sends the command to every active device of the child not in [skip] (none left is fine). Every device is tried. */
+    /**
+     * Sends the command to every active device of the child not in [skip] (none left is fine), Android phones only for
+     * an Android-only kind. Every device is tried.
+     */
     private fun sendToActive(childId: String, cmd: Requests.Command, skip: List<String>): Sent {
-        val ids = try {
-            json.decodeFromString<List<ActiveDeviceRow>>(supabase.get("/rest/v1/device?select=id&child_id=eq.$childId&owner_status=eq.active"))
-                .map { it.id }.filterNot { it in skip }
+        val androidOnly = Requests.androidOnly(cmd)
+        val all = try {
+            val rows = json.decodeFromString<List<ActiveDeviceRow>>(
+                supabase.get("/rest/v1/device?select=${if (androidOnly) "id,platform" else "id"}&child_id=eq.$childId&owner_status=eq.active"),
+            )
+            rows.filter { !androidOnly || it.platform == "android" }.map { it.id }
         } catch (e: SignedOutException) {
             throw e
         } catch (_: Exception) {
             return Sent(false, emptyList())
         }
+        if (androidOnly && all.isEmpty()) return Sent(true, emptyList(), none = true)
+        val ids = all.filterNot { it in skip }
         // One device failing, even unexpectedly, must not make us forget the ones that got it (a retry would give them the bonus twice).
         val done = ids.filter {
             try {

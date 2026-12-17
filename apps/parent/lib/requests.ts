@@ -1,4 +1,5 @@
 // Pure helpers for the Requests page. No I/O, so it is unit-tested (tests/requests.test.ts).
+import { isPackageName } from "@/lib/commands";
 
 export const REQUEST_KINDS = ["more_time", "install_app", "skip_topic", "more_data", "reply_whatsapp"] as const;
 export type RequestKind = (typeof REQUEST_KINDS)[number];
@@ -17,20 +18,43 @@ type Detail = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
 const int = (v: unknown) => (typeof v === "number" && Number.isInteger(v) ? v : typeof v === "string" && /^\d+$/.test(v) ? Number(v) : null);
 
+/** The child's app name as the phone accepts it: control characters become spaces, at most 100 UTF-16 units. */
+export function appName(v: unknown): string | null {
+  let s = typeof v === "string" ? [...v].map((c) => (c < " " || c === "\u007f" ? " " : c)).join("").trim() : "";
+  if (s.length > 100) s = s.slice(0, /[\ud800-\udbff]/.test(s[99]) ? 99 : 100).trim();
+  return s || null;
+}
+
 /** Device command to send when a request is approved, or null if approval needs no command. */
-export type ApprovalCommand = { kind: "bonus"; input: { minutes: number } } | { kind: "data"; input: { mode: "add"; mb: number } };
+export type ApprovalCommand =
+  | { kind: "bonus"; input: { minutes: number } }
+  | { kind: "data"; input: { mode: "add"; mb: number } }
+  | { kind: "approve_install"; input: { app_name: string; minutes: number; package?: string } };
 
 export const DEFAULT_BONUS_MINUTES = 30;
 export const DEFAULT_BONUS_MB = 50;
+/** How long an approved install keeps the phone's install block lifted. */
+export const INSTALL_WINDOW_MINUTES = 60;
+
+/** Kinds whose approval command only Android phones run (Windows refuses an unknown kind). */
+export const ANDROID_ONLY_APPROVALS: readonly string[] = ["approve_install"];
 
 /**
- * more_time -> `bonus` with detail.minutes (default 30), more_data -> `data add` with detail.mb (default 50).
- * Amounts are kept inside what a device accepts (DEVICE_SYNC 4: minutes 1-240, mb 1-2048).
+ * more_time -> `bonus` with detail.minutes (default 30), more_data -> `data add` with detail.mb (default 50),
+ * install_app -> `approve_install` for detail.app_name for 60 minutes, with detail.package only when it is a valid
+ * Android package name (no app name: no command). Amounts are kept inside what a device accepts (DEVICE_SYNC 4:
+ * minutes 1-240, mb 1-2048).
  */
 export function approvalCommand(kind: string, detail: Detail | null): ApprovalCommand | null {
   const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
   if (kind === "more_time") return { kind: "bonus", input: { minutes: clamp(int(detail?.minutes) ?? DEFAULT_BONUS_MINUTES, 1, 240) } };
   if (kind === "more_data") return { kind: "data", input: { mode: "add", mb: clamp(int(detail?.mb) ?? DEFAULT_BONUS_MB, 1, 2048) } };
+  if (kind === "install_app") {
+    const app_name = appName(detail?.app_name);
+    if (!app_name) return null;
+    const pkg = typeof detail?.package === "string" && isPackageName(detail.package) ? detail.package : null;
+    return { kind: "approve_install", input: { app_name, minutes: INSTALL_WINDOW_MINUTES, ...(pkg ? { package: pkg } : {}) } };
+  }
   return null;
 }
 
@@ -50,7 +74,8 @@ export function sentTo(detail: Detail | null): string[] {
 export function describeDetail(kind: string, detail: Detail | null): string {
   const d = detail ?? {};
   const parts: string[] = [];
-  const granted = approvalCommand(kind, detail)?.input;
+  const cmd = approvalCommand(kind, detail);
+  const granted = cmd?.kind === "approve_install" ? undefined : cmd?.input;
   if (granted && "minutes" in granted) parts.push(`${granted.minutes} minutes`);
   if (granted && "mb" in granted) parts.push(`${granted.mb} MB`);
   const app = str(d.app_name) ?? str(d.app);

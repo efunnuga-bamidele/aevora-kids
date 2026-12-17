@@ -33,6 +33,7 @@ class SetupModeWorker(context: Context, params: WorkerParameters) : CoroutineWor
     companion object {
         private const val TAG = "NovrinPolicy"
         private const val END = "novrin-setup-mode-end"
+        private const val INSTALL_END = "novrin-install-approval-end"
 
         /** Runs a little after the end, so the clock is past [Settings.setupModeUntil] when the job starts. */
         private const val MARGIN_MS = 5_000L
@@ -49,15 +50,29 @@ class SetupModeWorker(context: Context, params: WorkerParameters) : CoroutineWor
 
         fun cancelEnd(context: Context) {
             WorkManager.getInstance(context).cancelUniqueWork(END)
+            WorkManager.getInstance(context).cancelUniqueWork(INSTALL_END)
+            InstallApprovalCheckWorker.cancel(context)
         }
 
+        /** Starts the new-app check that runs while an install approval is open ([InstallApprovalCheckWorker]). */
+        fun scheduleInstallApprovalCheck(context: Context) = InstallApprovalCheckWorker.start(context)
+
+        /**
+         * Ends a parent's install approval on time ([Settings.installApprovedUntil]) the same way: a re-apply just after
+         * it puts the install restriction back. Boot and every sync re-apply too, so a lost job still ends it.
+         */
+        fun scheduleInstallApprovalEnd(context: Context, until: Long, now: Long = System.currentTimeMillis()) =
+            schedule(context, INSTALL_END, until, now)
+
         /** Schedules [reapply] for [until] (epoch millis), replacing an earlier schedule. Nothing if [until] has passed. */
-        fun scheduleEnd(context: Context, until: Long, now: Long = System.currentTimeMillis()) {
+        fun scheduleEnd(context: Context, until: Long, now: Long = System.currentTimeMillis()) = schedule(context, END, until, now)
+
+        private fun schedule(context: Context, name: String, until: Long, now: Long) {
             if (until <= now) return
             val request = OneTimeWorkRequestBuilder<SetupModeWorker>()
                 .setInitialDelay(until - now + MARGIN_MS, TimeUnit.MILLISECONDS)
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork(END, ExistingWorkPolicy.REPLACE, request)
+            WorkManager.getInstance(context).enqueueUniqueWork(name, ExistingWorkPolicy.REPLACE, request)
         }
     }
 }

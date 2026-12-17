@@ -315,4 +315,116 @@ class PolicyManagerTest {
         assertFalse(dpm.alwaysOnVpnSet)
         assertEquals(emptySet<String>(), dpm.restrictions)
     }
+
+    // ---------- install approvals (approve_install) ----------
+
+    private val installs = UserManager.DISALLOW_INSTALL_APPS
+
+    @Test
+    fun `an install approval lifts only the install block until its end, then it is back and forgotten`() {
+        val dpm = FakeGateway(isDeviceOwner = true)
+        var clock = now
+        val policy = PolicyManager(dpm, settings, { clock })
+        settings.openInstallApproval("Duolingo", 60, now, dpm.installed)
+
+        policy.applyProtections()
+        assertEquals(all - installs, dpm.restrictions)
+
+        clock = now + 60 * 60_000L
+        policy.applyProtections()
+        assertEquals(all, dpm.restrictions)
+        assertEquals(0L, settings.installApprovedUntil)
+        assertEquals(null, settings.installApprovedApp)
+        clock = now // a clock set back cannot reopen it
+        policy.applyProtections()
+        assertEquals(all, dpm.restrictions)
+    }
+
+    @Test
+    fun `an approval end further ahead than the longest approval is ignored`() {
+        val dpm = FakeGateway(isDeviceOwner = true)
+        settings.installApprovedUntil = now + 245 * 60_000L + 1
+        PolicyManager(dpm, settings, { now }).applyProtections()
+        assertEquals(all, dpm.restrictions)
+    }
+
+    @Test
+    fun `the first new app installed ends the approval, an update or Novrin itself does not`() {
+        val dpm = FakeGateway(isDeviceOwner = true)
+        val policy = PolicyManager(dpm, settings, { now })
+        settings.openInstallApproval("Duolingo", 60, now, dpm.installed)
+        assertFalse(settings.endInstallApprovalAfterInstall("org.novrin.kids", now))
+        policy.applyProtections()
+        assertEquals(all - installs, dpm.restrictions)
+
+        assertTrue(settings.endInstallApprovalAfterInstall("com.duolingo", now))
+        policy.applyProtections()
+        assertEquals(all, dpm.restrictions)
+        assertFalse(settings.endInstallApprovalAfterInstall("com.other", now))
+    }
+
+    @Test
+    fun `the parent's own installs setting still wins over an ended approval`() {
+        val dpm = FakeGateway(isDeviceOwner = true)
+        settings.setEnabled(Protection.INSTALL_APPS, false) // installs = store
+        settings.installApprovedUntil = now - 1
+        PolicyManager(dpm, settings, { now }).applyProtections()
+        assertEquals(all - installs, dpm.restrictions)
+    }
+
+    @Test
+    fun `a new app found on a re-apply ends the approval without the package receiver`() {
+        val dpm = FakeGateway(isDeviceOwner = true)
+        dpm.installed += setOf("com.android.chrome", "org.novrin.kids")
+        val policy = PolicyManager(dpm, settings, { now })
+        settings.openInstallApproval("Duolingo", 60, now, dpm.installed)
+
+        dpm.installed -= "com.android.chrome" // removed, not new
+        dpm.installed += "org.novrin.kids"
+        policy.applyProtections()
+        assertEquals(all - installs, dpm.restrictions)
+
+        dpm.installed += "com.duolingo"
+        policy.applyProtections()
+        assertEquals(all, dpm.restrictions)
+        assertEquals(0L, settings.installApprovedUntil)
+        assertEquals(null, settings.installApprovedSnapshot)
+    }
+
+    @Test
+    fun `the periodic check ends an approval once a new app is installed`() {
+        val dpm = FakeGateway(isDeviceOwner = true)
+        val policy = PolicyManager(dpm, settings, { now })
+        settings.openInstallApproval("Duolingo", 60, now, dpm.installed)
+        assertFalse(policy.endInstallApprovalIfNewApp())
+        assertTrue(settings.isInstallApproved(now))
+
+        dpm.installed += "com.duolingo"
+        assertTrue(policy.endInstallApprovalIfNewApp())
+        assertFalse(settings.isInstallApproved(now))
+    }
+
+    @Test
+    fun `an approval with no snapshot ends at the first check`() {
+        val dpm = FakeGateway(isDeviceOwner = true)
+        settings.installApprovedUntil = now + 60 * 60_000L
+        PolicyManager(dpm, settings, { now }).applyProtections()
+        assertEquals(all, dpm.restrictions)
+        assertEquals(0L, settings.installApprovedUntil)
+    }
+
+    @Test
+    fun `a clock set back further than the margin ends the approval`() {
+        val dpm = FakeGateway(isDeviceOwner = true)
+        settings.openInstallApproval("Duolingo", 60, now, dpm.installed)
+        var clock = now - 5 * 60_000L // within the 5-minute margin
+        val policy = PolicyManager(dpm, settings, { clock })
+        policy.applyProtections()
+        assertEquals(all - installs, dpm.restrictions)
+
+        clock = now - 5 * 60_000L - 1 // 65 minutes and a bit before the end of a 60-minute window
+        policy.applyProtections()
+        assertEquals(all, dpm.restrictions)
+        assertEquals(0L, settings.installApprovedUntil)
+    }
 }

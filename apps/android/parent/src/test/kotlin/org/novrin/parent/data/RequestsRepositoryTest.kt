@@ -177,6 +177,52 @@ class RequestsRepositoryTest {
         assertEquals(3, server.requestCount)
     }
 
+    @Test fun `approving an install sends approve_install to the child's active Android phones only, never a Windows laptop`() {
+        server.enqueue(ok("""[{"id":"p1"}]"""))
+        server.enqueue(ok("""[{"child_id":"c1","kind":"install_app","detail":{"app_name":"Duolingo","package":"com.duolingo"}}]"""))
+        server.enqueue(ok("""[{"id":"d1","platform":"android"},{"id":"w1","platform":"windows"}]"""))
+
+        assertEquals(Decision(Requests.APPROVED, false), repo().decide("r1", approve = true))
+
+        repeat(2) { server.takeRequest() }
+        assertEquals("/rest/v1/device?select=id,platform&child_id=eq.c1&owner_status=eq.active", query(server.takeRequest()))
+        assertEquals(listOf(Triple("d1", "approve_install", mapOf("app_name" to "Duolingo", "minutes" to "60", "package" to "com.duolingo"))), sent)
+    }
+
+    @Test fun `approving an install with no active Android phone records it and says there is no phone to send it to`() {
+        server.enqueue(ok("""[{"id":"p1"}]"""))
+        server.enqueue(ok("""[{"child_id":"c1","kind":"install_app","detail":{"app_name":"Duolingo"}}]"""))
+        server.enqueue(ok("""[{"id":"w1","platform":"windows"}]"""))
+
+        assertEquals(Decision(Requests.NO_PHONE, false), repo().decide("r1", approve = true))
+
+        server.takeRequest()
+        assertEquals("approved", body(server.takeRequest()).getValue("status").jsonPrimitive.content)
+        assertEquals(emptyList<Any>(), sent)
+        assertEquals(3, server.requestCount)
+    }
+
+    @Test fun `approving an install with a blank name records it and says there was nothing to send`() {
+        server.enqueue(ok("""[{"id":"p1"}]"""))
+        server.enqueue(ok("""[{"child_id":"c1","kind":"install_app","detail":{"app_name":"  "}}]"""))
+
+        assertEquals(Decision(Requests.NOTHING_TO_SEND, false), repo().decide("r1", approve = true))
+        assertEquals(emptyList<Any>(), sent)
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test fun `when the phone cannot be sent the install approval the request goes back to pending`() {
+        sendOutcome = Outcome.Failed("no")
+        server.enqueue(ok("""[{"id":"p1"}]"""))
+        server.enqueue(ok("""[{"child_id":"c1","kind":"install_app","detail":{"app_name":"Duolingo"}}]"""))
+        server.enqueue(ok("""[{"id":"d1","platform":"android"}]"""))
+        server.enqueue(ok(""))
+
+        assertEquals(Decision(Requests.SEND_FAILED_INSTALL, true), repo().decide("r1", approve = true))
+        repeat(3) { server.takeRequest() }
+        assertEquals("pending", body(server.takeRequest()).getValue("status").jsonPrimitive.content)
+    }
+
     @Test fun `loads the website's three queries`() {
         server.enqueue(ok("""[{"id":"c1","name":"Ada"}]"""))
         server.enqueue(ok("""[{"id":"r1","child_id":"c1","kind":"more_time","detail":{"minutes":20},"created_at":"2027-01-15T07:00:00Z"}]"""))

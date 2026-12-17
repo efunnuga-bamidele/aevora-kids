@@ -182,6 +182,7 @@ class DevicesRepository(
         if (kind == "setup_mode" && (device.platform != "android" || device.ownerStatus != "active")) return@writing Outcome.Failed("Setup mode is only for an Android phone in use.")
         if (kind == "release" && (device.platform != "android" || device.ownerStatus != "active")) return@writing Outcome.Failed("Removing Novrin is only for an Android phone in use.")
         if (kind == "locate" && device.platform != "android") return@writing Outcome.Failed("Locate is only for an Android phone.")
+        if (kind == "approve_install" && device.platform != "android") return@writing Outcome.Failed("Allowing an install is only for an Android phone.")
         val secret = json.decodeFromString<List<CommandKeyRow>>(supabase.get("/rest/v1/device_secret?select=command_key&device_id=eq.$deviceId")).firstOrNull()
             ?: return@writing Outcome.Failed("Could not send the command.")
         supabase.post("/rest/v1/command", commandRow(DeviceCommands.byteaToBytes(secret.commandKey), newId(), deviceId, kind, payload).toString(), prefer = "return=minimal")
