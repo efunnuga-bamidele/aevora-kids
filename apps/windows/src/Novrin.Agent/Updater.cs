@@ -40,31 +40,46 @@ public static class Updater
         if (!UpdateWorker.IsSystemOrAdmin()) { Log(LogLevel.Error, $"{Switch} needs an administrator or SYSTEM"); return 5; }
         if (UpdatePaths.Read<UpdatePlan>(planPath) is not { } plan) { Log(LogLevel.Error, $"no readable plan at {planPath}"); return 2; }
         File.Delete(planPath);
+        if (string.IsNullOrEmpty(plan.Tag) || SelfUpdate.ParseTag(plan.Tag) is null) { Log(LogLevel.Error, $"'{plan.Tag}' is not a release tag; nothing changed"); return 2; }
+        // A refused tag is recorded as failed (result.json), so the service does not download it again every day.
+        int Refuse(string why)
+        {
+            Log(LogLevel.Error, $"{why}; nothing changed");
+            WriteResult(new UpdateResult(plan.Tag, false, why, DateTimeOffset.UtcNow), Log);
+            return 2;
+        }
         // The plan names only a tag. The folder and programs are worked out here, next to this program, never read
         // from the plan; and it is never a downgrade (checked again here, not only when staged).
-        if (string.IsNullOrEmpty(plan.Tag) || !SelfUpdate.MayApply(UpdateWorker.Running, plan.Tag)) { Log(LogLevel.Error, $"{plan.Tag} is not newer than the running {UpdateWorker.Running}; nothing changed"); return 2; }
+        if (!SelfUpdate.MayApply(UpdateWorker.Running, plan.Tag)) return Refuse($"{plan.Tag} is not newer than the running {UpdateWorker.Running}");
         var staged = SelfUpdate.StagedPaths(SelfUpdate.InstallRoot(AppContext.BaseDirectory), plan.Tag);
-        if (!File.Exists(staged.AgentExe) || !File.Exists(staged.TrayExe)) { Log(LogLevel.Error, $"{staged.Dir} has no agent or tray program; nothing changed"); return 2; }
+        if (!File.Exists(staged.AgentExe) || !File.Exists(staged.TrayExe)) return Refuse($"{staged.Dir} has no agent or tray program");
         var version = SelfUpdate.ParseTag(plan.Tag)!.ToString();
         using var svc = new ServiceController(AgentHost.ServiceName);
         var oldImage = ReadImage();
         string? oldTray;
         using (var key = Registry.LocalMachine.OpenSubKey(RunKey))
             oldTray = key?.GetValue(TrayValue) as string;
-        if (oldImage.Length == 0) { Log(LogLevel.Error, "cannot read the service's program path; nothing changed"); return 2; }
+        if (oldImage.Length == 0) return Refuse("cannot read the service's program path");
         Log(LogLevel.Information, $"applying {plan.Tag}: {oldImage} -> \"{staged.AgentExe}\"");
 
         bool switched = false;
         try
         {
-            StopService(svc, Log);
+            // A previous version that does not stop within a minute has its process ended, as in a rollback.
+            StopOrEnd(svc, Log);
             SetImage(svc, $"\"{staged.AgentExe}\"");
             switched = true;
             SetTray($"\"{staged.TrayExe}\"");
             File.Delete(UpdatePaths.Health);
             var switchedAt = DateTimeOffset.UtcNow;
+            // An ended process may have been restarted by the Service Control Manager (restart-on-failure) before the
+            // path changed: that is still the previous version, so it is stopped again.
             svc.Refresh();
-            svc.Start();
+            if (svc.Status != ServiceControllerStatus.Stopped && !SelfUpdate.IsInside(Native.ImagePath(Native.ServiceProcessId(svc)), staged.Dir))
+                StopOrEnd(svc, Log);
+            // Started, or started by the Service Control Manager in between; a version that does not reach Running
+            // within a minute is rolled back.
+            StartAgain(svc);
             Log(LogLevel.Information, $"service started from {staged.Dir}; it must report healthy and keep running for {HealthSoak.TotalMinutes:0} min, within {HealthTimeout.TotalMinutes:0} min");
             var firstPid = 0;
             while (true)
@@ -80,13 +95,7 @@ public static class Updater
                 var verdict = SelfUpdate.AfterSwitch(version, running, sameProcess, health?.Version, health?.At,
                     switchedAt, DateTimeOffset.UtcNow, HealthSoak, HealthTimeout);
                 if (verdict == SelfUpdate.Verdict.Wait) continue;
-                if (verdict == SelfUpdate.Verdict.Healthy)
-                {
-                    Log(LogLevel.Information, $"{plan.Tag} is healthy; previous version kept at {oldImage}");
-                    UpdatePaths.Write(UpdatePaths.Result, new UpdateResult(plan.Tag, true, $"previous: {oldImage}", DateTimeOffset.UtcNow));
-                    RemoveOldVersions(staged.Dir, oldImage, Log);
-                    return 0;
-                }
+                if (verdict == SelfUpdate.Verdict.Healthy) break;
                 throw new System.TimeoutException(sameProcess
                     ? $"{plan.Tag} did not report healthy and keep running within {HealthTimeout.TotalMinutes:0} min (service {svc.Status})"
                     : $"{plan.Tag}'s service process ended or was restarted (service {svc.Status})");
@@ -94,17 +103,32 @@ public static class Updater
         }
         catch (Exception ex)
         {
-            Log(LogLevel.Error, $"{ex.Message}; rolling back to {oldImage}");
-            if (switched) RollBack(svc, plan.Tag, oldImage, oldTray, staged.Dir, Log);
-            else
+            if (!switched)
             {
-                // Nothing was switched: the service path still is the previous one.
-                try { svc.Refresh(); if (svc.Status == ServiceControllerStatus.Stopped) svc.Start(); Log(LogLevel.Warning, $"{plan.Tag} not applied; service started again from {oldImage}"); }
+                // The new version never ran, so it is not recorded as failed: the next daily check tries it again.
+                Log(LogLevel.Warning, $"{plan.Tag} not applied: {ex.Message}; the service path still is {oldImage}; tried again at the next check");
+                try { StartAgain(svc); Log(LogLevel.Information, $"service running again from {oldImage}"); }
                 catch (Exception sex) { Log(LogLevel.Critical, $"could not start the service again: {sex.Message}"); }
+                return 1;
             }
-            UpdatePaths.Write(UpdatePaths.Result, new UpdateResult(plan.Tag, false, ex.Message, DateTimeOffset.UtcNow));
+            Log(LogLevel.Error, $"{ex.Message}; rolling back to {oldImage}");
+            RollBack(svc, plan.Tag, oldImage, oldTray, staged.Dir, Log);
+            WriteResult(new UpdateResult(plan.Tag, false, ex.Message, DateTimeOffset.UtcNow), Log);
             return 1;
         }
+
+        // Healthy: kept. Nothing after this point rolls the new version back.
+        Log(LogLevel.Information, $"{plan.Tag} is healthy; previous version kept at {oldImage}");
+        WriteResult(new UpdateResult(plan.Tag, true, $"previous: {oldImage}", DateTimeOffset.UtcNow), Log);
+        try { RemoveOldVersions(staged.Dir, oldImage, Log); }
+        catch (Exception ex) { Log(LogLevel.Warning, $"old version folders not removed: {ex.Message}"); }
+        return 0;
+    }
+
+    private static void WriteResult(UpdateResult result, Action<LogLevel, string> log)
+    {
+        try { UpdatePaths.Write(UpdatePaths.Result, result); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log(LogLevel.Error, $"could not write {UpdatePaths.Result}: {ex.Message}"); }
     }
 
     /// <summary>
@@ -116,13 +140,19 @@ public static class Updater
     /// </summary>
     private static void RollBack(ServiceController svc, string tag, string oldImage, string? oldTray, string newDir, Action<LogLevel, string> log)
     {
-        try
+        try { SetImage(svc, oldImage); }
+        catch (Exception ex)
         {
-            SetImage(svc, oldImage);
-            if (oldTray is not null) SetTray(oldTray);
-            log(LogLevel.Information, $"service path and tray entry restored to {oldImage}");
+            log(LogLevel.Critical, $"rollback failed, the service path could not be restored: {ex.Message}; {newDir} kept");
+            // Whatever it points at, a running service protects more than a stopped one.
+            try { StartAgain(svc); log(LogLevel.Warning, "service started again as configured"); }
+            catch (Exception sex) { log(LogLevel.Critical, $"could not start the service again: {sex.Message}"); }
+            return;
         }
-        catch (Exception ex) { log(LogLevel.Critical, $"rollback failed, the service path could not be restored: {ex.Message}; {newDir} kept"); return; }
+        // No entry before the update: none after it either (never one pointing into the new folder).
+        try { if (oldTray is not null) SetTray(oldTray); else RemoveTray(); }
+        catch (Exception ex) { log(LogLevel.Error, $"tray sign-in entry not restored: {ex.Message}"); }
+        log(LogLevel.Information, $"service path and tray entry restored to {oldImage}");
         try
         {
             StopOrEnd(svc, log);
@@ -211,7 +241,26 @@ public static class Updater
         key.SetValue(TrayValue, value, RegistryValueKind.String);
     }
 
-    /// <summary>Version folders other than the new and the previous one (the install's own Agent and Tray stay).</summary>
+    private static void RemoveTray()
+    {
+        using var key = Registry.LocalMachine.OpenSubKey(RunKey, writable: true);
+        key?.DeleteValue(TrayValue, throwOnMissingValue: false);
+    }
+
+    /// <summary>The programs of the running Novrin.Agent and Novrin.Tray processes; null where one cannot be read.</summary>
+    private static List<string?> RunningNovrinPrograms()
+    {
+        var exes = new List<string?>();
+        foreach (var name in new[] { "Novrin.Agent", "Novrin.Tray" })
+            foreach (var p in Process.GetProcessesByName(name))
+                using (p) exes.Add(Native.ImagePath(p.Id));
+        return exes;
+    }
+
+    /// <summary>
+    /// Version folders other than the new and the previous one (the install's own Agent and Tray stay). A folder a
+    /// running Novrin program (a tray still open since before the update, for example) runs from is kept.
+    /// </summary>
     private static void RemoveOldVersions(string newDir, string oldImage, Action<LogLevel, string> log)
     {
         var root = Path.GetDirectoryName(newDir)!;
@@ -219,11 +268,13 @@ public static class Updater
         // every version folder.
         if (SelfUpdate.ImageExe(oldImage) is not { } oldExe || Path.GetDirectoryName(Path.GetDirectoryName(oldExe)) is not { } previous)
         { log(LogLevel.Warning, $"cannot read the previous program from {oldImage}; old version folders kept"); return; }
+        var running = RunningNovrinPrograms();
         foreach (var dir in Directory.EnumerateDirectories(root, "v*"))
         {
             var name = Path.GetFileName(dir);
             if (SelfUpdate.ParseTag(name) is null && !name.EndsWith(".partial", StringComparison.Ordinal)) continue;
             if (string.Equals(dir, newDir, StringComparison.OrdinalIgnoreCase) || string.Equals(dir, previous, StringComparison.OrdinalIgnoreCase)) continue;
+            if (SelfUpdate.InUse(dir, running)) { log(LogLevel.Information, $"{dir} kept: a Novrin program may still run from it"); continue; }
             TryDelete(dir, log);
         }
     }

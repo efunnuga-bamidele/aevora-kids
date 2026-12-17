@@ -160,15 +160,21 @@ Details:
   `%ProgramData%\Novrin\update` at every start (SYSTEM and Administrators only; a folder that is not its own is moved
   aside). The updater only takes a tag from its plan and works out the folder itself, refuses anything not newer than
   the running version, and runs `sc.exe` from `System32` by full path. Partial and old downloads are
-  deleted. A version that had to be rolled back is not downloaded again.
+  deleted. A release that fails here is not downloaded again (until a newer one is published): a checksum
+  mismatch, a zip or unpacked size over the limits, a zip without the agent or tray, a tag the updater refuses, or a
+  version that had to be rolled back.
 - **How.** The new version is extracted to its own folder, `<InstallDir>\v<version>` (for example
   `C:\Program Files\Novrin\v0.3.0`). The running agent then starts itself as an updater (as SYSTEM), which stops the
-  service, points the service and the tray's sign-in entry at the new folder, and starts the service. The new version
+  service (ending its process if it has not stopped within a minute), points the service and the tray's sign-in
+  entry at the new folder, and starts the service. If the previous version cannot be stopped or the path cannot be
+  changed, it is started again and the same release is tried at the next daily check. The new version
   is kept only if it has reported healthy and is still running, without having crashed, 2 minutes after the switch
   (at the latest 3 minutes). Otherwise both are pointed back at the previous folder first, the new version is stopped
   (or its process ended if it does not stop), and the previous version is started again; the new folder is deleted
-  only once the service is confirmed to run from the previous one. A zip that would unpack to more than 1 GB is
-  refused. No program file is overwritten: the previous version's folder is kept, older version folders are removed.
+  only once the service is confirmed to run from the previous one. A tray sign-in entry that did not exist before the
+  update is removed again. If the service path cannot be restored, the service is still started. A zip that would unpack to more than 1 GB is
+  refused. No program file is overwritten: the previous version's folder is kept, older version folders are removed (except
+  one a Novrin program, such as a tray left open, still runs from).
   The rules, fun-time balance, keys and enrolment in `%ProgramData%\Novrin` are not touched. A tray that is open keeps
   running; the new tray starts at the next sign-in.
 - **Where to look.** Event Viewer, Windows Logs, Application, source `Novrin.Agent` (every step), and

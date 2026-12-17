@@ -5,8 +5,10 @@ using Novrin.Agent;
 
 // The self-updater (UpdateWorker starts it as SYSTEM): see Updater.
 if (args.Length == 2 && args[0] == Updater.Switch) return Updater.Run(args[1]);
-// CI's end-to-end update test only (administrator or SYSTEM): see UpdateWorker.StageLocal.
+#if NOVRIN_E2E
+// CI's end-to-end update test builds only (/p:NovrinE2E=true; administrator or SYSTEM): see UpdateWorker.StageLocal.
 if (args.Length == 3 && args[0] == UpdateWorker.StageSwitch) return UpdateWorker.StageLocal(args[1], args[2]);
+#endif
 
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddWindowsService(o => o.ServiceName = AgentHost.ServiceName);

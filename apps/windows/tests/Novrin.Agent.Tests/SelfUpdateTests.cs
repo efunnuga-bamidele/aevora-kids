@@ -284,4 +284,16 @@ public sealed class SelfUpdateTests : IDisposable
         Assert.False(File.Exists(Path.Combine(_dir, "inner", "evil.txt")));
         Assert.False(File.Exists(Path.Combine(_dir, "evil.txt")));
     }
+
+    [Fact]
+    public void OldVersionFolderIsInUseWhileANovrinProgramRunsFromIt()
+    {
+        var dir = Path.Combine(_dir, "v0.2.1");
+        Assert.True(InUse(dir, [Path.Combine(_dir, "v0.2.2", "agent", "Novrin.Agent.exe"), Path.Combine(dir, "tray", "Novrin.Tray.exe")]));
+        // A program that could not be read keeps every folder.
+        Assert.True(InUse(dir, [Path.Combine(_dir, "v0.2.2", "agent", "Novrin.Agent.exe"), null]));
+        // Not a folder beside it whose name only starts the same.
+        Assert.False(InUse(dir, [Path.Combine(_dir, "v0.2.10", "tray", "Novrin.Tray.exe"), Path.Combine(_dir, "Agent", "Novrin.Agent.exe")]));
+        Assert.False(InUse(dir, []));
+    }
 }

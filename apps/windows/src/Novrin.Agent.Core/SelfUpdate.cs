@@ -246,6 +246,9 @@ public static partial class SelfUpdate
         return string.Equals(p, d, StringComparison.OrdinalIgnoreCase) || p.StartsWith(d + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>True when a running program is in <paramref name="dir"/>, or when one could not be read (null): kept.</summary>
+    public static bool InUse(string dir, IEnumerable<string?> runningPrograms) => runningPrograms.Any(exe => exe is null || IsInside(exe, dir));
+
     /// <summary>
     /// The folder that holds the version folders: the parent of the agent's folder (&lt;InstallDir&gt;\Agent), or its
     /// grandparent when the agent already runs from a version folder (&lt;InstallDir&gt;\v1.2.3\Agent).

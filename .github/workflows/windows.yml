@@ -324,14 +324,21 @@ jobs:
           Remove-Item -LiteralPath $planted -Recurse -Force
           Remove-Item -LiteralPath $marker -Recurse -Force
           Remove-Item -LiteralPath $secretsFile -Force
-      - name: Self-update test releases (v9.9.9 good; v9.9.10 agent exits at once; v9.9.11 never reports 9.9.11; v9.9.12 also hangs on stop)
+      - name: Self-update test releases (v9.9.9 good; v9.9.10 agent exits at once; v9.9.11 never reports 9.9.11; v9.9.12 also hangs on stop; v9.9.13 good but hangs on stop; v9.9.14 good)
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           # Built and zipped the way release.yml does it, with a higher version than the installed dev build (0.0.0).
           $rel = Join-Path $env:RUNNER_TEMP 'selfupdate'
+          # The installed base: the dev build with the test-only --stage-update switch (/p:NovrinE2E=true), which the
+          # published artifact and release builds do not have.
+          $base = Join-Path $rel 'base'
+          dotnet publish apps/windows/src/Novrin.Agent/Novrin.Agent.csproj -c Release -r win-x64 --self-contained true -o "$base/agent" /p:NovrinE2E=true
+          if ($LASTEXITCODE -ne 0) { throw 'publish base agent (e2e) failed' }
+          Copy-Item -Recurse publish/tray "$base/tray"
+          Copy-Item apps/windows/install/*.ps1 $base
           $good = Join-Path $rel 'v9.9.9'
-          dotnet publish apps/windows/src/Novrin.Agent/Novrin.Agent.csproj -c Release -r win-x64 --self-contained true -o "$good/agent" /p:Version=9.9.9
+          dotnet publish apps/windows/src/Novrin.Agent/Novrin.Agent.csproj -c Release -r win-x64 --self-contained true -o "$good/agent" /p:Version=9.9.9 /p:NovrinE2E=true
           if ($LASTEXITCODE -ne 0) { throw 'publish agent 9.9.9 failed' }
           dotnet publish apps/windows/src/Novrin.Tray/Novrin.Tray.csproj -c Release -r win-x64 --self-contained true -o "$good/tray" /p:Version=9.9.9
           if ($LASTEXITCODE -ne 0) { throw 'publish tray 9.9.9 failed' }
@@ -351,13 +358,25 @@ jobs:
           dotnet publish apps/windows/src/Novrin.Agent/Novrin.Agent.csproj -c Release -r win-x64 --self-contained true -o "$hang/agent" /p:Version=9.9.9 /p:NovrinE2EHangOnStop=true
           if ($LASTEXITCODE -ne 0) { throw 'publish agent 9.9.12 (hangs on stop) failed' }
           Compress-Archive -Path "$hang/*" -DestinationPath "$rel/NovrinKids-Windows-v9.9.12.zip"
+          # A working version that hangs on stop and reports its own version (it is kept), then a newer one to update to
+          # from it: the updater has to end the hung previous version's process on the way forward.
+          $v13 = Join-Path $rel 'v9.9.13'
+          Copy-Item -Recurse $good $v13
+          dotnet publish apps/windows/src/Novrin.Agent/Novrin.Agent.csproj -c Release -r win-x64 --self-contained true -o "$v13/agent" /p:Version=9.9.13 /p:NovrinE2E=true /p:NovrinE2EHangOnStop=true
+          if ($LASTEXITCODE -ne 0) { throw 'publish agent 9.9.13 (hangs on stop) failed' }
+          Compress-Archive -Path "$v13/*" -DestinationPath "$rel/NovrinKids-Windows-v9.9.13.zip"
+          $v14 = Join-Path $rel 'v9.9.14'
+          Copy-Item -Recurse $good $v14
+          dotnet publish apps/windows/src/Novrin.Agent/Novrin.Agent.csproj -c Release -r win-x64 --self-contained true -o "$v14/agent" /p:Version=9.9.14
+          if ($LASTEXITCODE -ne 0) { throw 'publish agent 9.9.14 failed' }
+          Compress-Archive -Path "$v14/*" -DestinationPath "$rel/NovrinKids-Windows-v9.9.14.zip"
           Get-ChildItem $rel -Filter *.zip | ForEach-Object { Write-Host ("{0}: {1:N1} MB" -f $_.Name, ($_.Length / 1MB)) }
-      - name: Self-update end to end (switch to v9.9.9, roll back v9.9.10, v9.9.11 and v9.9.12; Windows PowerShell 5.1)
+      - name: Self-update end to end (switch to v9.9.9, roll back v9.9.10, v9.9.11 and v9.9.12, then v9.9.13 and v9.9.14; Windows PowerShell 5.1)
         shell: powershell
-        timeout-minutes: 35
+        timeout-minutes: 45
         run: |
           $ErrorActionPreference = 'Stop'
-          # --stage-update (no checksum) is refused unless this is set, in addition to administrator or SYSTEM.
+          # --stage-update (no checksum; only in /p:NovrinE2E=true builds) is refused unless this is set, in addition to administrator or SYSTEM.
           $env:NOVRIN_E2E = '1'
           function Check([bool] $ok, [string] $what) { if (-not $ok) { throw "FAILED: $what" }; Write-Host "ok: $what" }
           $rel = Join-Path $env:RUNNER_TEMP 'selfupdate'
@@ -371,7 +390,7 @@ jobs:
              password = New-Hex 43; hotp_secret_hex = New-Hex 40; totp_secret_hex = New-Hex 40; command_key_hex = New-Hex 64
              parent_numbers = @('+2348031234567'); time_zone = 'Africa/Lagos' } | ConvertTo-Json | Set-Content -Path $secretsFile -Encoding ASCII
           $password = ConvertTo-SecureString ('Aa1!' + [guid]::NewGuid().ToString('N')) -AsPlainText -Force
-          & ./publish/install.ps1 -ChildUser 'novrinupdate' -ChildPassword $password -SecretsFile $secretsFile
+          & "$rel/base/install.ps1" -ChildUser 'novrinupdate' -ChildPassword $password -SecretsFile $secretsFile
 
           function Show-UpdateLog {
             Write-Host '--- update.log ---'
@@ -453,7 +472,23 @@ jobs:
             Check ((Get-Health).Version -eq '9.9.9') "after ${tag}: health.json version $((Get-Health).Version)"
           }
 
-          & ./publish/uninstall.ps1
+          # 5. A version that hangs on stop is kept (v9.9.13); updating from it (v9.9.14) ends its process and switches.
+          Invoke-Stage 'v9.9.13'
+          Check ((Get-Service-Exe).Exe -eq "$installDir\v9.9.13\agent\Novrin.Agent.exe") "after v9.9.13: service process runs $((Get-Service-Exe).Exe)"
+          $result = Get-Content "$updateDir\result.json" -Raw | ConvertFrom-Json
+          Check ($result.Tag -eq 'v9.9.13' -and $result.Applied) "after v9.9.13: result.json applied ($($result.Detail))"
+          Wait-Health '9.9.13'
+          Invoke-Stage 'v9.9.14'
+          $now = Get-Service-Exe
+          Check ($now.State -eq 'Running') 'after v9.9.14: service running'
+          Check ($now.PathName -eq "`"$installDir\v9.9.14\agent\Novrin.Agent.exe`"") "after v9.9.14: service path $($now.PathName)"
+          Check ($now.Exe -eq "$installDir\v9.9.14\agent\Novrin.Agent.exe") "after v9.9.14: service process runs $($now.Exe)"
+          Check (Select-String -Path "$updateDir\update.log" -SimpleMatch 'ending its process' -Quiet) 'after v9.9.14: the hung v9.9.13 process was ended'
+          $result = Get-Content "$updateDir\result.json" -Raw | ConvertFrom-Json
+          Check ($result.Tag -eq 'v9.9.14' -and $result.Applied) "after v9.9.14: result.json applied ($($result.Detail))"
+          Check ((Get-Health).Version -eq '9.9.14') "after v9.9.14: health.json version $((Get-Health).Version)"
+
+          & "$rel/base/uninstall.ps1"
           Check (-not (Get-Service NovrinAgent -ErrorAction SilentlyContinue)) 'service removed after updates'
           Check (-not (Test-Path $installDir)) 'install folder (with version folders) removed'
           Check (-not (Test-Path (Join-Path $env:ProgramData 'Novrin'))) 'data folder removed'

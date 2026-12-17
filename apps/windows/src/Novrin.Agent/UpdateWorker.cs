@@ -68,10 +68,13 @@ public sealed class UpdateWorker(ILogger<UpdateWorker> log) : BackgroundService
             try { FolderSecurity.SecureFolder(UpdatePaths.Dir, log); }
             catch (Exception) { log.LogError("Update: {Dir} could not be made safe; no updates while this service runs", UpdatePaths.Dir); return; }
             await Task.Delay(HealthDelay, ct);
-            UpdatePaths.Write(UpdatePaths.Health, new HealthReport(Running.ToString(), DateTimeOffset.UtcNow));
+            // A file error here must not stop the service (an unhandled exception in a worker stops the whole host).
+            try { UpdatePaths.Write(UpdatePaths.Health, new HealthReport(Running.ToString(), DateTimeOffset.UtcNow)); }
+            catch (Exception ex) { log.LogError(ex, "Update: could not write {File}", UpdatePaths.Health); }
             log.LogInformation("Update: version {Version} running ({Informational})", Running,
                 typeof(UpdateWorker).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion);
-            ReadLastResult();
+            try { ReadLastResult(); }
+            catch (Exception ex) { log.LogError(ex, "Update: could not read the updater's last result"); }
             await Task.Delay(FirstCheckDelay - HealthDelay, ct);
             while (!ct.IsCancellationRequested)
             {
@@ -91,11 +94,23 @@ public sealed class UpdateWorker(ILogger<UpdateWorker> log) : BackgroundService
         if (r.Applied) log.LogInformation("Update: {Tag} applied at {At}: {Detail}", r.Tag, r.At, r.Detail);
         else
         {
-            log.LogWarning("Update: {Tag} was rolled back at {At}: {Detail}; it is not tried again", r.Tag, r.At, r.Detail);
-            var s = UpdatePaths.Read<UpdateState>(UpdatePaths.State) ?? new UpdateState(null, null);
-            UpdatePaths.Write(UpdatePaths.State, s with { FailedTag = r.Tag });
+            log.LogWarning("Update: {Tag} was not applied (rolled back or refused) at {At}: {Detail}; it is not tried again", r.Tag, r.At, r.Detail);
+            RecordFailed(r.Tag);
         }
         File.Delete(UpdatePaths.Result);
+    }
+
+    /// <summary>A release that failed here (bad download, bad zip, refused or rolled back) is not downloaded again.</summary>
+    private static void RecordFailed(string tag)
+    {
+        var s = UpdatePaths.Read<UpdateState>(UpdatePaths.State) ?? new UpdateState(null, null);
+        UpdatePaths.Write(UpdatePaths.State, s with { FailedTag = tag });
+    }
+
+    private void Refused(string tag, string why)
+    {
+        log.LogWarning("Update: {Tag} refused: {Why}; it is not downloaded again", tag, why);
+        RecordFailed(tag);
     }
 
     public static SelfUpdate.NetworkCost Cost()
@@ -138,23 +153,25 @@ public sealed class UpdateWorker(ILogger<UpdateWorker> log) : BackgroundService
         {
             var sums = await GetTextAsync(http, d.SumsUrl!, SelfUpdate.MaxSumsBytes, ct);
             if (sums is null) return;
-            if (SelfUpdate.Sha256For(sums, d.ZipName!) is null) { log.LogWarning("Update: {Sums} does not list {Zip}", SelfUpdate.SumsAsset, d.ZipName); return; }
+            if (SelfUpdate.Sha256For(sums, d.ZipName!) is null) { Refused(d.Tag!, $"{SelfUpdate.SumsAsset} does not list {d.ZipName}"); return; }
             if (!SelfUpdate.MayDownload(Cost())) { log.LogInformation("Update: connection became metered; download skipped"); return; }
             log.LogInformation("Update: downloading {Zip}", d.ZipName);
             using (var resp = await http.GetAsync(d.ZipUrl, HttpCompletionOption.ResponseHeadersRead, ct))
             {
                 if (!Fetched(resp, d.ZipUrl!)) return;
-                if (resp.Content.Headers.ContentLength > SelfUpdate.MaxZipBytes) { log.LogWarning("Update: {Zip} is larger than {Max} bytes; refused", d.ZipName, SelfUpdate.MaxZipBytes); return; }
+                if (resp.Content.Headers.ContentLength > SelfUpdate.MaxZipBytes) { Refused(d.Tag!, $"{d.ZipName} is larger than {SelfUpdate.MaxZipBytes} bytes"); return; }
                 await using var body = await resp.Content.ReadAsStreamAsync(ct);
                 await using var file = new FileStream(zip, FileMode.CreateNew, FileAccess.Write, FileShare.None);
                 await SelfUpdate.CopyLimitedAsync(body, file, SelfUpdate.MaxZipBytes, ct);
             }
             // One handle, writes denied, from the check to the end of the extraction: what is extracted is what was checked.
             using var verified = new FileStream(zip, FileMode.Open, FileAccess.Read, FileShare.Read);
-            if (!SelfUpdate.Verify(verified, sums, d.ZipName!)) { log.LogWarning("Update: {Zip} does not match its SHA-256 in {Sums}; refused and deleted", d.ZipName, SelfUpdate.SumsAsset); return; }
+            if (!SelfUpdate.Verify(verified, sums, d.ZipName!)) { Refused(d.Tag!, $"{d.ZipName} does not match its SHA-256 in {SelfUpdate.SumsAsset} (deleted)"); return; }
             log.LogInformation("Update: {Zip} verified", d.ZipName);
-            Stage(d.Tag!, verified, d.ZipName!, AppContext.BaseDirectory, log);
+            if (!Stage(d.Tag!, verified, d.ZipName!, AppContext.BaseDirectory, log)) RecordFailed(d.Tag!);
         }
+        // Too large a download or unpacked size, or a zip that cannot be read: the release itself is bad.
+        catch (InvalidDataException ex) { Refused(d.Tag!, ex.Message); }
         finally
         {
             try { Directory.Delete(UpdatePaths.Download, recursive: true); }
@@ -184,11 +201,13 @@ public sealed class UpdateWorker(ILogger<UpdateWorker> log) : BackgroundService
         return false;
     }
 
+#if NOVRIN_E2E
     /// <summary>
     /// "Novrin.Agent.exe --stage-update &lt;zip&gt; &lt;tag&gt;", for the end-to-end test in CI (.github/workflows/windows.yml)
     /// only: stages a local release zip exactly as a downloaded and verified one is staged (<see cref="Stage"/>), from the
     /// program that is run, so the switch is tested with the same code. No checksum is checked, so it needs both an
-    /// administrator or SYSTEM and NOVRIN_E2E=1 in the environment (set by that workflow only).
+    /// administrator or SYSTEM and NOVRIN_E2E=1 in the environment (set by that workflow only), and exists only in a
+    /// build with /p:NovrinE2E=true (that workflow's test builds; never release.yml).
     /// </summary>
     public const string StageSwitch = "--stage-update";
 
@@ -202,6 +221,7 @@ public sealed class UpdateWorker(ILogger<UpdateWorker> log) : BackgroundService
         using var stream = new FileStream(zip, FileMode.Open, FileAccess.Read, FileShare.Read);
         return Stage(tag, stream, Path.GetFileName(zip), AppContext.BaseDirectory, factory.CreateLogger<UpdateWorker>()) ? 0 : 1;
     }
+#endif
 
     public static bool IsSystemOrAdmin()
     {
