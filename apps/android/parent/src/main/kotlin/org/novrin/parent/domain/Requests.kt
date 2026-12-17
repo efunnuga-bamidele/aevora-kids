@@ -11,6 +11,9 @@ object Requests {
     const val DEFAULT_BONUS_MINUTES = 30
     const val DEFAULT_BONUS_MB = 50
 
+    /** How long an approved install stays open on the phone, in minutes. */
+    const val INSTALL_MINUTES = 60
+
     /** The device command an approval sends: kind and its inputs as DeviceCommands.buildPayload reads them. */
     data class Command(val kind: String, val input: Map<String, String>)
 
@@ -23,12 +26,23 @@ object Requests {
         return p.longOrNull ?: p.contentOrNull?.toDoubleOrNull()?.takeIf { it == Math.rint(it) }?.toLong()
     }
 
-    /** more_time sends `bonus` (detail.minutes, default 30, kept to 1-240); more_data sends `data add` (detail.mb, default 50, 1-2048). */
+    /**
+     * more_time sends `bonus` (detail.minutes, default 30, kept to 1-240); more_data sends `data add` (detail.mb, default 50,
+     * 1-2048); install_app sends `approve_install` for [INSTALL_MINUTES] with detail.app_name, and detail.package only when it
+     * is a valid package name. An install_app without a name the phone would accept sends nothing.
+     */
     fun approvalCommand(kind: String, detail: JsonObject?): Command? = when (kind) {
         "more_time" -> Command("bonus", mapOf("minutes" to (int(detail, "minutes") ?: DEFAULT_BONUS_MINUTES.toLong()).coerceIn(1, 240).toString()))
         "more_data" -> Command("data", mapOf("mode" to "add", "mb" to (int(detail, "mb") ?: DEFAULT_BONUS_MB.toLong()).coerceIn(1, 2048).toString()))
+        "install_app" -> str(detail, "app_name")?.takeIf { DeviceCommands.isAppName(it) }?.let { name ->
+            val pkg = str(detail, "package")?.takeIf { DeviceCommands.isPackageName(it) }
+            Command("approve_install", mapOf("app_name" to name, "minutes" to INSTALL_MINUTES.toString()) + (pkg?.let { mapOf("package" to it) } ?: emptyMap()))
+        }
         else -> null
     }
+
+    /** Only Android phones act on this kind (a Windows device refuses a kind it does not know). */
+    fun androidOnly(cmd: Command) = cmd.kind == "approve_install"
 
     /**
      * detail.sent_to: ids of the devices that already got this request's command on an approval that partly failed,
@@ -42,7 +56,7 @@ object Requests {
     /** The request's detail in plain words, e.g. "30 minutes · “I finished my maths”". */
     fun describeDetail(kind: String, detail: JsonObject?): String {
         val parts = mutableListOf<String>()
-        approvalCommand(kind, detail)?.input?.let { i ->
+        approvalCommand(kind, detail)?.takeUnless { androidOnly(it) }?.input?.let { i ->
             i["minutes"]?.let { parts += "$it minutes" }
             i["mb"]?.let { parts += "$it MB" }
         }
@@ -58,5 +72,7 @@ object Requests {
     const val DENIED = "Denied."
     const val ALREADY = "That request was already decided."
     const val SEND_FAILED = "Could not send the extra time or data to the devices, so the request is still waiting. Please try again."
+    const val SEND_FAILED_INSTALL = "Could not send the approval to the phone, so the request is still waiting. Please try again."
+    const val NO_PHONE = "Approved, but there is no phone to send it to: this child has no Android phone set up with Novrin."
     const val ERROR = "Something went wrong. Nothing was changed; please try again."
 }

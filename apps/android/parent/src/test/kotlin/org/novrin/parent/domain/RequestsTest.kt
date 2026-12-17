@@ -15,6 +15,25 @@ class RequestsTest {
         assertEquals("", Requests.describeDetail("skip_topic", detail("""{"sent_to":["dev-a1"]}""")))
     }
 
+    @Test fun `approving install_app gives approve_install for 60 minutes with the app's name and a valid package`() {
+        assertEquals(
+            Requests.Command("approve_install", mapOf("app_name" to "Duolingo", "minutes" to "60", "package" to "com.duolingo")),
+            Requests.approvalCommand("install_app", detail("""{"app_name":" Duolingo ","package":"com.duolingo","reason":"French"}""")),
+        )
+        assertEquals("Duolingo · “French”", Requests.describeDetail("install_app", detail("""{"app_name":"Duolingo","reason":"French"}""")))
+    }
+
+    @Test fun `approve_install drops a bad package and sends nothing without a name the phone accepts`() {
+        assertEquals(
+            Requests.Command("approve_install", mapOf("app_name" to "Duolingo", "minutes" to "60")),
+            Requests.approvalCommand("install_app", detail("""{"app_name":"Duolingo","package":"duolingo; rm"}""")),
+        )
+        assertEquals(null, Requests.approvalCommand("install_app", detail("""{"package":"com.duolingo"}""")))
+        assertEquals(null, Requests.approvalCommand("install_app", detail("""{"app_name":"${"a".repeat(101)}"}""")))
+        assertEquals(null, Requests.approvalCommand("install_app", detail("""{"app_name":"Duo\nlingo"}""")))
+        assertEquals(null, Requests.approvalCommand("skip_topic", detail("""{"topic":"Fractions"}""")))
+    }
+
     @Test fun `reads sent_to, ignoring anything that is not a device id string`() {
         assertEquals(listOf("d1", "d2"), Requests.sentTo(detail("""{"sent_to":["d1",3,null,"d2"]}""")))
         assertEquals(emptyList<String>(), Requests.sentTo(detail("""{"sent_to":"d1"}""")))

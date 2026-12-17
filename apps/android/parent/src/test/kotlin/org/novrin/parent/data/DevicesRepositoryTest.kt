@@ -20,6 +20,9 @@ import org.junit.jupiter.api.io.TempDir
 import org.novrin.parent.auth.AesGcmCipher
 import org.novrin.parent.auth.EncryptedFileSessionStore
 import org.novrin.parent.auth.Session
+import org.novrin.kids.rules.Commands
+import org.novrin.kids.rules.SignedCommand
+import org.novrin.kids.rules.VerifyResult
 import java.io.File
 import java.time.Instant
 import javax.crypto.KeyGenerator
@@ -93,6 +96,30 @@ class DevicesRepositoryTest {
         val k = (0 until 32).map { it.toByte() }.toByteArray()
         return DevicesRepository.commandRow(k, "0b9a6f62-1111-4a2b-8c3d-000000000001", "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f", kind,
             mapOf("minutes" to minutes, "expires_at" to "2027-03-10T18:00:00Z")).str("signature")
+    }
+
+    @Test
+    fun `an approve_install row verifies with the phone's own check, and a Windows device is refused it`() {
+        server.enqueue(ok("""[{"owner_status":"active","platform":"android","child_id":"c1"}]"""))
+        server.enqueue(ok("""[{"command_key":"\\x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"}]"""))
+        server.enqueue(MockResponse.Builder().code(201).body("").build())
+        val input = mapOf("app_name" to "Duolingo", "minutes" to "60", "package" to "com.duolingo")
+
+        assertEquals(Outcome.Done("Sent. The device will act on it when it next connects."), repo().sendCommand("5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f", "approve_install", input))
+
+        repeat(2) { server.takeRequest() }
+        val row = json.parseToJsonElement(server.takeRequest().body!!.utf8()).jsonObject
+        val payload = row.getValue("payload").jsonObject.mapValues { (_, e) -> e.jsonPrimitive.let { p -> if (p.isString) p.content else p.longOrNull!! } }
+        assertEquals(mapOf("app_name" to "Duolingo", "minutes" to 60L, "package" to "com.duolingo", "expires_at" to "2027-03-10T18:00:00Z"), payload)
+        // The phone's verifier (apps/android/rules Commands.verify, the code the kids app runs), with the same key.
+        val k = (0 until 32).map { it.toByte() }.toByteArray()
+        val signed = SignedCommand(row.str("id"), row.str("device_id"), row.str("kind"), payload, row.str("signature"))
+        assertEquals(VerifyResult.OK, Commands.verify(k, signed, "2027-03-09T18:00:01Z"))
+        assertEquals(VerifyResult.BAD_SIGNATURE, Commands.verify(k, signed.copy(payload = payload + ("minutes" to 240L)), "2027-03-09T18:00:01Z"))
+
+        server.enqueue(ok("""[{"owner_status":"active","platform":"windows","child_id":"c1"}]"""))
+        assertEquals(Outcome.Failed("Allowing an install is only for an Android phone."), repo().sendCommand("w1", "approve_install", input))
+        assertEquals(4, server.requestCount)
     }
 
     @Test
