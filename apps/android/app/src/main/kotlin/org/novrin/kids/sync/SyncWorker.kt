@@ -99,7 +99,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 SetupModeWorker.reapply(applicationContext)
                 SetupModeWorker.scheduleEnd(applicationContext, settings.setupModeUntil)
             }
-            val installApproved = { name: String, minutes: Int ->
+            val installApproved: (String, Int) -> Unit = { name, minutes ->
                 SetupModeWorker.reapply(applicationContext)
                 SetupModeWorker.scheduleInstallApprovalEnd(applicationContext, settings.installApprovedUntil)
                 try {
