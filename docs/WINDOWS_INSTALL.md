@@ -163,9 +163,12 @@ Details:
   deleted. A version that had to be rolled back is not downloaded again.
 - **How.** The new version is extracted to its own folder, `<InstallDir>\v<version>` (for example
   `C:\Program Files\Novrin\v0.3.0`). The running agent then starts itself as an updater (as SYSTEM), which stops the
-  service, points the service and the tray's sign-in entry at the new folder, and starts the service. If the new
-  version has not reported healthy within 3 minutes, it points both back at the previous folder and starts that
-  again. No program file is overwritten: the previous version's folder is kept, older version folders are removed.
+  service, points the service and the tray's sign-in entry at the new folder, and starts the service. The new version
+  is kept only if it has reported healthy and is still running, without having crashed, 2 minutes after the switch
+  (at the latest 3 minutes). Otherwise both are pointed back at the previous folder first, the new version is stopped
+  (or its process ended if it does not stop), and the previous version is started again; the new folder is deleted
+  only once the service is confirmed to run from the previous one. A zip that would unpack to more than 1 GB is
+  refused. No program file is overwritten: the previous version's folder is kept, older version folders are removed.
   The rules, fun-time balance, keys and enrolment in `%ProgramData%\Novrin` are not touched. A tray that is open keeps
   running; the new tray starts at the next sign-in.
 - **Where to look.** Event Viewer, Windows Logs, Application, source `Novrin.Agent` (every step), and

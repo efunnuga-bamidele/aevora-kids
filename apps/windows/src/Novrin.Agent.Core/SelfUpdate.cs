@@ -143,7 +143,20 @@ public static partial class SelfUpdate
     /// Extracts a verified zip into <paramref name="dir"/>. The framework refuses an entry whose path leads outside
     /// <paramref name="dir"/> ("../", absolute paths) with an IOException, and zip entries cannot be links.
     /// </summary>
-    public static void Extract(Stream zip, string dir) => ZipFile.ExtractToDirectory(zip, dir, overwriteFiles: false);
+    /// <remarks>A zip whose entries add up to more than <paramref name="maxBytes"/> unpacked
+    /// (<see cref="MaxExtractedBytes"/>) is refused with an InvalidDataException before anything is written.</remarks>
+    public static void Extract(Stream zip, string dir, long maxBytes = MaxExtractedBytes)
+    {
+        long total = 0;
+        using (var archive = new ZipArchive(zip, ZipArchiveMode.Read, leaveOpen: true))
+            foreach (var entry in archive.Entries)
+                if ((total += entry.Length) > maxBytes) throw new InvalidDataException($"the zip unpacks to more than {maxBytes} bytes; refused");
+        zip.Position = 0;
+        ZipFile.ExtractToDirectory(zip, dir, overwriteFiles: false);
+    }
+
+    /// <summary>What a zip may unpack to, all entries together.</summary>
+    public const long MaxExtractedBytes = 1L << 30;
 
     /// <summary>Copies at most <paramref name="max"/> bytes; more is refused with an InvalidDataException.</summary>
     public static async Task CopyLimitedAsync(Stream from, Stream to, long max, CancellationToken ct)
@@ -192,15 +205,45 @@ public static partial class SelfUpdate
     public enum Verdict { Healthy, Wait, RollBack }
 
     /// <summary>
-    /// After switching to the new version: healthy once the new service is running and has written a health report for
-    /// <paramref name="expectedVersion"/> since the switch; roll back when that has not happened within
+    /// After switching to the new version: healthy only once at least <paramref name="soak"/> has passed since the switch
+    /// and the new service is still running, in the same process (<paramref name="sameProcess"/>: not ended or restarted
+    /// since it was first seen running), and has written a health report for <paramref name="expectedVersion"/> since the
+    /// switch. Roll back at once when its process ended or changed, or when it is not healthy within
     /// <paramref name="timeout"/> of the switch; otherwise keep waiting.
     /// </summary>
-    public static Verdict AfterSwitch(string expectedVersion, bool serviceRunning, string? healthVersion, DateTimeOffset? healthAt,
-        DateTimeOffset switchedAt, DateTimeOffset now, TimeSpan timeout)
+    public static Verdict AfterSwitch(string expectedVersion, bool serviceRunning, bool sameProcess, string? healthVersion, DateTimeOffset? healthAt,
+        DateTimeOffset switchedAt, DateTimeOffset now, TimeSpan soak, TimeSpan timeout)
     {
-        if (serviceRunning && healthVersion == expectedVersion && healthAt is { } at && at >= switchedAt) return Verdict.Healthy;
-        return now - switchedAt >= timeout ? Verdict.RollBack : Verdict.Wait;
+        if (!sameProcess) return Verdict.RollBack;
+        var elapsed = now - switchedAt;
+        if (elapsed >= soak && serviceRunning && healthVersion == expectedVersion && healthAt is { } at && at >= switchedAt) return Verdict.Healthy;
+        return elapsed >= timeout ? Verdict.RollBack : Verdict.Wait;
+    }
+
+    /// <summary>
+    /// The program of a service image path: the quoted part of <c>"C:\a b\Novrin.Agent.exe" args</c>, or an unquoted
+    /// path up to and including ".exe". Null when a quote is not closed or the path is empty.
+    /// </summary>
+    public static string? ImageExe(string imagePath)
+    {
+        var s = imagePath.Trim();
+        if (s.StartsWith('"'))
+        {
+            var end = s.IndexOf('"', 1);
+            return end > 1 ? s[1..end] : null;
+        }
+        var exe = s.IndexOf(".exe", StringComparison.OrdinalIgnoreCase);
+        return exe >= 0 ? s[..(exe + 4)] : s.Length > 0 ? s : null;
+    }
+
+    /// <summary>True when <paramref name="path"/> is <paramref name="dir"/> or anything under it (not a folder beside it
+    /// whose name only starts the same, such as v0.3.10 beside v0.3.1).</summary>
+    public static bool IsInside(string? path, string dir)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        var d = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dir));
+        var p = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        return string.Equals(p, d, StringComparison.OrdinalIgnoreCase) || p.StartsWith(d + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>

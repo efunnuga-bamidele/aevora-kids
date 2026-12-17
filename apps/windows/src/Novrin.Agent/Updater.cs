@@ -8,9 +8,10 @@ namespace Novrin.Agent;
 
 /// <summary>
 /// "Novrin.Agent.exe --apply-update &lt;plan&gt;", started as SYSTEM by the running service's <see cref="UpdateWorker"/>.
-/// Stops the service, points it (and the tray's sign-in entry) at the new version folder, starts it, and waits up to
-/// <see cref="HealthTimeout"/> for the new version's health report; otherwise it points both back at the previous
-/// folder and starts that again. No program file is overwritten, so the previous folder stays as it was. The data
+/// Stops the service, points it (and the tray's sign-in entry) at the new version folder and starts it. The new version
+/// is kept only when, at least <see cref="HealthSoak"/> after the switch and within <see cref="HealthTimeout"/>, it has
+/// reported healthy and its service still runs in the process it started with; otherwise both are pointed back at the
+/// previous folder and that is started again (<see cref="RollBack"/>). No program file is overwritten, so the previous folder stays as it was. The data
 /// folder (rules, ledger, secrets.json and the enrolment) is never touched. A running tray keeps its files and goes on
 /// talking to the service; the new tray starts at the next sign-in. Each step goes to the Application event log
 /// (source Novrin.Agent) and to %ProgramData%\Novrin\update\update.log.
@@ -19,6 +20,7 @@ public static class Updater
 {
     public const string Switch = "--apply-update";
     public static readonly TimeSpan HealthTimeout = TimeSpan.FromMinutes(3);
+    public static readonly TimeSpan HealthSoak = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan ServiceWait = TimeSpan.FromSeconds(60);
     private const string RunKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
     private const string TrayValue = "NovrinTray";
@@ -45,10 +47,8 @@ public static class Updater
         if (!File.Exists(staged.AgentExe) || !File.Exists(staged.TrayExe)) { Log(LogLevel.Error, $"{staged.Dir} has no agent or tray program; nothing changed"); return 2; }
         var version = SelfUpdate.ParseTag(plan.Tag)!.ToString();
         using var svc = new ServiceController(AgentHost.ServiceName);
-        string oldImage;
+        var oldImage = ReadImage();
         string? oldTray;
-        using (var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{AgentHost.ServiceName}"))
-            oldImage = key?.GetValue("ImagePath", null, RegistryValueOptions.DoNotExpandEnvironmentNames) as string ?? "";
         using (var key = Registry.LocalMachine.OpenSubKey(RunKey))
             oldTray = key?.GetValue(TrayValue) as string;
         if (oldImage.Length == 0) { Log(LogLevel.Error, "cannot read the service's program path; nothing changed"); return 2; }
@@ -65,14 +65,20 @@ public static class Updater
             var switchedAt = DateTimeOffset.UtcNow;
             svc.Refresh();
             svc.Start();
-            Log(LogLevel.Information, $"service started from {staged.Dir}; waiting up to {HealthTimeout.TotalMinutes:0} min for its health report");
+            Log(LogLevel.Information, $"service started from {staged.Dir}; it must report healthy and keep running for {HealthSoak.TotalMinutes:0} min, within {HealthTimeout.TotalMinutes:0} min");
+            var firstPid = 0;
             while (true)
             {
                 Thread.Sleep(TimeSpan.FromSeconds(5));
                 svc.Refresh();
+                var running = svc.Status == ServiceControllerStatus.Running;
+                var pid = Native.ServiceProcessId(svc);
+                if (firstPid == 0 && running && pid != 0) firstPid = pid;
+                // Once seen running, the same process to the end: a crash the Service Control Manager restarted is not health.
+                var sameProcess = firstPid == 0 || pid == firstPid;
                 var health = UpdatePaths.Read<HealthReport>(UpdatePaths.Health);
-                var verdict = SelfUpdate.AfterSwitch(version, svc.Status == ServiceControllerStatus.Running, health?.Version, health?.At,
-                    switchedAt, DateTimeOffset.UtcNow, HealthTimeout);
+                var verdict = SelfUpdate.AfterSwitch(version, running, sameProcess, health?.Version, health?.At,
+                    switchedAt, DateTimeOffset.UtcNow, HealthSoak, HealthTimeout);
                 if (verdict == SelfUpdate.Verdict.Wait) continue;
                 if (verdict == SelfUpdate.Verdict.Healthy)
                 {
@@ -81,29 +87,61 @@ public static class Updater
                     RemoveOldVersions(staged.Dir, oldImage, Log);
                     return 0;
                 }
-                throw new System.TimeoutException($"{plan.Tag} did not report healthy within {HealthTimeout.TotalMinutes:0} min (service {svc.Status})");
+                throw new System.TimeoutException(sameProcess
+                    ? $"{plan.Tag} did not report healthy and keep running within {HealthTimeout.TotalMinutes:0} min (service {svc.Status})"
+                    : $"{plan.Tag}'s service process ended or was restarted (service {svc.Status})");
             }
         }
         catch (Exception ex)
         {
             Log(LogLevel.Error, $"{ex.Message}; rolling back to {oldImage}");
-            try
+            if (switched) RollBack(svc, plan.Tag, oldImage, oldTray, staged.Dir, Log);
+            else
             {
-                if (switched)
-                {
-                    StopService(svc, Log);
-                    SetImage(svc, oldImage);
-                    if (oldTray is not null) SetTray(oldTray);
-                }
-                svc.Refresh();
-                if (svc.Status == ServiceControllerStatus.Stopped) svc.Start();
-                Log(LogLevel.Warning, $"rolled back {plan.Tag}; service started from {oldImage}");
+                // Nothing was switched: the service path still is the previous one.
+                try { svc.Refresh(); if (svc.Status == ServiceControllerStatus.Stopped) svc.Start(); Log(LogLevel.Warning, $"{plan.Tag} not applied; service started again from {oldImage}"); }
+                catch (Exception sex) { Log(LogLevel.Critical, $"could not start the service again: {sex.Message}"); }
             }
-            catch (Exception rex) { Log(LogLevel.Critical, $"rollback failed: {rex.Message}"); }
             UpdatePaths.Write(UpdatePaths.Result, new UpdateResult(plan.Tag, false, ex.Message, DateTimeOffset.UtcNow));
-            if (switched) TryDelete(staged.Dir, Log);
             return 1;
         }
+    }
+
+    /// <summary>
+    /// Back to the previous version, in an order that never leaves the service pointing at a missing folder: first the
+    /// service path and the tray's sign-in entry are restored (sc.exe config takes effect at the next start, so from here
+    /// on any restart of the PC starts the previous version); then the new version is stopped, or its process ended when
+    /// it does not stop (it hangs, or is still starting); then the service is started again. The new folder is deleted
+    /// only when the configured path reads back as the previous one and the running service is not in that folder.
+    /// </summary>
+    private static void RollBack(ServiceController svc, string tag, string oldImage, string? oldTray, string newDir, Action<LogLevel, string> log)
+    {
+        try
+        {
+            SetImage(svc, oldImage);
+            if (oldTray is not null) SetTray(oldTray);
+            log(LogLevel.Information, $"service path and tray entry restored to {oldImage}");
+        }
+        catch (Exception ex) { log(LogLevel.Critical, $"rollback failed, the service path could not be restored: {ex.Message}; {newDir} kept"); return; }
+        try
+        {
+            StopOrEnd(svc, log);
+            StartAgain(svc);
+        }
+        catch (Exception ex) { log(LogLevel.Critical, $"rollback incomplete: {ex.Message}; the previous version starts at the next restart; {newDir} kept"); return; }
+        var configured = ReadImage();
+        var runningExe = Native.ImagePath(Native.ServiceProcessId(svc));
+        if (!string.Equals(configured, oldImage, StringComparison.OrdinalIgnoreCase) || SelfUpdate.IsInside(SelfUpdate.ImageExe(configured), newDir)
+            || runningExe is null || SelfUpdate.IsInside(runningExe, newDir))
+        { log(LogLevel.Critical, $"service path reads {configured} and the service runs {runningExe ?? "(unknown)"}; {newDir} kept"); return; }
+        log(LogLevel.Warning, $"rolled back {tag}; service started from {oldImage}");
+        TryDelete(newDir, log);
+    }
+
+    private static string ReadImage()
+    {
+        using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{AgentHost.ServiceName}");
+        return key?.GetValue("ImagePath", null, RegistryValueOptions.DoNotExpandEnvironmentNames) as string ?? "";
     }
 
     private static void StopService(ServiceController svc, Action<LogLevel, string> log)
@@ -115,6 +153,44 @@ public static class Updater
             svc.WaitForStatus(ServiceControllerStatus.Stopped, ServiceWait);
         }
         log(LogLevel.Information, "service stopped");
+    }
+
+    /// <summary>Stops the service; when it does not stop in time (or cannot take a stop request yet), ends its process.</summary>
+    private static void StopOrEnd(ServiceController svc, Action<LogLevel, string> log)
+    {
+        try { StopService(svc, log); return; }
+        catch (Exception ex) { log(LogLevel.Warning, $"service did not stop ({ex.Message}); ending its process"); }
+        var pid = Native.ServiceProcessId(svc);
+        if (pid == 0 || pid == Environment.ProcessId) return;
+        try
+        {
+            using var p = Process.GetProcessById(pid);
+            p.Kill();
+            if (!p.WaitForExit(ServiceWait)) throw new InvalidOperationException($"service process {pid} did not end");
+            log(LogLevel.Information, $"ended the service process {pid}");
+        }
+        catch (ArgumentException) { log(LogLevel.Information, $"service process {pid} had already ended"); }
+    }
+
+    /// <summary>
+    /// Starts the service and waits until it runs. After its process was ended, the Service Control Manager's
+    /// restart-on-failure may start it first; either way it starts from the restored path.
+    /// </summary>
+    private static void StartAgain(ServiceController svc)
+    {
+        var until = DateTimeOffset.UtcNow + ServiceWait;
+        while (true)
+        {
+            svc.Refresh();
+            if (svc.Status == ServiceControllerStatus.Running) return;
+            if (svc.Status == ServiceControllerStatus.Stopped)
+            {
+                try { svc.Start(); }
+                catch (InvalidOperationException) { }   // started by the Service Control Manager in between
+            }
+            if (DateTimeOffset.UtcNow > until) throw new System.TimeoutException($"service did not start again (service {svc.Status})");
+            Thread.Sleep(TimeSpan.FromSeconds(1));
+        }
     }
 
     /// <summary>sc.exe config: the Service Control Manager reads its own copy of the path, not the registry.</summary>
@@ -139,7 +215,10 @@ public static class Updater
     private static void RemoveOldVersions(string newDir, string oldImage, Action<LogLevel, string> log)
     {
         var root = Path.GetDirectoryName(newDir)!;
-        var previous = Path.GetDirectoryName(Path.GetDirectoryName(oldImage.Trim('"')) ?? "") ?? "";
+        // The previous version's folder: <root>\vX.Y.Z from <root>\vX.Y.Z\agent\Novrin.Agent.exe. An unreadable path keeps
+        // every version folder.
+        if (SelfUpdate.ImageExe(oldImage) is not { } oldExe || Path.GetDirectoryName(Path.GetDirectoryName(oldExe)) is not { } previous)
+        { log(LogLevel.Warning, $"cannot read the previous program from {oldImage}; old version folders kept"); return; }
         foreach (var dir in Directory.EnumerateDirectories(root, "v*"))
         {
             var name = Path.GetFileName(dir);

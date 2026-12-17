@@ -187,13 +187,14 @@ public sealed class UpdateWorker(ILogger<UpdateWorker> log) : BackgroundService
     /// <summary>
     /// "Novrin.Agent.exe --stage-update &lt;zip&gt; &lt;tag&gt;", for the end-to-end test in CI (.github/workflows/windows.yml)
     /// only: stages a local release zip exactly as a downloaded and verified one is staged (<see cref="Stage"/>), from the
-    /// program that is run, so the switch is tested with the same code. No checksum is checked, so only an administrator
-    /// or SYSTEM may use it; the install and data folders are theirs alone anyway.
+    /// program that is run, so the switch is tested with the same code. No checksum is checked, so it needs both an
+    /// administrator or SYSTEM and NOVRIN_E2E=1 in the environment (set by that workflow only).
     /// </summary>
     public const string StageSwitch = "--stage-update";
 
     public static int StageLocal(string zip, string tag)
     {
+        if (Environment.GetEnvironmentVariable("NOVRIN_E2E") != "1") { Console.Error.WriteLine($"{StageSwitch} is for the CI end-to-end test only (NOVRIN_E2E=1)"); return 5; }
         if (!IsSystemOrAdmin()) { Console.Error.WriteLine($"{StageSwitch} needs an administrator or SYSTEM"); return 5; }
         if (SelfUpdate.ParseTag(tag) is null || tag.Contains('-')) { Console.Error.WriteLine($"'{tag}' is not vMAJOR.MINOR.PATCH"); return 2; }
         if (!File.Exists(zip)) { Console.Error.WriteLine($"no file {zip}"); return 2; }

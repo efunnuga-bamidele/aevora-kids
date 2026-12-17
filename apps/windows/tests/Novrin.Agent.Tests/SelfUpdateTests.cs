@@ -141,15 +141,71 @@ public sealed class SelfUpdateTests : IDisposable
     public void RollsBackWhenTheNewServiceIsNotHealthyInTime()
     {
         var switched = new DateTimeOffset(2027, 1, 10, 12, 0, 0, TimeSpan.Zero);
+        var soak = TimeSpan.FromMinutes(2);
         var timeout = TimeSpan.FromMinutes(3);
-        var later = switched.AddMinutes(1);
-        Assert.Equal(Verdict.Healthy, AfterSwitch("0.2.2", true, "0.2.2", later, switched, later, timeout));
-        Assert.Equal(Verdict.Wait, AfterSwitch("0.2.2", true, null, null, switched, later, timeout));
-        Assert.Equal(Verdict.RollBack, AfterSwitch("0.2.2", true, null, null, switched, switched.AddMinutes(3), timeout));
+        var report = switched.AddSeconds(30);
+        var later = switched.AddMinutes(2);
+        Assert.Equal(Verdict.Healthy, AfterSwitch("0.2.2", true, true, "0.2.2", report, switched, later, soak, timeout));
+        Assert.Equal(Verdict.Wait, AfterSwitch("0.2.2", true, true, null, null, switched, later, soak, timeout));
+        Assert.Equal(Verdict.RollBack, AfterSwitch("0.2.2", true, true, null, null, switched, switched.AddMinutes(3), soak, timeout));
         // A report from the old version, or one written before the switch, or a stopped service, is not health.
-        Assert.Equal(Verdict.RollBack, AfterSwitch("0.2.2", true, "0.2.1", later, switched, switched.AddMinutes(4), timeout));
-        Assert.Equal(Verdict.RollBack, AfterSwitch("0.2.2", true, "0.2.2", switched.AddSeconds(-1), switched, switched.AddMinutes(4), timeout));
-        Assert.Equal(Verdict.RollBack, AfterSwitch("0.2.2", false, "0.2.2", later, switched, switched.AddMinutes(4), timeout));
+        Assert.Equal(Verdict.RollBack, AfterSwitch("0.2.2", true, true, "0.2.1", report, switched, switched.AddMinutes(4), soak, timeout));
+        Assert.Equal(Verdict.RollBack, AfterSwitch("0.2.2", true, true, "0.2.2", switched.AddSeconds(-1), switched, switched.AddMinutes(4), soak, timeout));
+        Assert.Equal(Verdict.RollBack, AfterSwitch("0.2.2", false, true, "0.2.2", report, switched, switched.AddMinutes(4), soak, timeout));
+    }
+
+    [Fact]
+    public void HealthyOnlyAfterTheSoakAndInTheSameProcess()
+    {
+        var switched = new DateTimeOffset(2027, 1, 10, 12, 0, 0, TimeSpan.Zero);
+        var soak = TimeSpan.FromMinutes(2);
+        var timeout = TimeSpan.FromMinutes(3);
+        var report = switched.AddSeconds(30);
+        // A report 30 s after the start is not enough: it must still run at the end of the soak.
+        Assert.Equal(Verdict.Wait, AfterSwitch("0.2.2", true, true, "0.2.2", report, switched, switched.AddSeconds(35), soak, timeout));
+        Assert.Equal(Verdict.Wait, AfterSwitch("0.2.2", true, true, "0.2.2", report, switched, switched.AddSeconds(119), soak, timeout));
+        Assert.Equal(Verdict.Wait, AfterSwitch("0.2.2", false, true, "0.2.2", report, switched, switched.AddMinutes(2), soak, timeout));
+        // Its process ended or was restarted (by the restart-on-failure) since it was first seen: rolled back at once.
+        Assert.Equal(Verdict.RollBack, AfterSwitch("0.2.2", true, false, "0.2.2", report, switched, switched.AddMinutes(1), soak, timeout));
+        Assert.Equal(Verdict.RollBack, AfterSwitch("0.2.2", true, false, "0.2.2", report, switched, switched.AddMinutes(2), soak, timeout));
+    }
+
+    [Theory]
+    [InlineData("\"C:\\Program Files\\Novrin\\v0.3.1\\agent\\Novrin.Agent.exe\"", "C:\\Program Files\\Novrin\\v0.3.1\\agent\\Novrin.Agent.exe")]
+    [InlineData("\"C:\\Program Files\\Novrin\\Agent\\Novrin.Agent.exe\" --flag \"x\"", "C:\\Program Files\\Novrin\\Agent\\Novrin.Agent.exe")]
+    [InlineData("  \"C:\\Novrin\\Agent\\Novrin.Agent.exe\"  ", "C:\\Novrin\\Agent\\Novrin.Agent.exe")]
+    [InlineData("C:\\Novrin\\Agent\\Novrin.Agent.exe --flag", "C:\\Novrin\\Agent\\Novrin.Agent.exe")]
+    [InlineData("\"C:\\unclosed", null)]
+    [InlineData("\"\"", null)]
+    [InlineData("  ", null)]
+    public void ServiceImagePathIsParsed(string image, string? exe) => Assert.Equal(exe, ImageExe(image));
+
+    [Fact]
+    public void InsideMeansUnderTheFolderNotBesideIt()
+    {
+        var dir = Path.Combine(_dir, "v0.3.1");
+        Assert.True(IsInside(Path.Combine(dir, "agent", "Novrin.Agent.exe"), dir));
+        Assert.True(IsInside(dir + Path.DirectorySeparatorChar, dir));
+        Assert.False(IsInside(Path.Combine(_dir, "v0.3.10", "agent", "Novrin.Agent.exe"), dir));
+        Assert.False(IsInside(Path.Combine(_dir, "v0.3.0", "agent", "Novrin.Agent.exe"), dir));
+        Assert.False(IsInside(null, dir));
+    }
+
+    [Fact]
+    public void ZipsThatUnpackTooLargeAreRefused()
+    {
+        using var zip = new MemoryStream();
+        using (var a = new System.IO.Compression.ZipArchive(zip, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+            foreach (var name in new[] { "agent/a.bin", "tray/b.bin" })
+                using (var w = a.CreateEntry(name).Open()) w.Write(new byte[600]);
+        zip.Position = 0;
+        var target = Path.Combine(_dir, "big.partial");
+        Assert.Throws<InvalidDataException>(() => Extract(zip, target, maxBytes: 1199));
+        Assert.False(Directory.Exists(target));
+        zip.Position = 0;
+        Extract(zip, target, maxBytes: 1200);
+        Assert.Equal(600, new FileInfo(Path.Combine(target, "tray", "b.bin")).Length);
+        Assert.Equal(1L << 30, MaxExtractedBytes);
     }
 
     [Fact]
