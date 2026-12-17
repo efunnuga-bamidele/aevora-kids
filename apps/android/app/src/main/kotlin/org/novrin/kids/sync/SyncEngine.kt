@@ -61,6 +61,8 @@ class SyncEngine(
      * allowed), schedule the end and tell the child which app was approved.
      */
     private val installApproved: (appName: String, minutes: Int) -> Unit = { _, _ -> },
+    /** Every installed package, the snapshot an `approve_install` window opens with; the default (none) ends it at the next check. */
+    private val installedPackages: () -> Set<String> = { emptySet() },
     /** After a command was refused for a bad signature (a tamper event), once per command: alert the parents by SMS. */
     private val onTamper: () -> Unit = {},
 ) {
@@ -185,9 +187,14 @@ class SyncEngine(
                 // Verified: minutes 1..240 counted from now, app_name 1-100 characters, package optional.
                 val minutes = (p.getValue("minutes") as Number).toInt()
                 val name = p.getValue("app_name") as String
-                settings.installApprovedUntil = clock.nowMillis() + minutes * 60_000L
-                settings.installApprovedApp = name
-                installApproved(name, minutes)
+                settings.openInstallApproval(name, minutes, clock.nowMillis(), installedPackages())
+                try {
+                    installApproved(name, minutes)
+                } catch (e: RuntimeException) {
+                    // Not re-applied or its end not scheduled: close the window again (acked failed; the next re-apply blocks).
+                    settings.endInstallApproval()
+                    throw e
+                }
             }
             "status" -> heartbeat()
             "apply_rules" -> settings.rulesFetchedAt = 0L // due now: the rules step follows in this same cycle

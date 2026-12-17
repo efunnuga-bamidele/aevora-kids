@@ -101,6 +101,11 @@ class FakeGateway(override var isDeviceOwner: Boolean) : DevicePolicyGateway {
 
     override fun launchablePackages() = launchable
 
+    /** Every installed package, for an install approval's snapshot. */
+    val installed = mutableSetOf<String>()
+
+    override fun installedPackages(): Set<String> = installed.toSet()
+
     override fun alwaysAllowedPackages() = exempt
 
     var cameraOff = false

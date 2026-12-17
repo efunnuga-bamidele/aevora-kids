@@ -51,7 +51,11 @@ class SetupModeWorker(context: Context, params: WorkerParameters) : CoroutineWor
         fun cancelEnd(context: Context) {
             WorkManager.getInstance(context).cancelUniqueWork(END)
             WorkManager.getInstance(context).cancelUniqueWork(INSTALL_END)
+            InstallApprovalCheckWorker.cancel(context)
         }
+
+        /** Starts the new-app check that runs while an install approval is open ([InstallApprovalCheckWorker]). */
+        fun scheduleInstallApprovalCheck(context: Context) = InstallApprovalCheckWorker.start(context)
 
         /**
          * Ends a parent's install approval on time ([Settings.installApprovedUntil]) the same way: a re-apply just after

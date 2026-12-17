@@ -119,9 +119,33 @@ class Settings(private val store: KeyValueStore) {
         get() = store.get(INSTALL_APPROVED_APP)
         set(value) = store.put(INSTALL_APPROVED_APP, value)
 
+    /** The minutes the parent approved (1-240): bounds the window against a clock set back ([isInstallApproved]). */
+    var installApprovedMinutes: Int
+        get() = store.get(INSTALL_APPROVED_MINUTES)?.toIntOrNull() ?: 0
+        set(value) = store.put(INSTALL_APPROVED_MINUTES, value.takeIf { it > 0 }?.toString())
+
     /**
-     * An install approval is open at [now]: before [installApprovedUntil] and no more than the longest approval ahead of
-     * it (a clock set back does not stretch it). Off when the store cannot be read (fail closed).
+     * The packages installed when the window opened. A package not in it ends the approval ([endInstallApprovalIfNewApp]),
+     * so the first new app ends it even when the package receiver was not running. Null when none was saved.
+     */
+    var installApprovedSnapshot: Set<String>?
+        get() = store.get(INSTALL_APPROVED_SNAPSHOT)?.split(',')?.filter { it.isNotEmpty() }?.toSet()
+        set(value) = store.put(INSTALL_APPROVED_SNAPSHOT, value?.joinToString(","))
+
+    /**
+     * Opens an `approve_install` window of [minutes] from [now] for [appName], with [installed] (every installed package) as
+     * its snapshot. The snapshot and minutes are written before the end, so the window is never open without them.
+     */
+    fun openInstallApproval(appName: String, minutes: Int, now: Long, installed: Set<String>) {
+        installApprovedSnapshot = installed
+        installApprovedMinutes = minutes
+        installApprovedApp = appName
+        installApprovedUntil = now + minutes * 60_000L
+    }
+
+    /**
+     * An install approval is open at [now]: before [installApprovedUntil] and no more than the approved minutes plus a
+     * margin ahead of it (a clock set back does not stretch it). Off when the store cannot be read (fail closed).
      */
     fun isInstallApproved(now: Long): Boolean = try {
         installApprovalOpen(installApprovedUntil, now)
@@ -142,6 +166,8 @@ class Settings(private val store: KeyValueStore) {
     fun endInstallApproval() {
         installApprovedUntil = 0L
         installApprovedApp = null
+        installApprovedMinutes = 0
+        installApprovedSnapshot = null
     }
 
     /**
@@ -154,7 +180,23 @@ class Settings(private val store: KeyValueStore) {
         return true
     }
 
-    private fun installApprovalOpen(until: Long, now: Long) = now < until && until - now <= MAX_INSTALL_APPROVAL_MS
+    /**
+     * Ends a recorded approval if [installed] holds a package (not Novrin) missing from its snapshot: the backstop for
+     * [endInstallApprovalAfterInstall] on every re-apply and the periodic check. With no snapshot the approval ends
+     * (fail closed). Returns whether it ended one.
+     */
+    fun endInstallApprovalIfNewApp(installed: Set<String>, now: Long): Boolean {
+        if (!isInstallApproved(now)) return false
+        val snapshot = installApprovedSnapshot
+        if (snapshot != null && (installed - snapshot - SELF_PACKAGE).isEmpty()) return false
+        endInstallApproval()
+        return true
+    }
+
+    private fun installApprovalOpen(until: Long, now: Long): Boolean {
+        val minutes = installApprovedMinutes.takeIf { it in 1..MAX_INSTALL_APPROVAL_MINUTES } ?: MAX_INSTALL_APPROVAL_MINUTES
+        return now < until && until - now <= (minutes + INSTALL_APPROVAL_MARGIN_MINUTES) * 60_000L
+    }
 
     var locked: Boolean
         get() = store.get(LOCKED)?.toBooleanStrict() ?: false
@@ -390,7 +432,8 @@ class Settings(private val store: KeyValueStore) {
             HOTP_SECRET, TOTP_SECRET, HOTP_LAST_USED, COMMAND_KEY, DEVICE_ID, CHILD_ID, DEVICE_EMAIL, DEVICE_PASSWORD,
             ACCESS_TOKEN, REFRESH_TOKEN, ACCESS_EXPIRES, PENDING_ENROL_CODE, PARENT_NUMBERS, PARENT_NUMBERS_MISSING,
             SETUP_MODE_UNTIL, LOCKED, BEDTIME, BEDTIME_UNTIL, FUN_BONUS, FUN_USED, SUSPENDED, DATA_OFF, DATA_BONUS, PENDING, UPLOAD_QUEUE, RULES_FETCHED_AT, INSTALL_LIFTED_AT,
-            INSTALL_APPROVED_UNTIL, INSTALL_APPROVED_APP, APPS_UPLOADED_AT, APPS_UPLOADED_DIGEST, DATA_WARNINGS_GIVEN,
+            INSTALL_APPROVED_UNTIL, INSTALL_APPROVED_APP, INSTALL_APPROVED_MINUTES, INSTALL_APPROVED_SNAPSHOT, INSTALL_ASK_TIMES,
+            APPS_UPLOADED_AT, APPS_UPLOADED_DIGEST, DATA_WARNINGS_GIVEN,
         ) + listOf("rule_set", "data_rule", "approved_contact").map { RULES_PREFIX + it }) {
             store.put(k, null)
         }
@@ -461,9 +504,13 @@ class Settings(private val store: KeyValueStore) {
         const val MAX_SETUP_MODE_MS = (240 + 5) * 60_000L
         const val INSTALL_APPROVED_UNTIL = "install_approved_until"
         const val INSTALL_APPROVED_APP = "install_approved_app"
+        const val INSTALL_APPROVED_MINUTES = "install_approved_minutes"
+        const val INSTALL_APPROVED_SNAPSHOT = "install_approved_snapshot"
         const val INSTALL_ASK_TIMES = "install_ask_times"
-        /** The longest `approve_install` window (DEVICE_SYNC.md 4: minutes 1-240), plus a margin. */
-        const val MAX_INSTALL_APPROVAL_MS = (240 + 5) * 60_000L
+        /** The longest `approve_install` window (DEVICE_SYNC.md 4: minutes 1-240). */
+        const val MAX_INSTALL_APPROVAL_MINUTES = 240
+        /** Minutes of clock drift an open window tolerates beyond its approved minutes. */
+        const val INSTALL_APPROVAL_MARGIN_MINUTES = 5
         private const val SELF_PACKAGE = "org.novrin.kids"
         const val LOCKED = "locked"
         const val BEDTIME = "bedtime"

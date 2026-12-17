@@ -102,6 +102,8 @@ class AndroidDevicePolicyGateway(context: Context) : DevicePolicyGateway, Packag
 
     override fun setPackageUninstallBlocked(pkg: String, blocked: Boolean) = dpm.setUninstallBlocked(admin, pkg, blocked)
 
+    override fun installedPackages(): Set<String> = allPackages().toSet()
+
     override fun hiddenPackages(): Set<String> = allPackages().filter { dpm.isApplicationHidden(admin, it) }.toSet()
 
     override fun uninstallBlockedPackages(): Set<String> = allPackages().filter { dpm.isUninstallBlocked(admin, it) }.toSet()

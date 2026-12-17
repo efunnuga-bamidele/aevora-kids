@@ -424,6 +424,32 @@ class SyncEngineTest {
     }
 
     @Test
+    fun `approve_install saves the installed packages as the window's snapshot`() {
+        val e = SyncEngine(Backend(FakeHttp.BASE, "pk", http, { now }, settings), settings, actions, { now },
+            installedPackages = { setOf("com.android.chrome", "org.novrin.kids") })
+        queue(json(signed(id(44), "approve_install", extra = mapOf("app_name" to "Duolingo", "minutes" to 60))))
+
+        e.cycle()
+
+        assertEquals(setOf("com.android.chrome", "org.novrin.kids"), settings.installApprovedSnapshot)
+        assertEquals(60, settings.installApprovedMinutes)
+        assertEquals(listOf(id(44) to "done"), acks())
+    }
+
+    @Test
+    fun `an approve_install whose re-apply fails closes the window again`() {
+        val e = SyncEngine(Backend(FakeHttp.BASE, "pk", http, { now }, settings), settings, actions, { now },
+            installApproved = { _, _ -> throw IllegalStateException("no WorkManager") })
+        queue(json(signed(id(45), "approve_install", extra = mapOf("app_name" to "Duolingo", "minutes" to 60))))
+
+        e.cycle()
+
+        assertEquals(0L, settings.installApprovedUntil)
+        assertFalse(settings.isInstallApproved(now))
+        assertEquals(listOf(id(45) to "failed"), acks())
+    }
+
+    @Test
     fun `an approve_install changed after signing opens nothing`() {
         var told = 0
         val e = SyncEngine(Backend(FakeHttp.BASE, "pk", http, { now }, settings), settings, actions, { now },
