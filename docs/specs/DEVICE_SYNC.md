@@ -90,7 +90,8 @@ after boot, after enrolment and after an `apply_rules` command. Each cycle, in t
    factory-reset setup. null means not reported.
 2. **Commands:** `GET /rest/v1/command?device_id=eq.<id>&status=eq.queued&order=created_at.asc` →
    for each: verify (section 4); if valid, run it and ack `done` (or `failed` if it ran but failed); if invalid
-   (bad signature, expired, unknown kind, bad payload) ack `failed` and record a tamper event. Ack:
+   (bad signature, expired, unknown kind, bad payload) ack `failed` and record a tamper event; a bad signature also
+   texts a tamper alert to the parent numbers (Android, SHARED_RULES 1.3), once per command. Ack:
    `POST /rest/v1/rpc/device_ack_command` `{"p_command_id": "...", "p_status": "done" | "failed"}`.
    A command id already run is never run again (keep the last 500 ids).
 3. **Rules:** fetch for the device's child and cache locally; use the cache when offline:

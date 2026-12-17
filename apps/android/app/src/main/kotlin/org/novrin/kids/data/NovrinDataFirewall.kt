@@ -205,6 +205,14 @@ object DataFirewall {
         return DataUsage.byPackage(bytesByUid(context, start, end), { pm.getPackagesForUid(it)?.toList() }, exempt)
     }
 
+    /** Mobile MB (10^6 bytes) used today (Africa/Lagos), every app counted; null when the phone will not say. For STATUS. */
+    fun mobileMbToday(context: Context): Long? = try {
+        val now = System.currentTimeMillis()
+        bytesByUid(context, DataUsage.startOfDay(now), now).values.sum() / 1_000_000L
+    } catch (e: RuntimeException) {
+        null
+    }
+
     /** Null when the usage query is refused: [DataFirewallPlan.blocked] then fails closed on limits. */
     private fun usageSnapshot(context: Context, exempt: Set<String>, now: Long): UsageSnapshot? = try {
         UsageSnapshot(

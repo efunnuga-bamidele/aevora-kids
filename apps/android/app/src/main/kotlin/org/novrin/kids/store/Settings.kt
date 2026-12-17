@@ -340,6 +340,41 @@ class Settings(private val store: KeyValueStore) {
         }
     }
 
+    // ---------- SMS status replies and tamper alerts (org.novrin.kids.sms) ----------
+
+    /** Epoch millis of recent STATUS replies, for [org.novrin.kids.sms.SmsLimits.replyAllowed]. */
+    var smsReplyTimes: List<Long>
+        get() = longList(SMS_REPLY_TIMES)
+        set(value) = store.put(SMS_REPLY_TIMES, value.joinToString(",").ifEmpty { null })
+
+    /** Epoch millis of wrong SMS codes in the current 10-minute window. */
+    var wrongCodeTimes: List<Long>
+        get() = longList(WRONG_CODE_TIMES)
+        set(value) = store.put(WRONG_CODE_TIMES, value.joinToString(",").ifEmpty { null })
+
+    /** Epoch millis until which every SMS code is refused after too many wrong ones; 0 when none. */
+    var codesPausedUntil: Long
+        get() = store.get(CODES_PAUSED_UNTIL)?.toLongOrNull() ?: 0L
+        set(value) = store.put(CODES_PAUSED_UNTIL, value.takeIf { it != 0L }?.toString())
+
+    /** Tamper alerts raised (kind, epoch millis), for their rate limit. */
+    var smsAlertLog: List<Pair<String, Long>>
+        get() = store.get(SMS_ALERT_LOG)?.split(',')?.mapNotNull { e ->
+            e.substringAfter('|').toLongOrNull()?.let { e.substringBefore('|') to it }
+        } ?: emptyList()
+        set(value) = store.put(SMS_ALERT_LOG, value.joinToString(",") { "${it.first}|${it.second}" }.ifEmpty { null })
+
+    /** Tamper alerts not yet sent, as (parent number, text), oldest first. */
+    var smsAlertQueue: List<Pair<String, String>>
+        get() = store.get(SMS_ALERT_QUEUE)?.lines()?.filter { it.contains('\t') }?.map { it.substringBefore('\t') to it.substringAfter('\t') }
+            ?: emptyList()
+        set(value) = store.put(
+            SMS_ALERT_QUEUE,
+            value.joinToString("\n") { "${it.first}\t${it.second.replace('\n', ' ').replace('\t', ' ')}" }.ifEmpty { null },
+        )
+
+    private fun longList(key: String) = store.get(key)?.split(',')?.mapNotNull { it.toLongOrNull() } ?: emptyList()
+
     private companion object {
         const val RELEASED = "released"
         const val LOCATION_TURNED_ON = "location_turned_on"
@@ -391,6 +426,11 @@ class Settings(private val store: KeyValueStore) {
         const val SAFE_BROWSING_SUSPENDED_UNTIL = "safe_browsing_suspended_until"
         const val SAFE_BROWSING_SUSPENDED_DIGEST = "safe_browsing_suspended_digest"
         const val PRIVATE_DNS_BROKEN_COUNT = "private_dns_broken_count"
+        const val SMS_REPLY_TIMES = "sms_reply_times"
+        const val WRONG_CODE_TIMES = "sms_wrong_code_times"
+        const val CODES_PAUSED_UNTIL = "sms_codes_paused_until"
+        const val SMS_ALERT_LOG = "sms_alert_log"
+        const val SMS_ALERT_QUEUE = "sms_alert_queue"
     }
 }
 
