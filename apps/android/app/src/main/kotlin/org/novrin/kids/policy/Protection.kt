@@ -17,7 +17,10 @@ enum class Protection(val restriction: String, val label: String) {
     CONFIG_DATE_TIME(UserManager.DISALLOW_CONFIG_DATE_TIME, "Date and time locked"),
     CONFIG_MOBILE_NETWORKS(UserManager.DISALLOW_CONFIG_MOBILE_NETWORKS, "Mobile network settings locked"),
     CONFIG_TETHERING(UserManager.DISALLOW_CONFIG_TETHERING, "Hotspot blocked"),
-    // TODO(slice: app approvals): app updates and approved installs must lift this briefly; Device Owner installs are blocked too.
+    /**
+     * A parent's `approve_install` lifts this for a time-boxed window (Settings.installApprovedUntil, PolicyManager).
+     * App updates and Device Owner installs are blocked too while it is on.
+     */
     INSTALL_APPS(UserManager.DISALLOW_INSTALL_APPS, "App installs blocked"),
     /** Installs from APK files (any source but the Play Store); set by the parent's `installs` control. API 29. */
     INSTALL_UNKNOWN_SOURCES(UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY, "Installs from files blocked"),
