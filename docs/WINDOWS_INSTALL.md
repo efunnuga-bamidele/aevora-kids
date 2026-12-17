@@ -178,18 +178,20 @@ Details:
   The rules, fun-time balance, keys and enrolment in `%ProgramData%\Novrin` are not touched. A tray that is open keeps
   running; the new tray starts at the next sign-in.
 - **If the PC restarts in the middle.** Just before the switch the updater writes
-  `%ProgramData%\Novrin\update\pending.json` (tag, previous service path and tray entry, time of the switch) and sets
-  the service's recovery to restart, restart, then run the previous program with `--roll-back`; keeping or rolling
-  back the new version removes the file and puts the usual recovery (restart three times) back. If the updater is
-  ended before that (a restart or power cut during the 2-minute check), the file stays: a new version that keeps
-  failing at start reaches the third failure and its recovery runs the previous program `--roll-back`; a new version
-  that does run finds the file and, 15 minutes after the switch (or at once if the clock moved back), starts the
-  previous program `--roll-back` itself. `--roll-back` does the same rollback as the updater and records the tag as
-  failed, so a good version interrupted this way is not installed again until a newer release. It only acts as SYSTEM
-  or an administrator, never while an updater runs (both hold the `Global\NovrinAgentUpdater` mutex), only for a
-  previous program that exists inside the install folder, and only while the service still points at the new
-  version; otherwise it removes the file, puts the usual recovery back and starts the service. A file left from an
-  update the service no longer runs is removed at the next start.
+  `%ProgramData%\Novrin\update\pending.json` (tag, previous service path and tray entry, time of the switch) and
+  creates the SYSTEM scheduled task `NovrinAgentRollBack`, which runs the previous program with `--roll-back` every
+  minute and 3 minutes after each boot (on battery too); keeping or rolling back the new version removes both. If the
+  updater is ended before that (a restart or power cut during the 2-minute check), they stay: once the service has
+  stopped (a new version that fails at start stops after the Service Control Manager's start timeout), or 15 minutes
+  after the switch (or at once if the clock moved back), `--roll-back` rolls back; a new version that does run also
+  starts the previous program `--roll-back` itself 15 minutes after the switch. The service's own recovery is not used
+  for this: Windows runs it only for a service that started and then failed, not for one whose process ends while
+  starting. `--roll-back` does the same rollback as the updater and records the tag as failed, so a good version
+  interrupted this way is not installed again until a newer release. It only acts as SYSTEM or an administrator, never
+  while an updater runs (both hold the `Global\NovrinAgentUpdater` mutex), only for a previous program that exists
+  inside the install folder, and only while the service still points at the new version; otherwise it removes the file
+  and the task and starts the service. A file left from an update the service no longer runs is removed at the next
+  start.
 - **Where to look.** Event Viewer, Windows Logs, Application, source `Novrin.Agent` (every step), and
   `%ProgramData%\Novrin\update\update.log` (the updater's steps).
 - **Versions.** Release builds carry the tag's version (`release.yml` passes `/p:Version`). Builds made any other way

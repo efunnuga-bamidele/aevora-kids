@@ -72,6 +72,12 @@ if (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) {
     if ($LASTEXITCODE -ne 0) { throw "sc.exe delete $ServiceName failed with exit code $LASTEXITCODE." }
 }
 
+# Left by an update that was never committed (the agent's Updater.CreateRollBackTask).
+if (Get-ScheduledTask -TaskName 'NovrinAgentRollBack' -ErrorAction SilentlyContinue) {
+    Write-Step 'Removing the NovrinAgentRollBack scheduled task'
+    Unregister-ScheduledTask -TaskName 'NovrinAgentRollBack' -Confirm:$false
+}
+
 Write-Step 'Removing the Safe Mode registration'
 foreach ($key in $SafeBootKeys) {
     if (Test-Path -LiteralPath $key) { Remove-Item -LiteralPath $key -Recurse -Force }

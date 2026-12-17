@@ -474,7 +474,8 @@ jobs:
 
           # 5. A restart of the PC mid-update: the updater is ended just after it switched the service to v9.9.10 (which
           # ends as soon as it starts), and the service is started again, as at boot. Nothing but the uncommitted switch
-          # (update\pending.json) and the service's recovery is left to roll it back.
+          # (update\pending.json) and the NovrinAgentRollBack scheduled task is left to roll it back. (The service's
+          # recovery is not used: Windows does not run it for a process that ends before it connects; 7000/7009 only.)
           $svcKey = 'HKLM:\SYSTEM\CurrentControlSet\Services\NovrinAgent'
           $v999Image = "`"$installDir\v9.9.9\agent\Novrin.Agent.exe`""
           Remove-Item -LiteralPath "$updateDir\update.log" -Force -ErrorAction SilentlyContinue
@@ -494,10 +495,12 @@ jobs:
           Stop-Process -Id $updater[0].ProcessId -Force -ErrorAction SilentlyContinue
           Check ($null -ne $switchedImage) "restart case: service switched to v9.9.10 ($switchedImage) before the updater was ended"
           Check (Test-Path "$updateDir\pending.json") 'restart case: pending.json left behind'
-          Write-Host "--- sc qfailure while pending ---"; & sc.exe qfailure NovrinAgent | ForEach-Object { Write-Host $_ }
+          Check ($null -ne (Get-ScheduledTask -TaskName 'NovrinAgentRollBack' -ErrorAction SilentlyContinue)) 'restart case: NovrinAgentRollBack task left behind'
           Write-Host "--- sc start ---"; & sc.exe start NovrinAgent | ForEach-Object { Write-Host $_ }
+          # The Service Control Manager waits up to its start timeout (120 s on the runner) for v9.9.10 to connect, the
+          # task runs each minute, and v9.9.9 reads the result 30 s after it starts.
           $done = $false
-          for ($i = 0; $i -lt 180 -and -not $done; $i++) {
+          for ($i = 0; $i -lt 360 -and -not $done; $i++) {
             Start-Sleep 1
             $now = Get-Service-Exe
             $state = if (Test-Path "$updateDir\state.json") { Get-Content "$updateDir\state.json" -Raw | ConvertFrom-Json }
@@ -516,7 +519,9 @@ jobs:
           Check ((Get-ItemProperty $svcKey).ImagePath -eq $v999Image) "restart case: ImagePath restored to v9.9.9 ($((Get-ItemProperty $svcKey).ImagePath))"
           Check ($now.State -eq 'Running' -and $now.Exe -eq "$installDir\v9.9.9\agent\Novrin.Agent.exe") "restart case: service $($now.State), process runs $($now.Exe)"
           Check (-not (Test-Path "$updateDir\pending.json")) 'restart case: pending.json removed'
-          Check ($qfailure -notmatch 'RUN PROCESS') 'restart case: usual recovery restored (no RUN PROCESS)'
+          Check ($qfailure -notmatch 'RUN PROCESS') 'restart case: usual recovery (no RUN PROCESS)'
+          Check ($null -eq (Get-ScheduledTask -TaskName 'NovrinAgentRollBack' -ErrorAction SilentlyContinue)) 'restart case: NovrinAgentRollBack task removed'
+          Check (Select-String -Path "$updateDir\update.log" -SimpleMatch 'v9.9.10 was switched to at' -Quiet) 'restart case: --roll-back rolled it back'
           $state = Get-Content "$updateDir\state.json" -Raw | ConvertFrom-Json
           Check ($state.FailedTag -eq 'v9.9.10') "restart case: state.json FailedTag $($state.FailedTag)"
           Check ((Get-Health).Version -eq '9.9.9') "restart case: health.json version $((Get-Health).Version)"

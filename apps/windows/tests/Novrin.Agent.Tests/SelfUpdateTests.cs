@@ -358,4 +358,15 @@ public sealed class SelfUpdateTests : IDisposable
         File.WriteAllText(inNew, "x");
         Assert.Null(RollBackProgram($"\"{inNew}\"", _dir, newDir));
     }
+
+    [Fact]
+    public void ShouldRollBackOnceStoppedOrPastTheGrace()
+    {
+        var at = new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero);
+        Assert.False(ShouldRollBack(false, at, at.AddMinutes(1)));                 // starting or running: may still be committed
+        Assert.True(ShouldRollBack(true, at, at.AddMinutes(1)));                   // ended while starting or running
+        Assert.True(ShouldRollBack(false, at, at + PendingGrace));                 // running, never committed
+        Assert.True(ShouldRollBack(false, at, at.AddMinutes(-1)));                 // the clock moved back
+        Assert.False(ShouldRollBack(false, at, at.AddMinutes(4), TimeSpan.FromMinutes(5)));
+    }
 }

@@ -1,5 +1,8 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.ServiceProcess;
+using System.Text;
+using System.Xml.Linq;
 using Microsoft.Extensions.Logging.EventLog;
 using Microsoft.Win32;
 using Novrin.Agent.Core;
@@ -23,8 +26,10 @@ public static class Updater
     public const string RollBackSwitch = "--roll-back";
     /// <summary>Held by the updater and by --roll-back for their whole run. Only SYSTEM and administrators can create a Global\ object.</summary>
     public const string MutexName = @"Global\NovrinAgentUpdater";
-    /// <summary>The service's usual recovery, as install.ps1 sets it: restart 5 s after each failure, count reset after a day.</summary>
-    private const string NormalActions = "restart/5000/restart/5000/restart/5000";
+    /// <summary>
+    /// The scheduled task that runs the previous program --roll-back while an update is pending (<see cref="CreateRollBackTask"/>).
+    /// </summary>
+    public const string RollBackTask = "NovrinAgentRollBack";
     public static readonly TimeSpan HealthTimeout = TimeSpan.FromMinutes(3);
     public static readonly TimeSpan HealthSoak = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan ServiceWait = TimeSpan.FromSeconds(60);
@@ -101,8 +106,8 @@ public static class Updater
         using (var key = Registry.LocalMachine.OpenSubKey(RunKey))
             oldTray = key?.GetValue(TrayValue) as string;
         if (oldImage.Length == 0) return Refuse("cannot read the service's program path");
-        // The program the service's recovery runs with --roll-back if the new version keeps failing before this
-        // updater commits it (after a restart of the PC, for example).
+        // The program the scheduled task runs with --roll-back if the new version stops before this updater commits it
+        // (after a restart of the PC, for example).
         if (SelfUpdate.RollBackProgram(oldImage, root, staged.Dir) is not { } oldExe) return Refuse($"the service's program {oldImage} is not an existing program in {root}");
         Log(LogLevel.Information, $"applying {plan.Tag}: {oldImage} -> \"{staged.AgentExe}\"");
 
@@ -111,9 +116,9 @@ public static class Updater
         {
             // A previous version that does not stop within a minute has its process ended, as in a rollback.
             StopOrEnd(svc, Log);
-            // Until the commit: a marker, and a recovery whose third failure runs the previous program --roll-back.
+            // Until the commit: a marker, and a task that runs the previous program --roll-back each minute and at boot.
             UpdatePaths.Write(UpdatePaths.Pending, new SelfUpdate.Pending(plan.Tag, oldImage, oldTray, DateTimeOffset.UtcNow));
-            SetFailureActions($"\"{oldExe}\" {RollBackSwitch}");
+            CreateRollBackTask(oldExe);
             SetImage(svc, $"\"{staged.AgentExe}\"");
             switched = true;
             SetTray($"\"{staged.TrayExe}\"");
@@ -220,11 +225,12 @@ public static class Updater
     }
 
     /// <summary>
-    /// "Novrin.Agent.exe --roll-back", run as SYSTEM by the service's recovery (the third failure in a row while an
-    /// update is pending) or started by a new version whose switch was not committed in time
-    /// (<see cref="SelfUpdate.OnPending"/>). With update\pending.json for a switch the service still points at, and the
-    /// updater not running: the same <see cref="RollBack"/> as the updater's, and the tag recorded as failed. Without
-    /// one: the usual recovery is put back and the service started. Anyone but SYSTEM or an administrator: nothing.
+    /// "Novrin.Agent.exe --roll-back", run as SYSTEM by the <see cref="RollBackTask"/> scheduled task while an update is
+    /// pending, or started by a new version whose switch was not committed in time (<see cref="SelfUpdate.OnPending"/>).
+    /// With update\pending.json for a switch the service still points at, the updater not running, and the service
+    /// stopped or the switch <see cref="SelfUpdate.PendingGrace"/> old (<see cref="SelfUpdate.ShouldRollBack"/>): the same
+    /// <see cref="RollBack"/> as the updater's, and the tag recorded as failed; before that, nothing (it may still be
+    /// committed). Without one: the task is removed and the service started. Anyone but SYSTEM or an administrator: nothing.
     /// </summary>
     public static int RollBackPending()
     {
@@ -242,11 +248,14 @@ public static class Updater
             if (pending is null || newDir is null || SelfUpdate.RollBackProgram(pending.OldImage, root, newDir) is null
                 || !SelfUpdate.IsInside(SelfUpdate.ImageExe(ReadImage()), newDir))
             {
-                Log(LogLevel.Information, $"{RollBackSwitch}: no uncommitted update to undo; usual recovery restored, service started");
+                Log(LogLevel.Information, $"{RollBackSwitch}: no uncommitted update to undo; scheduled task removed, service started");
                 ClearPending(Log);
                 StartAgain(svc);
                 return 0;
             }
+            svc.Refresh();
+            if (!SelfUpdate.ShouldRollBack(svc.Status == ServiceControllerStatus.Stopped, pending.SwitchedAt, DateTimeOffset.UtcNow))
+                return 0;   // still starting, or running within its grace: it may yet be committed
             var why = $"{pending.Tag} was switched to at {pending.SwitchedAt:u} and never committed";
             Log(LogLevel.Error, $"{why}; rolling back to {pending.OldImage}");
             RollBack(svc, pending.Tag, pending.OldImage, pending.OldTray, newDir, Log);
@@ -258,22 +267,48 @@ public static class Updater
     }
 
     /// <summary>
-    /// No longer pending: the marker is removed (first: it is the commit) and the usual recovery put back. A failure is
-    /// only logged; a --roll-back the old recovery still runs without a marker does the same.
+    /// No longer pending: the marker is removed (first: it is the commit), then the scheduled task. A failure is only
+    /// logged; a --roll-back the task still runs without a marker does the same.
     /// </summary>
     public static void ClearPending(Action<LogLevel, string> log)
     {
         try { File.Delete(UpdatePaths.Pending); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log(LogLevel.Error, $"could not delete {UpdatePaths.Pending}: {ex.Message}"); }
-        try { SetFailureActions(null); }
-        catch (Exception ex) { log(LogLevel.Error, $"usual service recovery not restored: {ex.Message}"); }
+        try { RunSystemTool("schtasks.exe", "/Query", "/TN", RollBackTask); }
+        catch (InvalidOperationException) { return; }   // none
+        try { RunSystemTool("schtasks.exe", "/Delete", "/TN", RollBackTask, "/F"); }
+        catch (Exception ex) { log(LogLevel.Error, $"scheduled task {RollBackTask} not removed: {ex.Message}"); }
     }
 
-    /// <summary>The usual recovery (null), or restart, restart, then run <paramref name="rollBackCommand"/>.</summary>
-    private static void SetFailureActions(string? rollBackCommand)
+    /// <summary>
+    /// A SYSTEM task that runs "<paramref name="oldExe"/> --roll-back" every minute and 3 min after each boot, on battery
+    /// too. The service's own recovery is no use here: the Service Control Manager runs it only for a service that
+    /// connected to it and then failed, never for one whose process ends while starting (CI's e2e test shows 7000/7009,
+    /// no recovery). --roll-back acts only once the service has stopped or the switch is <see cref="SelfUpdate.PendingGrace"/> old.
+    /// </summary>
+    private static void CreateRollBackTask(string oldExe)
     {
-        if (rollBackCommand is null) Sc("failure", AgentHost.ServiceName, "reset=", "86400", "actions=", NormalActions);
-        else Sc("failure", AgentHost.ServiceName, "reset=", "86400", "actions=", "restart/5000/restart/5000/run/5000", "command=", rollBackCommand);
+        XNamespace t = "http://schemas.microsoft.com/windows/2004/02/mit/task";
+        var doc = new XDocument(new XElement(t + "Task", new XAttribute("version", "1.2"),
+            new XElement(t + "Triggers",
+                new XElement(t + "BootTrigger", new XElement(t + "Delay", "PT3M")),
+                new XElement(t + "TimeTrigger",
+                    new XElement(t + "Repetition", new XElement(t + "Interval", "PT1M")),
+                    new XElement(t + "StartBoundary", DateTime.Now.ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture)))),
+            new XElement(t + "Principals", new XElement(t + "Principal", new XAttribute("id", "System"),
+                new XElement(t + "UserId", "S-1-5-18"), new XElement(t + "RunLevel", "HighestAvailable"))),
+            new XElement(t + "Settings",
+                new XElement(t + "MultipleInstancesPolicy", "IgnoreNew"),
+                new XElement(t + "DisallowStartIfOnBatteries", "false"),
+                new XElement(t + "StopIfGoingOnBatteries", "false"),
+                new XElement(t + "StartWhenAvailable", "true"),
+                new XElement(t + "ExecutionTimeLimit", "PT1H")),
+            new XElement(t + "Actions", new XAttribute("Context", "System"),
+                new XElement(t + "Exec", new XElement(t + "Command", oldExe), new XElement(t + "Arguments", RollBackSwitch)))));
+        var xml = Path.Combine(UpdatePaths.Dir, "rollback-task.xml");
+        using (var w = new StreamWriter(xml, false, Encoding.Unicode)) doc.Save(w);
+        try { RunSystemTool("schtasks.exe", "/Create", "/TN", RollBackTask, "/XML", xml, "/F"); }
+        finally { File.Delete(xml); }
     }
 
     private static string ReadImage()
@@ -332,17 +367,18 @@ public static class Updater
     }
 
     /// <summary>sc.exe config: the Service Control Manager reads its own copy of the path, not the registry.</summary>
-    private static void SetImage(ServiceController svc, string image) => Sc("config", svc.ServiceName, "binPath=", image);
+    private static void SetImage(ServiceController svc, string image) => RunSystemTool("sc.exe", "config", svc.ServiceName, "binPath=", image);
 
-    private static void Sc(params string[] args)
+    private static void RunSystemTool(string tool, params string[] args)
     {
-        // By full path: never an sc.exe found first in the current folder or on PATH.
-        var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "sc.exe")) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
+        // By full path: never a tool found first in the current folder or on PATH.
+        var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, tool)) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (var a in args) psi.ArgumentList.Add(a);
         using var p = Process.Start(psi)!;
+        var error = p.StandardError.ReadToEndAsync();
         var output = p.StandardOutput.ReadToEnd();
         p.WaitForExit();
-        if (p.ExitCode != 0) throw new InvalidOperationException($"sc.exe {args[0]} {args[1]} failed ({p.ExitCode}): {output.Trim()}");
+        if (p.ExitCode != 0) throw new InvalidOperationException($"{tool} {args[0]} {args[1]} failed ({p.ExitCode}): {(output + error.Result).Trim()}");
     }
 
     private static void SetTray(string value)

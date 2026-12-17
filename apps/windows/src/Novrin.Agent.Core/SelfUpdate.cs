@@ -288,6 +288,14 @@ public static partial class SelfUpdate
     }
 
     /// <summary>
+    /// Whether --roll-back undoes an uncommitted switch the service still points at: when the service has stopped (the
+    /// new version ended while starting or running), or the switch is <paramref name="grace"/> old, or the clock moved
+    /// back. Not while it starts or runs within its grace: its updater, or the new version itself, may still commit it.
+    /// </summary>
+    public static bool ShouldRollBack(bool serviceStopped, DateTimeOffset switchedAt, DateTimeOffset now, TimeSpan? grace = null)
+        => serviceStopped || now < switchedAt || now - switchedAt >= (grace ?? PendingGrace);
+
+    /// <summary>
     /// The previous program to roll back to, from its service image path: only one that exists inside the install root
     /// and not in the new version's folder; null otherwise.
     /// </summary>
