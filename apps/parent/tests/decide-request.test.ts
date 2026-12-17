@@ -28,7 +28,8 @@ const tryPhones = (skip: readonly string[]) => {
 };
 vi.mock("@/lib/issue-command", () => ({
   issueToActiveDevices: async (...a: unknown[]) => (issue(...a), tryPhones([]).ok),
-  issueToActiveDevicesExcept: async (...a: unknown[]) => (issue(...a), tryPhones(a[4] as string[])),
+  // With a platform (approve_install: Android only) and no such phone, the real helper reports `none`.
+  issueToActiveDevicesExcept: async (...a: unknown[]) => (issue(...a), a[5] && phones.length === 0 ? { ok: true, sent: [], none: true } : tryPhones(a[4] as string[])),
 }));
 
 const { decideRequest } = await import("@/app/(app)/requests/actions");
@@ -82,5 +83,24 @@ describe("decideRequest", () => {
     await expect(decideRequest(form())).rejects.toThrow("REDIRECT /requests?notice=approved");
     expect(sends).toEqual([]);
     expect(updates).toHaveLength(1);
+  });
+
+  it("approving an app install sends approve_install to the child's Android phones only", async () => {
+    decided = { child_id: "c1", kind: "install_app", detail: { app_name: "Duolingo", package: "com.duolingo" } };
+    await expect(decideRequest(form())).rejects.toThrow("REDIRECT /requests?notice=approved");
+    expect(issue.mock.calls[0]).toEqual([supabase, ["c1"], "approve_install", { app_name: "Duolingo", minutes: 60, package: "com.duolingo" }, [], "android"]);
+    expect(updates).toHaveLength(1);
+  });
+
+  it("an app install approved for a child with no phone stays approved, and says so", async () => {
+    phones = [];
+    decided = { child_id: "c1", kind: "install_app", detail: { app_name: "Duolingo" } };
+    await expect(decideRequest(form())).rejects.toThrow("REDIRECT /requests?notice=approved_no_phone");
+    expect(updates).toHaveLength(1);
+  });
+
+  it("other approvals still go to every active device", async () => {
+    await expect(decideRequest(form())).rejects.toThrow("REDIRECT /requests?notice=approved");
+    expect(issue.mock.calls[0][5]).toBeUndefined();
   });
 });

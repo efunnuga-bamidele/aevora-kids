@@ -26,8 +26,24 @@ describe("approvalCommand", () => {
     expect(approvalCommand("more_data", { mb: 5000 })?.input).toEqual({ mode: "add", mb: 2048 });
   });
 
+  it("install_app approves the named app for 60 minutes, with its package only when it is a valid one", () => {
+    expect(approvalCommand("install_app", { app_name: "Duolingo", package: "com.duolingo" }))
+      .toEqual({ kind: "approve_install", input: { app_name: "Duolingo", minutes: 60, package: "com.duolingo" } });
+    expect(approvalCommand("install_app", { app_name: " Duolingo " })).toEqual({ kind: "approve_install", input: { app_name: "Duolingo", minutes: 60 } });
+    for (const pkg of ["duolingo", "1com.x", "com..x", "com.x;rm", "", 42, null, "a." + "b".repeat(254)])
+      expect(approvalCommand("install_app", { app_name: "Duolingo", package: pkg })?.input).toStrictEqual({ app_name: "Duolingo", minutes: 60 });
+  });
+
+  it("install_app keeps the name inside what the phone accepts, and needs one", () => {
+    expect(approvalCommand("install_app", { app_name: "Duo\nlingo\u007f" })?.input).toEqual({ app_name: "Duo lingo", minutes: 60 });
+    expect((approvalCommand("install_app", { app_name: "a".repeat(150) })?.input as { app_name: string }).app_name).toHaveLength(100);
+    // Never cuts an emoji in half.
+    expect((approvalCommand("install_app", { app_name: "a".repeat(99) + "😀" })?.input as { app_name: string }).app_name).toBe("a".repeat(99));
+    for (const d of [{}, { app_name: "  " }, { app_name: 7 }, { app: "Duolingo" }, null]) expect(approvalCommand("install_app", d)).toBeNull();
+  });
+
   it("other kinds need no command", () => {
-    for (const k of ["install_app", "skip_topic", "reply_whatsapp"]) expect(approvalCommand(k, {})).toBeNull();
+    for (const k of ["skip_topic", "reply_whatsapp"]) expect(approvalCommand(k, {})).toBeNull();
   });
 });
 
@@ -44,6 +60,7 @@ describe("request wording", () => {
     expect(describeDetail("more_time", { minutes: 500 })).toBe("240 minutes");
     expect(describeDetail("more_data", { mb: 9000 })).toBe("2048 MB");
     expect(describeDetail("install_app", { app_name: "Duolingo" })).toBe("Duolingo");
+    expect(describeDetail("install_app", { app_name: "Duolingo", package: "com.duolingo" })).toBe("Duolingo");
     expect(describeDetail("skip_topic", { topic_title: "Fractions" })).toBe("Fractions");
     expect(describeDetail("reply_whatsapp", { contact: "Aunty Bisi" })).toBe("to Aunty Bisi");
   });
@@ -109,11 +126,67 @@ describe("issueToActiveDevices", () => {
   });
 });
 
+describe("approve_install to Android phones only", () => {
+  // A small in-memory Supabase: device rows filtered by eq/in, the shared vectors' command key, and captured inserts.
+  const keyHex = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+  const devices = [
+    { id: "dev-phone", child_id: "c1", owner_status: "active", platform: "android" },
+    { id: "dev-laptop", child_id: "c1", owner_status: "active", platform: "windows" },
+    { id: "dev-old-phone", child_id: "c1", owner_status: "removed", platform: "android" },
+  ];
+  const fakeDb = (rows: Record<string, string>[]) => {
+    const inserted: Record<string, unknown>[] = [];
+    const query = (filters: [string, unknown][]) => {
+      const q = {
+        in: (c: string, v: string[]) => query([...filters, [c, (x: string) => v.includes(x)]]),
+        eq: (c: string, v: string) => query([...filters, [c, (x: string) => x === v]]),
+        then: (resolve: (r: unknown) => void) =>
+          resolve({ data: rows.filter((r) => filters.every(([c, f]) => (f as (x: string) => boolean)(r[c]))).map((r) => ({ id: r.id })), error: null }),
+      };
+      return q;
+    };
+    const client = {
+      from: (t: string) => t === "device" ? { select: () => query([]) }
+        : t === "device_secret" ? { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { command_key: "\\x" + keyHex }, error: null }) }) }) }
+        : { insert: async (row: Record<string, unknown>) => { inserted.push(row); return { error: null }; } },
+    } as never;
+    return { client, inserted };
+  };
+  const input = { app_name: "Duolingo", minutes: 60, package: "com.duolingo" };
+
+  it("skips the Windows laptop and signs a command the phone's check accepts", async () => {
+    const { client, inserted } = fakeDb(devices);
+    await expect(issueToActiveDevicesExcept(client, ["c1"], "approve_install", input, [], "android")).resolves.toEqual({ ok: true, sent: ["dev-phone"] });
+    expect(inserted.map((r) => r.device_id)).toEqual(["dev-phone"]);
+    const cmd = inserted[0] as { id: string; device_id: string; kind: string; payload: Record<string, unknown>; signature: string };
+    expect(cmd.kind).toBe("approve_install");
+    expect(Object.keys(cmd.payload).sort()).toEqual(["app_name", "expires_at", "minutes", "package"]);
+    expect(cmd.payload).toMatchObject(input);
+    // The phone recomputes HMAC-SHA256 over the same canonical message (Commands.kt mirrors rules.mjs here).
+    expect(cmd.signature).toBe(commandSignature(Buffer.from(keyHex, "hex"), cmd as never));
+    expect(cmd.signature).not.toBe(commandSignature(Buffer.from(keyHex, "hex"), { ...cmd, payload: { ...cmd.payload, minutes: 240 } } as never));
+  });
+
+  it("says when the child has no active phone, and sends nothing", async () => {
+    const { client, inserted } = fakeDb(devices.filter((d) => d.platform !== "android" || d.owner_status !== "active"));
+    await expect(issueToActiveDevicesExcept(client, ["c1"], "approve_install", input, [], "android")).resolves.toEqual({ ok: true, sent: [], none: true });
+    expect(inserted).toEqual([]);
+  });
+
+  it("refuses a payload the phone would refuse", async () => {
+    const { client, inserted } = fakeDb(devices);
+    await expect(issueToActiveDevicesExcept(client, ["c1"], "approve_install", { ...input, package: "duolingo" }, [], "android"))
+      .resolves.toEqual({ ok: false, sent: [] });
+    expect(inserted).toEqual([]);
+  });
+});
+
 describe("notices", () => {
   it("maps codes to messages, with the offline wording", () => {
     expect(noticeFor(changed("approved", false))).toEqual({ text: "Approved — devices will be updated when connected.", error: false });
     expect(noticeFor(changed("saved", true))).toEqual({ text: "Saved.", error: false });
     expect(noticeFor("error")?.error).toBe(true);
+    expect(noticeFor("approved_no_phone")).toEqual({ text: "Approved, but your child has no phone set up with Novrin to send it to.", error: false });
     expect(noticeFor("constructor")).toBeNull();
     expect(noticeFor(undefined)).toBeNull();
   });

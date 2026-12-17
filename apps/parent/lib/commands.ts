@@ -4,7 +4,7 @@
 import "server-only";
 import crypto from "node:crypto";
 
-export const COMMAND_KINDS = ["lock", "unlock", "bedtime", "bonus", "data", "apply_rules", "status", "setup_mode", "release", "locate"] as const;
+export const COMMAND_KINDS = ["lock", "unlock", "bedtime", "bonus", "data", "apply_rules", "status", "setup_mode", "release", "locate", "approve_install"] as const;
 export type CommandKind = (typeof COMMAND_KINDS)[number];
 export type PayloadValue = string | number | boolean;
 export type Payload = Record<string, PayloadValue>;
@@ -42,6 +42,12 @@ export type PayloadResult = { ok: true; payload: Payload } | { ok: false; error:
 
 const isKind = (k: string): k is CommandKind => (COMMAND_KINDS as readonly string[]).includes(k);
 
+/** An Android package name, as the phone checks it (DEVICE_SYNC.md section 4, approve_install). */
+export const isPackageName = (s: string) => s.length <= 255 && /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z0-9_]+)+$/.test(s);
+
+/** The app a child named, as the phone checks it: 1-100 characters, not blank, no control characters. */
+const isAppName = (s: string) => s.length >= 1 && s.length <= 100 && !/^\s*$/.test(s) && ![...s].some((c) => c < " " || c === "\u007f");
+
 /** Whole number from a form field, or NaN. */
 function int(s: string | undefined): number {
   const t = (s ?? "").trim();
@@ -51,7 +57,8 @@ function int(s: string | undefined): number {
 /**
  * The payload for a command from the parent's form fields, with expires_at = now + 24 h.
  * Fields: bedtime `on` ("true"|"false"); bonus `minutes` (1-240); data `mode` (on|off|add) and `mb` (1-2048, add only);
- * setup_mode `minutes` (0-240, 0 ends setup mode now). lock, unlock, apply_rules, status, release and locate take no fields:
+ * setup_mode `minutes` (0-240, 0 ends setup mode now); approve_install `app_name` (1-100 characters), `minutes` (1-240) and
+ * optional `package` (an Android package name; Android only, the phone lifts its install block for that long). lock, unlock, apply_rules, status, release and locate take no fields:
  * their payload is only expires_at (release must carry no other key, or the phone refuses it).
  */
 export function buildPayload(kind: string, input: Record<string, string | undefined>, now: Date): PayloadResult {
@@ -77,6 +84,16 @@ export function buildPayload(kind: string, input: Record<string, string | undefi
       const mb = int(input.mb);
       if (!(mb >= 1 && mb <= 2048)) return { ok: false, error: "Extra data must be 1 to 2048 MB." };
       return { ok: true, payload: { mode: "add", mb, expires_at } };
+    }
+    case "approve_install": {
+      const app_name = input.app_name ?? "";
+      if (!isAppName(app_name)) return { ok: false, error: "The app name must be 1 to 100 characters." };
+      const minutes = int(input.minutes);
+      if (!(minutes >= 1 && minutes <= 240)) return { ok: false, error: "The install window must be 1 to 240 minutes." };
+      const pkg = input.package;
+      if (pkg === undefined) return { ok: true, payload: { app_name, minutes, expires_at } };
+      if (!isPackageName(pkg)) return { ok: false, error: "That is not an Android app id." };
+      return { ok: true, payload: { app_name, minutes, package: pkg, expires_at } };
     }
     default:
       return { ok: true, payload: { expires_at } };

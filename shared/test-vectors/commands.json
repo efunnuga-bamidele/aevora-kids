@@ -1,5 +1,5 @@
 {
-  "description": "DEVICE_SYNC.md section 4. Key is hex; signatures for cases 2, 5, 6 (setup_mode 60) and 8 (release) were cross-checked with openssl.",
+  "description": "DEVICE_SYNC.md section 4. Key is hex; signatures for cases 2, 5, 6 (setup_mode 60), 8 (release) and 9 (approve_install) were cross-checked with openssl.",
   "command_key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
   "sign": [
     {
@@ -113,6 +113,22 @@
       },
       "canonical_payload": "{\"expires_at\":\"2027-03-10T18:00:00Z\"}",
       "signature": "4e58c79b6a0eb76a7d4e8209495eb5f3450659b15271fa6ab1e88b52f5e29455"
+    },
+    {
+      "command": {
+        "id": "0b9a6f62-1111-4a2b-8c3d-000000000030",
+        "device_id": "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f",
+        "kind": "approve_install",
+        "payload": {
+          "app_name": "Duolingo",
+          "minutes": 60,
+          "package": "com.duolingo",
+          "expires_at": "2027-03-10T18:00:00Z"
+        },
+        "signature": "d2ce2b0d419f0ce4acdf0c632fbf948e818d0a7eb90825dfb397e6b24092ff73"
+      },
+      "canonical_payload": "{\"app_name\":\"Duolingo\",\"expires_at\":\"2027-03-10T18:00:00Z\",\"minutes\":60,\"package\":\"com.duolingo\"}",
+      "signature": "d2ce2b0d419f0ce4acdf0c632fbf948e818d0a7eb90825dfb397e6b24092ff73"
     }
   ],
   "verify": [

@@ -68,7 +68,16 @@ describe("buildPayload", () => {
   });
   it("refuses unknown kinds", () => {
     bad("wipe");
+  });
+  it("approve_install needs an app name and 1-240 minutes; a package must be an Android package name", () => {
+    expect(ok("approve_install", { app_name: "Duolingo", minutes: "60" })).toStrictEqual({ app_name: "Duolingo", minutes: 60, expires_at: exp });
+    expect(ok("approve_install", { app_name: "Duolingo", minutes: "60", package: "com.duolingo" }))
+      .toStrictEqual({ app_name: "Duolingo", minutes: 60, package: "com.duolingo", expires_at: exp });
+    expect(ok("approve_install", { app_name: "a".repeat(100), minutes: "240" }).minutes).toBe(240);
     bad("approve_install");
+    for (const app_name of ["", "  ", "a".repeat(101), "Duo\nlingo", "Duo\u007f"]) bad("approve_install", { app_name, minutes: "60" });
+    for (const minutes of ["0", "241", "1.5", ""]) bad("approve_install", { app_name: "Duolingo", minutes });
+    for (const pkg of ["duolingo", "", "1com.x", "com.x-y", "a." + "b".repeat(254)]) bad("approve_install", { app_name: "Duolingo", minutes: "60", package: pkg });
   });
   it("a built payload signs and matches the canonical form", () => {
     const cmd = { id: "0b9a6f62-1111-4a2b-8c3d-000000000002", device_id: "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f", kind: "bonus",
@@ -93,6 +102,16 @@ describe("release payload", () => {
     const built = buildPayload("release", { minutes: "5", on: "true", mode: "on", mb: "50" }, new Date("2027-03-09T18:00:00Z"));
     if (!built.ok) throw new Error(built.error);
     expect(built.payload).toStrictEqual({ expires_at: "2027-03-10T18:00:00Z" });
+    expect(signCommand(key, { ...v.command, payload: built.payload })).toBe(v.signature);
+  });
+});
+
+describe("approve_install payload", () => {
+  it("built for Duolingo, signs to the shared vector", () => {
+    const v = vectors.sign.find((s) => s.command.kind === "approve_install")!;
+    const built = buildPayload("approve_install", { app_name: "Duolingo", minutes: "60", package: "com.duolingo" }, new Date("2027-03-09T18:00:00Z"));
+    if (!built.ok) throw new Error(built.error);
+    expect(built.payload).toStrictEqual(v.command.payload);
     expect(signCommand(key, { ...v.command, payload: built.payload })).toBe(v.signature);
   });
 });

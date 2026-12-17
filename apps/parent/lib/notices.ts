@@ -3,7 +3,8 @@
 const NOTICES: Record<string, { text: string; error?: boolean }> = {
   approved: { text: "Approved." },
   approved_offline: { text: "Approved — devices will be updated when connected." },
-  send_failed: { text: "Could not send the extra time or data to the devices, so the request is still waiting. Please try again.", error: true },
+  approved_no_phone: { text: "Approved, but your child has no phone set up with Novrin to send it to." },
+  send_failed: { text: "Could not send the approval to the devices, so the request is still waiting. Please try again.", error: true },
   denied: { text: "Denied." },
   already: { text: "That request was already decided." },
   saved: { text: "Saved." },

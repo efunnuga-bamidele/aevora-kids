@@ -188,6 +188,9 @@ The device compares signatures in constant time. `id` and `device_id` are lowerc
 
 - `command` insert with signature (section 4).
 - `request` decide: `status`, `decided_by`, `decided_at`; approving `more_time` also issues a `bonus` command to
-  each active device of that child; approving `more_data` issues a `data add` command.
+  each active device of that child; approving `more_data` issues a `data add` command; approving `install_app` issues
+  an `approve_install` command (`app_name` from the request, `minutes` 60, `package` only when the request has a valid
+  one) to each active Android device of that child only, and with none the approval still stands and the parent is
+  told there is no phone to send it to.
 - `data_rule`, `rule_set`, `parent_number`, `approved_contact` edits; after an edit, an `apply_rules` command to each
   active device of the child.

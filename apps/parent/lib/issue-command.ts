@@ -6,7 +6,7 @@ import type { Json } from "@/lib/database.types";
 type Client = Awaited<ReturnType<typeof requireParent>>["supabase"];
 
 /** Command kinds and payloads from docs/specs/DEVICE_SYNC.md section 4 (expires_at is added when issuing). */
-export type CommandKind = "lock" | "unlock" | "bedtime" | "bonus" | "data" | "apply_rules" | "status" | "setup_mode" | "release" | "locate";
+export type CommandKind = "lock" | "unlock" | "bedtime" | "bonus" | "data" | "apply_rules" | "status" | "setup_mode" | "release" | "locate" | "approve_install";
 export type CommandInput = Record<string, string | number | boolean>;
 
 /** Signs and queues one command for one device (DEVICE_SYNC.md section 4). Throws if it cannot. */
@@ -31,16 +31,19 @@ export async function issueToActiveDevices(supabase: Client, childIds: string[],
 }
 
 /**
- * Like issueToActiveDevices, but skips the devices in `skip`. `ok` is true if every device it tried got the command
- * (or none was left), `sent` lists the ones that did; never throws.
+ * Like issueToActiveDevices, but skips the devices in `skip`, and with `platform` only sends to devices of that kind
+ * (e.g. approve_install, which only Android runs). `ok` is true if every device it tried got the command (or none was
+ * left), `sent` lists the ones that did; `none` is set when the child has no such active device at all. Never throws.
  */
 export async function issueToActiveDevicesExcept(
-  supabase: Client, childIds: string[], kind: CommandKind, input: CommandInput, skip: readonly string[],
-): Promise<{ ok: boolean; sent: string[] }> {
+  supabase: Client, childIds: string[], kind: CommandKind, input: CommandInput, skip: readonly string[], platform?: "android",
+): Promise<{ ok: boolean; sent: string[]; none?: true }> {
   if (childIds.length === 0) return { ok: true, sent: [] };
   try {
-    const { data, error } = await supabase.from("device").select("id").in("child_id", childIds).eq("owner_status", "active");
+    const active = supabase.from("device").select("id").in("child_id", childIds).eq("owner_status", "active");
+    const { data, error } = await (platform ? active.eq("platform", platform) : active);
     if (error) return { ok: false, sent: [] };
+    if (platform && data.length === 0) return { ok: true, sent: [], none: true };
     const todo = data.filter((d) => !skip.includes(d.id));
     const results = await Promise.allSettled(todo.map((d) => issueCommand(supabase, d.id, kind, input)));
     return { ok: results.every((r) => r.status === "fulfilled"), sent: todo.filter((_, i) => results[i].status === "fulfilled").map((d) => d.id) };
