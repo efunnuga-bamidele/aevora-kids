@@ -1,8 +1,9 @@
 "use client";
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { toCanvas } from "qrcode";
-import { addDevice, deletePendingDevice, renewCode, type CodeState } from "@/app/(app)/devices/actions";
-import { countdown, formatEnrolCode, windowsUserName } from "@/lib/devices";
+import { addDevice, deletePendingDevice, enrolStatus, renewCode, type CodeState } from "@/app/(app)/devices/actions";
+import { OFFLINE_TEXT, expiresIn, formatEnrolCode, windowsInstallLine, windowsUserName } from "@/lib/devices";
 
 /** Re-renders every `ms` with the current time. */
 function useNow(ms: number) {
@@ -14,9 +15,27 @@ function useNow(ms: number) {
   return now;
 }
 
+/** A fresh code for a pending device; a lost connection becomes a plain message instead of an error page. */
+async function newCode(deviceId: string): Promise<CodeState> {
+  try {
+    return (await renewCode(deviceId)) ?? {};
+  } catch {
+    return { error: OFFLINE_TEXT };
+  }
+}
+
+/** addDevice, with a lost connection turned into a plain message instead of an error page. */
+async function addDeviceSafely(prev: CodeState, form: FormData): Promise<CodeState> {
+  try {
+    return (await addDevice(prev, form)) ?? prev;
+  } catch {
+    return { error: OFFLINE_TEXT };
+  }
+}
+
 /** The "Add a device" form; after a successful submit it shows the code. Give `child` to preset the child (no picker), else `kids` for a picker. */
 export function AddDevice({ kids = [], child }: { kids?: { id: string; name: string }[]; child?: { id: string; name: string } }) {
-  const [state, formAction, pending] = useActionState(addDevice, {});
+  const [state, formAction, pending] = useActionState(addDeviceSafely, {});
   const [open, setOpen] = useState(false);
   const [dismissed, setDismissed] = useState<string>();
   if (state.code && state.deviceId !== dismissed)
@@ -41,49 +60,57 @@ export function AddDevice({ kids = [], child }: { kids?: { id: string; name: str
       </fieldset>
       {state.error && <p className="error">{state.error}</p>}
       <div className="btns">
-        <button className="btn" disabled={pending}>{pending ? "Creating code…" : "Get set-up code"}</button>
+        <button className="btn" disabled={pending}>{pending ? "Making a code…" : "Get set-up code"}</button>
         <button type="button" className="btn secondary" onClick={() => setOpen(false)}>Cancel</button>
       </div>
     </form>
   );
 }
 
-/** "New code" for a device that is still waiting to be set up. */
+/** "Get a new code" for a device that is still waiting to be set up. */
 export function NewCodeButton({ deviceId }: { deviceId: string }) {
   const [state, setState] = useState<CodeState>({});
   const [pending, start] = useTransition();
   if (state.code) return <EnrolCode key={state.code} initial={state} onDone={() => setState({})} />;
   return (
     <>
-      <button className="btn secondary" disabled={pending} onClick={() => start(async () => setState(await renewCode(deviceId)))}>
-        {pending ? "Creating code…" : "New code"}
+      <button className="btn secondary" disabled={pending} onClick={() => start(async () => setState(await newCode(deviceId)))}>
+        {pending ? "Making a code…" : "Get a new code"}
       </button>
       {state.error && <p className="error">{state.error}</p>}
     </>
   );
 }
 
-/** Deletes a device that was never set up. Asks in the page first (Novrin Parent's WebView shows no dialogs). */
-export function DeletePendingButton({ deviceId }: { deviceId: string }) {
+/**
+ * Cancels the setup of a device that was never set up (deletes it). Asks in the page first (Novrin Parent's WebView
+ * shows no dialogs). Give `childId` to come back to that child's page afterwards instead of the Devices list.
+ */
+export function DeletePendingButton({ deviceId, childId }: { deviceId: string; childId?: string }) {
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string>();
   const [pending, start] = useTransition();
   const remove = () => start(async () => {
-    const r = await deletePendingDevice(deviceId);  // on success the server redirects to the Devices list
+    let r: { error?: string } | undefined;
+    try {
+      r = await deletePendingDevice(deviceId, childId);  // on success the server redirects
+    } catch {
+      r = { error: OFFLINE_TEXT };
+    }
     if (r?.error) { setError(r.error); setAsking(false); }
   });
   return (
     <>
       {asking ? (
         <div className="confirm">
-          <p>Delete this device? It was never set up, so nothing changes on any phone or laptop. Its setup code stops working.</p>
+          <p>Cancel this setup? Nothing changes on any phone or laptop, and its setup code stops working.</p>
           <div className="btns">
-            <button className="btn danger" disabled={pending} onClick={remove}>{pending ? "Deleting…" : "Yes, delete"}</button>
+            <button className="btn danger" disabled={pending} onClick={remove}>{pending ? "Cancelling…" : "Yes, cancel it"}</button>
             <button className="btn secondary" disabled={pending} onClick={() => setAsking(false)}>Keep it</button>
           </div>
         </div>
       ) : (
-        <button className="btn danger-outline" onClick={() => setAsking(true)}>Delete</button>
+        <button className="btn danger-outline" onClick={() => setAsking(true)}>Cancel</button>
       )}
       {error && <p className="error">{error}</p>}
     </>
@@ -101,50 +128,126 @@ function SetupQr({ text }: { text: string }) {
   return <canvas ref={ref} className="qr" role="img" aria-label="Setup QR code. Scan it with the child's phone." />;
 }
 
-/** The one-time code with a live countdown and set-up steps for the platform. */
+/** How often the code screen asks whether the device has been linked (one small read each time, only while visible). */
+const LINK_POLL_MS = 5_000;
+
+/** Copies text to the clipboard; says so, or asks the parent to copy it by hand where the browser does not allow it. */
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState<boolean>();
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(text); setCopied(true); } catch { setCopied(false); }
+  };
+  return (
+    <>
+      <button type="button" className="btn secondary small" onClick={copy}>{copied ? "Copied" : "Copy"}</button>
+      {copied === false && <p className="muted">Could not copy here. Select the line above and copy it by hand.</p>}
+    </>
+  );
+}
+
+/** The one-time code with its expiry, set-up steps for the platform, and "Done" once the device is linked. */
 function EnrolCode({ initial, onDone }: { initial: CodeState; onDone: () => void }) {
   const [state, setState] = useState(initial);
+  const [linked, setLinked] = useState<"active" | "gone">();
   const [pending, start] = useTransition();
+  const router = useRouter();
   const now = useNow(1000);
-  const left = countdown(Date.parse(state.expiresAt ?? ""), now);
+  const expiresAt = Date.parse(state.expiresAt ?? "");
+  const left = expiresIn(expiresAt, now);
   const code = state.code ?? "";
+  const deviceId = state.deviceId ?? "";
+  const live = left !== null;
 
+  // While the code is live, ask now and then whether the device has used it; then refresh the page's lists.
+  useEffect(() => {
+    if (linked || !live) return;
+    const t = setInterval(async () => {
+      if (document.visibilityState !== "visible") return;
+      let s: Awaited<ReturnType<typeof enrolStatus>> = "unknown";
+      try { s = await enrolStatus(deviceId); } catch { /* offline: ask again next time */ }
+      if (s === "active" || s === "gone") { setLinked(s); router.refresh(); }
+    }, LINK_POLL_MS);
+    return () => clearInterval(t);
+  }, [deviceId, linked, live, router]);
+
+  const getNew = () => start(async () => { const r = await newCode(deviceId); setState(r.code ? r : { ...state, error: r.error }); });
+
+  if (linked === "active") {
+    return (
+      <div className="card" role="status">
+        <h2>Done — this device is linked</h2>
+        <p>{state.childName ? `${state.childName}'s` : "The"} {state.platform === "windows" ? "laptop" : "phone"} is now connected to Novrin. It appears in the list below.</p>
+        <div className="btns"><button className="btn" onClick={onDone}>OK</button></div>
+      </div>
+    );
+  }
+  if (linked === "gone") {
+    return (
+      <div className="card" role="status">
+        <p>This setup was cancelled, so the code no longer works.</p>
+        <div className="btns"><button className="btn secondary" onClick={onDone}>OK</button></div>
+      </div>
+    );
+  }
+
+  const user = windowsUserName(state.childName ?? "");
+  const until = Number.isFinite(expiresAt) ? new Date(expiresAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
   return (
     <div className="card">
       <h2>Set-up code{state.childName ? ` for ${state.childName}` : ""}</h2>
-      <p className="code" aria-live="polite">{formatEnrolCode(code)}</p>
-      <p className={left ? "muted" : "error"}>{left ? `Expires in ${left}. Use it once.` : "This code has expired. Get a new one."}</p>
-      {state.platform === "windows" ? (
-        <ol>
-          <li>On the laptop, sign in to your own administrator account.</li>
-          <li>Open PowerShell as Administrator in the Novrin folder and run:
-            <pre className="cmd">{`.\\install.ps1 -ChildUser ${windowsUserName(state.childName ?? "")} -EnrolCode ${code}`}</pre>
-            Change <code>{windowsUserName(state.childName ?? "")}</code> if the child&apos;s Windows account has another name.
-          </li>
-        </ol>
-      ) : state.qrPayload ? (
-        <div className="qr-setup">
-          {left && <SetupQr text={state.qrPayload} />}
-          <ol>
-            <li>Factory-reset the phone.</li>
-            <li>At the Welcome screen, tap the same spot 6 times.</li>
-            <li>Connect to Wi-Fi when asked.</li>
-            <li>Scan this code with the phone.</li>
-          </ol>
-        </div>
+      {state.reused && <p className="muted">This {state.platform === "windows" ? "laptop" : "phone"} was already waiting to be set up, so here is a new code for it. Any older code no longer works.</p>}
+      {left ? (
+        <>
+          <p className="code" aria-live="polite">{formatEnrolCode(code)}</p>
+          <p className="muted">Works once. Valid until {until} ({left.toLowerCase()}).</p>
+        </>
       ) : (
         <>
-          <p className="error">The phone app has not been published yet.</p>
-          <p>If Novrin Kids is already on the phone, open it and type this code under <strong>Enter setup code</strong>.</p>
+          <p className="error" role="alert">Expired — get a new code.</p>
+          <div className="btns">
+            <button className="btn" disabled={pending} onClick={getNew}>{pending ? "Making a code…" : "Get a new code"}</button>
+          </div>
         </>
       )}
+      {left && (state.platform === "windows" ? (
+        <ol>
+          <li>On the laptop, sign in to your own administrator account.</li>
+          <li>Download and unzip Novrin Kids for Windows, then open PowerShell as administrator in that folder (see the set-up guide).</li>
+          <li>Copy this line, paste it into PowerShell and press Enter:
+            <pre className="cmd">{windowsInstallLine(user, code)}</pre>
+            <CopyButton text={windowsInstallLine(user, code)} />
+            {" "}If the child&apos;s Windows account is not called <code>{user}</code>, change that word first.
+          </li>
+          <li>Wait for <strong>Novrin Kids is installed.</strong> This page then says the laptop is linked.</li>
+        </ol>
+      ) : (
+        <>
+          <ol>
+            <li>On the child&apos;s phone, open <strong>Novrin Kids</strong>.</li>
+            <li>Tap <strong>Enter setup code</strong>, type the code above and tap <strong>Set up</strong>.</li>
+            <li>Keep the phone on Wi-Fi or mobile data. This page then says the phone is linked.</li>
+          </ol>
+          {state.qrPayload ? (
+            <details>
+              <summary>Phone just reset to factory settings? Scan a QR code instead</summary>
+              <div className="qr-setup">
+                <SetupQr text={state.qrPayload} />
+                <ol>
+                  <li>At the phone&apos;s Welcome screen, tap the same spot 6 times.</li>
+                  <li>Connect to Wi-Fi when asked.</li>
+                  <li>Scan this code with the phone.</li>
+                </ol>
+              </div>
+            </details>
+          ) : null}
+        </>
+      ))}
       {state.error && <p className="error">{state.error}</p>}
       <div className="btns">
-        <button className="btn secondary" disabled={pending}
-          onClick={() => start(async () => { const r = await renewCode(state.deviceId ?? ""); setState(r.code ? r : { ...state, error: r.error }); })}>
-          {pending ? "Creating code…" : "New code"}
-        </button>
-        <button className="btn secondary" onClick={onDone}>Done</button>
+        {left && (
+          <button className="btn secondary" disabled={pending} onClick={getNew}>{pending ? "Making a code…" : "Get a new code"}</button>
+        )}
+        <button className="btn secondary" onClick={onDone}>Close</button>
       </div>
     </div>
   );

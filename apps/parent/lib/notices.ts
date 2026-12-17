@@ -11,6 +11,7 @@ const NOTICES: Record<string, { text: string; error?: boolean }> = {
   removed: { text: "Removed." },
   removed_offline: { text: "Removed. Devices will pick up the change at their next check-in." },
   device_removed: { text: "Device removed from the family." },
+  setup_cancelled: { text: "Setup cancelled. That setup code no longer works." },
   duplicate: { text: "That number is already on the list.", error: true },
   error: { text: "Something went wrong. Nothing was changed; please try again.", error: true },
 };
