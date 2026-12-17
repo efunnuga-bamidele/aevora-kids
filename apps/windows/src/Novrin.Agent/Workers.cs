@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO.Pipes;
 using System.Security.AccessControl;
 using System.Security.Principal;
+using System.ServiceProcess;
 using Novrin.Agent.Core;
 
 namespace Novrin.Agent;
@@ -94,14 +95,16 @@ public sealed class ProcessWatcher(AgentHost host, ILogger<ProcessWatcher> log) 
 /// <summary>
 /// Every 5 s, outside the watcher's 2 s tick: finds active child sessions where Novrin's tray is not running and,
 /// when <see cref="TrayGuardian"/> says so (after the sign-in grace, with back-off), starts it again in that session
-/// as the signed-in user, records a tamper event and logs it. The tray is single-instance, so a duplicate is harmless.
+/// as the signed-in user, records the tamper events it calls for and logs every restart. Sessions being signed out
+/// (<see cref="SessionNotices"/>) are left alone. The tray is single-instance, so a duplicate is harmless.
 /// The tray is only ever started from &lt;InstallDir&gt;\Tray, and only while it is an admin-placed regular file there.
 /// </summary>
-public sealed class TrayGuardianWorker(AgentHost host, ILogger<TrayGuardianWorker> log) : BackgroundService
+public sealed class TrayGuardianWorker(AgentHost host, SessionNotices notices, ILogger<TrayGuardianWorker> log) : BackgroundService
 {
     public static readonly TimeSpan CheckInterval = TimeSpan.FromSeconds(5);
 
     private readonly TrayGuardian _guardian = new();
+    private string? _lastError;
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
@@ -112,21 +115,38 @@ public sealed class TrayGuardianWorker(AgentHost host, ILogger<TrayGuardianWorke
             log.LogError("The tray is not in the install folder next to the agent ({Dir}); it will not be restarted if closed", AppContext.BaseDirectory);
             return;
         }
+        // Running processes report their long path; an install folder given in 8.3 form (C:\PROGRA~1) would never match.
+        var trayAsRunning = LongPath(tray);
         using var timer = new PeriodicTimer(CheckInterval);
         while (await timer.WaitForNextTickAsync(ct))
         {
             try
             {
-                Check(tray, paths);
+                Check(tray, trayAsRunning, paths);
+                _lastError = null;
             }
             catch (Exception ex)
             {
-                log.LogError(ex, "Tray guardian check failed");
+                // Once per distinct failure (as AgentEngine.ReportStoreError), not every 5 s while it lasts.
+                var key = ex.GetType().FullName + ": " + ex.Message;
+                if (key != _lastError) log.LogError(ex, "Tray guardian check failed");
+                _lastError = key;
             }
         }
     }
 
-    private void Check(string tray, SystemPaths paths)
+    private string LongPath(string tray)
+    {
+        try
+        {
+            using var handle = Native.OpenNoFollow(tray, Native.FileReadAttributes);
+            if (handle is not null && Native.FinalPath(handle) is { } final) return final;
+        }
+        catch (System.ComponentModel.Win32Exception ex) { log.LogWarning(ex, "Could not read the full path of {Tray}", tray); }
+        return tray;
+    }
+
+    private void Check(string tray, string trayAsRunning, SystemPaths paths)
     {
         var sessions = Native.ActiveSessions().Select(id =>
         {
@@ -139,30 +159,48 @@ public sealed class TrayGuardianWorker(AgentHost host, ILogger<TrayGuardianWorke
         {
             using (p)
             {
-                try { running.Add(new SessionProcess(p.SessionId, Native.ImagePath(p.Id))); }
+                try { running.Add(new SessionProcess(p.SessionId, Native.ImagePath(p.Id), p.Id)); }
                 catch (Exception) { }   // exited meanwhile
             }
         }
 
-        foreach (var r in _guardian.Due(sessions, running, tray, host.Engine.Rules))
+        while (notices.TryTake(out var notice))
         {
+            if (notice.Reason == SessionChangeReason.SessionLogoff) _guardian.SignedOut(notice.SessionId);
+            else if (notice.Reason == SessionChangeReason.SessionLogon) _guardian.SignedIn(notice.SessionId);
+        }
+
+        foreach (var a in _guardian.Due(sessions, running, trayAsRunning, host.Engine.Rules))
+        {
+            if (!a.Start)
+            {
+                log.LogWarning("Novrin tray started in {User}'s session {Session} closed at once; another program holds its lock", a.User, a.SessionId);
+                RecordTamper($"Novrin tray started in {a.User}'s session but closed at once (another program holds its lock)");
+                continue;
+            }
             string outcome;
             try
             {
                 if (TrustedTray(tray, paths) is { } refused) throw new InvalidOperationException(refused);
-                int pid = Native.StartInSession(r.SessionId, tray);
+                int pid = Native.StartInSession(a.SessionId, tray);
+                _guardian.Started(a.SessionId, pid);
                 outcome = "started it again";
                 log.LogWarning("Novrin tray was not running in {User}'s session {Session}; started it again (pid {Pid}, restart {Count} in {Window})",
-                    r.User, r.SessionId, pid, r.RecentRestarts, TrayGuardian.BurstWindow);
+                    a.User, a.SessionId, pid, a.RecentRestarts, TrayGuardian.BurstWindow);
             }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException)
             {
                 outcome = "could not start it again: " + ex.Message;
-                log.LogError(ex, "Novrin tray was not running in {User}'s session {Session}; could not start it again", r.User, r.SessionId);
+                log.LogError(ex, "Novrin tray was not running in {User}'s session {Session}; could not start it again", a.User, a.SessionId);
             }
-            host.Engine.RecordEvent(new AgentEvent(DateTimeOffset.Now, "tamper", $"Novrin tray was not running in {r.User}'s session; {outcome}"));
+            if (a.Tamper == TrayTamper.Closed) RecordTamper($"Novrin tray was closed in {a.User}'s session; {outcome}");
+            else if (a.Tamper == TrayTamper.ClosedRepeatedly)
+                RecordTamper($"Novrin tray was closed again in {a.User}'s session ({a.RecentRestarts} times in {TrayGuardian.BurstWindow.TotalMinutes:0} minutes); " +
+                    $"{outcome}; from now on it is started again at most once every {TrayGuardian.SlowInterval.TotalMinutes:0} minutes");
         }
     }
+
+    private void RecordTamper(string detail) => host.Engine.RecordEvent(new AgentEvent(DateTimeOffset.Now, "tamper", detail));
 
     /// <summary>Null when the tray file is a regular file owned by SYSTEM, Administrators or TrustedInstaller; otherwise why not.</summary>
     private static string? TrustedTray(string tray, SystemPaths paths)

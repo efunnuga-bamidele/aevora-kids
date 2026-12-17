@@ -257,6 +257,22 @@ internal static class Native
         public bool SameFile(FileIdentity other) => Volume == other.Volume && Index == other.Index;
     }
 
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "GetFinalPathNameByHandleW")]
+    private static extern int GetFinalPathNameByHandle(SafeFileHandle file, [Out] char[] path, int length, int flags);
+
+    /// <summary>The opened file's full long path (\\?\C:\...), or null if it cannot be read.</summary>
+    public static string? FinalPath(SafeFileHandle handle)
+    {
+        var buffer = new char[1024];
+        int length = GetFinalPathNameByHandle(handle, buffer, buffer.Length, 0);
+        if (length > buffer.Length)
+        {
+            buffer = new char[length];
+            length = GetFinalPathNameByHandle(handle, buffer, buffer.Length, 0);
+        }
+        return length > 0 && length < buffer.Length ? new string(buffer, 0, length) : null;
+    }
+
     /// <summary>
     /// Opens the item at <paramref name="path"/> itself (a link is opened as the link, not followed) with backup semantics,
     /// so with SeBackup/SeRestore/SeTakeOwnership enabled the access is granted whatever its ACL says. Every sharing mode

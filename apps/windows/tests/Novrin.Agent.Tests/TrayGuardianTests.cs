@@ -38,7 +38,8 @@ public class TrayGuardianTests
         Due(g, [Kid]);
         c.Now += TrayGuardian.Grace;
         Assert.Empty(Due(g, [Kid], new SessionProcess(2, @"c:\program files\NOVRIN\Tray\.\Novrin.Tray.exe")));
-        // The tray in another session does not count for this one.
+        // The tray in another session does not count for this one (once missing at two checks in a row).
+        Assert.Empty(Due(g, [Kid], new SessionProcess(3, Tray)));
         Assert.Equal(new[] { 2 }, Due(g, [Kid], new SessionProcess(3, Tray)));
     }
 
@@ -123,6 +124,7 @@ public class TrayGuardianTests
         // The tray then stays up long enough for the history to age out: quick restarts are allowed again.
         c.Now += TrayGuardian.BurstWindow;
         Assert.Empty(Due(g, [Kid], new SessionProcess(2, Tray)));
+        Assert.Empty(Due(g, [Kid]));   // missing at one check only
         var again = Assert.Single(g.Due([Kid], [], Tray, NoList));
         Assert.Equal(1, again.RecentRestarts);
     }
@@ -159,6 +161,143 @@ public class TrayGuardianTests
         Assert.Equal(new[] { 2, 3 }, Due(g, [Kid, sis]));
         c.Now += TrayGuardian.Grace;
         Assert.Equal(new[] { 3 }, Due(g, [Kid, sis], new SessionProcess(2, Tray)));
+    }
+
+    private static readonly TimeSpan Check = TimeSpan.FromSeconds(5);
+
+    /// <summary>A guardian past the sign-in grace in which the tray in the kid's session has been seen running.</summary>
+    private static TrayGuardian SeenRunning(FakeClock c)
+    {
+        var g = new TrayGuardian(c);
+        Assert.Empty(g.Due([Kid], [new SessionProcess(2, Tray, 50)], Tray, NoList));
+        c.Now += TrayGuardian.Grace;
+        Assert.Empty(g.Due([Kid], [new SessionProcess(2, Tray, 50)], Tray, NoList));
+        return g;
+    }
+
+    [Fact]
+    public void AClosedTrayIsTamperOnlyWhenMissingAtTwoChecksInARow()
+    {
+        var c = new FakeClock();
+        var g = SeenRunning(c);
+        c.Now += Check;
+        Assert.Empty(g.Due([Kid], [], Tray, NoList));   // closing early (sign-out, shutdown) shows here first
+        c.Now += Check;
+        Assert.Empty(g.Due([Kid], [new SessionProcess(2, Tray, 51)], Tray, NoList));   // back: the count starts again
+        c.Now += Check;
+        Assert.Empty(g.Due([Kid], [], Tray, NoList));
+        c.Now += Check;
+        var a = Assert.Single(g.Due([Kid], [], Tray, NoList));
+        Assert.Equal((2, true, TrayTamper.Closed), (a.SessionId, a.Start, a.Tamper));
+    }
+
+    [Fact]
+    public void ATrayNeverSeenIsStartedAfterTheGraceWithoutTamper()
+    {
+        // A slow sign-in: the Run entry has not started the tray yet. Started, logged, but the child is not accused.
+        var c = new FakeClock();
+        var g = new TrayGuardian(c);
+        Assert.Empty(g.Due([Kid], [], Tray, NoList));
+        c.Now += TrayGuardian.Grace;
+        var a = Assert.Single(g.Due([Kid], [], Tray, NoList));
+        Assert.Equal((true, TrayTamper.None), (a.Start, a.Tamper));
+    }
+
+    [Fact]
+    public void ASessionSigningOutIsLeftAloneUntilANewSignIn()
+    {
+        var c = new FakeClock();
+        var g = SeenRunning(c);
+        g.SignedOut(2);   // the tray closes during sign-out while the session still looks active
+        for (int i = 0; i < 40; i++, c.Now += Check) Assert.Empty(g.Due([Kid], [], Tray, NoList));
+
+        // A new sign-in: a fresh grace, and the tray is not yet seen in it, so no tamper.
+        g.SignedIn(2);
+        Assert.Empty(g.Due([Kid], [], Tray, NoList));
+        c.Now += TrayGuardian.Grace;
+        var a = Assert.Single(g.Due([Kid], [], Tray, NoList));
+        Assert.Equal((true, TrayTamper.None), (a.Start, a.Tamper));
+    }
+
+    [Fact]
+    public void ASignOutNoticeEndsWithTheSession()
+    {
+        // A sign-in notice that never came cannot leave the session unguarded once it has ended.
+        var c = new FakeClock();
+        var g = SeenRunning(c);
+        g.SignedOut(2);
+        Assert.Empty(g.Due([], [], Tray, NoList));
+        Assert.Empty(g.Due([Kid], [], Tray, NoList));
+        c.Now += TrayGuardian.Grace;
+        Assert.Equal(new[] { 2 }, Due(g, [Kid]));
+    }
+
+    [Fact]
+    public void AStartedTrayThatClosesAtOnceIsReportedOncePerBurst()
+    {
+        var c = new FakeClock();
+        var g = SeenRunning(c);
+        c.Now += Check;
+        g.Due([Kid], [], Tray, NoList);
+        c.Now += Check;
+        Assert.True(Assert.Single(g.Due([Kid], [], Tray, NoList)).Start);
+        g.Started(2, 100);
+
+        // Next check: the started tray is gone (another program holds Local\NovrinTray).
+        c.Now += Check;
+        var a = Assert.Single(g.Due([Kid], [], Tray, NoList));
+        Assert.Equal((false, TrayTamper.ClosedAtOnce), (a.Start, a.Tamper));
+
+        // Again on the next restart of the same burst: not reported again.
+        c.Now += TrayGuardian.Grace;
+        var b = Assert.Single(g.Due([Kid], [], Tray, NoList));
+        Assert.Equal((true, TrayTamper.None), (b.Start, b.Tamper));
+        g.Started(2, 101);
+        c.Now += Check;
+        Assert.Empty(g.Due([Kid], [], Tray, NoList));
+    }
+
+    [Fact]
+    public void AStartedTrayStillRunningOrGivingWayToTheRunEntryIsNotReported()
+    {
+        var c = new FakeClock();
+        var g = new TrayGuardian(c);
+        g.Due([Kid], [], Tray, NoList);
+        c.Now += TrayGuardian.Grace;
+        Assert.Single(g.Due([Kid], [], Tray, NoList));
+        g.Started(2, 100);
+        c.Now += Check;
+        Assert.Empty(g.Due([Kid], [new SessionProcess(2, Tray, 100)], Tray, NoList));
+
+        // The started one closed because the Run entry's tray had just come up and holds the lock: not tamper.
+        var h = new TrayGuardian(c);
+        h.Due([Kid], [], Tray, NoList);
+        c.Now += TrayGuardian.Grace;
+        Assert.Single(h.Due([Kid], [], Tray, NoList));
+        h.Started(2, 100);
+        c.Now += Check;
+        Assert.Empty(h.Due([Kid], [new SessionProcess(2, Tray, 99)], Tray, NoList));
+    }
+
+    [Fact]
+    public void AKeptClosedTrayIsReportedAtTheBurstStartAndWhenRestartsSlowOnly()
+    {
+        // A program squatting the tray's lock for an hour: every started tray closes at once.
+        var c = new FakeClock();
+        var g = SeenRunning(c);
+        var end = c.Now + TimeSpan.FromHours(1);
+        int pid = 100, starts = 0;
+        var tampers = new List<TrayTamper>();
+        for (c.Now += Check; c.Now < end; c.Now += Check)
+        {
+            foreach (var a in g.Due([Kid], [], Tray, NoList))
+            {
+                if (a.Start) { starts++; g.Started(2, pid++); }
+                if (a.Tamper != TrayTamper.None) tampers.Add(a.Tamper);
+            }
+        }
+        Assert.True(starts > 10);
+        Assert.Equal(new[] { TrayTamper.Closed, TrayTamper.ClosedAtOnce, TrayTamper.ClosedRepeatedly }, tampers);
     }
 
     [Theory]
