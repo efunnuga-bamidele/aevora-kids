@@ -1,7 +1,7 @@
 // Run: node --experimental-strip-types --test supabase/functions/enrol-device/
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type CodeState, decide, normaliseCode, RESUME_WINDOW_MS } from "./decide.ts";
+import { type CodeState, decide, deviceEmail, normaliseCode, RESUME_WINDOW_MS } from "./decide.ts";
 
 const NOW = new Date("2026-12-17T12:00:00Z");
 const at = (msFromNow: number) => new Date(NOW.getTime() + msFromNow).toISOString();
@@ -80,4 +80,10 @@ test("normaliseCode ignores spaces and dashes, needs exactly 8 digits", () => {
   for (const bad of ["1234", "123456789", "1234_5678", "1234567a", "", 12345678, null, undefined]) {
     assert.equal(normaliseCode(bad), null, String(bad));
   }
+});
+
+test("deviceEmail is unique per random value and keeps the device id and invalid domain", () => {
+  const id = "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f";
+  assert.equal(deviceEmail(id, new Uint8Array([0, 15, 160, 255])), `device-${id}.000fa0ff@devices.novrin.invalid`);
+  assert.notEqual(deviceEmail(id, new Uint8Array([1, 2, 3, 4])), deviceEmail(id, new Uint8Array([1, 2, 3, 5])));
 });

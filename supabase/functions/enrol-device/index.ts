@@ -2,7 +2,7 @@
 // Deployed with verify_jwt = false: the device has no session yet; the publishable key is enough to reach it.
 // Runs with the service role (bypasses RLS), so every check below matters.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { decide, normaliseCode } from "./decide.ts";
+import { decide, deviceEmail, normaliseCode } from "./decide.ts";
 
 const MAX_FAILS = 20;            // failed attempts, all callers together
 const FAIL_WINDOW_MIN = 10;
@@ -119,7 +119,7 @@ async function enrol(code: string, platform: "android" | "windows", model: strin
   ]);
   if (sErr || !sec || nErr) return SERVER_ERROR();
 
-  const email = `device-${deviceId}@devices.novrin.invalid`;
+  const email = deviceEmail(deviceId, crypto.getRandomValues(new Uint8Array(4)));
   const password = randomPassword();
 
   if (decision === "enrol") {
@@ -141,10 +141,8 @@ async function enrol(code: string, platform: "android" | "windows", model: strin
       email, password, email_confirm: true, app_metadata: { novrin_device: deviceId },
     });
     if (aErr || !created.user) {
-      // The usual cause is an auth user left behind for this device by an earlier failed attempt whose clean-up
-      // also failed: it has no device pointing at it, so it is safe to delete by hand (Authentication, Users).
-      console.error("enrol-device: could not create the auth user", email, aErr?.code, aErr?.message,
-        "- if it already exists, delete that user and retry");
+      // The email is unique per attempt, so an auth user left behind by an earlier failed attempt does not block this one.
+      console.error("enrol-device: could not create the auth user", email, aErr?.code, aErr?.message);
       await release();
       return SERVER_ERROR();
     }
@@ -157,7 +155,7 @@ async function enrol(code: string, platform: "android" | "windows", model: strin
       const { error: dErr } = await admin.auth.admin.deleteUser(created.user.id);
       if (dErr) {
         console.error("enrol-device: could not delete the unlinked auth user", created.user.id, email, dErr.message,
-          "- delete it by hand (Authentication, Users), or this device cannot enrol");
+          "- delete it by hand (Authentication, Users); it does not block the device");
       }
       await release();
       return SERVER_ERROR();

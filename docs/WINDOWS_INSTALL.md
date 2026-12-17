@@ -65,7 +65,7 @@ You need:
 
    | Message | What to do |
    |---|---|
-   | `That setup code did not work. Check the 8 numbers and run the line again. ...` | Check the numbers. If it still fails, the code was used or is more than 30 minutes old: in Novrin Parent, find this laptop (it says Waiting to be set up), tap **Get a new code** and run the line with the new code. (Add a device, Windows, also works.) |
+   | `That setup code did not work. Check the 8 numbers and run the line again. ...` | Check the numbers. If it still fails, the code was used or is more than 30 minutes old: in Novrin Parent, find this laptop (it says Waiting to be set up), tap **Get a new code** and run the line with the new code. If it already shows Active but this laptop is not linked, tap **Remove device** there and use Add a device, Windows. |
    | `Too many wrong codes were tried. Wait 10 minutes, then run the line again. ...` | Wait 10 minutes, then run the line again. If your code is more than 30 minutes old by then, tap **Get a new code** on this laptop in Novrin Parent and use the new code. |
    | `Could not reach Novrin: this laptop needs internet for setup. ...` | Connect the laptop to Wi-Fi and run the line again. The code still works for 30 minutes from when it was made. |
    | `Novrin had a problem linking this laptop (HTTP ...)` or `Novrin's answer was incomplete ...` | Wait a minute and run the line again with the same code; it still works for 30 minutes from when it was made. |

@@ -126,7 +126,7 @@ fun enrolResult(outcome: Enroller.Outcome): SetupResult = when (outcome) {
     Enroller.Outcome.BAD_CODE -> SetupResult(
         "That code did not work. Check the 8 numbers and try again. If it still fails, the code may be used or more " +
             "than 30 minutes old: in Novrin Parent, find this phone (it says Waiting to be set up), tap Get a new code " +
-            "and type the new code here. Add a device also works.",
+            "and type the new code here. If it already shows Active but this phone is not linked, tap Remove device there and use Add a device.",
         ok = false,
     )
     Enroller.Outcome.TRY_LATER -> SetupResult(

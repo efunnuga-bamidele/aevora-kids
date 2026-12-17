@@ -28,7 +28,7 @@ can read and write.
      numbers **before changing anything**: a read that fails is HTTP 500 `{"error":"server"}` and the code still
      works;
    - **enrol**: an unused, unexpired code of a `pending` device with no auth user. Marks the code used
-     (atomically, so only one caller wins), creates an auth user `device-<device_id>@devices.novrin.invalid` with
+     (atomically, so only one caller wins), creates an auth user `device-<device_id>.<8 random hex>@devices.novrin.invalid` (new for every attempt, so a user left behind by a failed attempt never blocks the device; clients only store it) with
      a random 32-byte password (base64url), email confirmed, and sets `device.auth_user_id`, `device.model`,
      `owner_status = 'active'` (any failure undoes the user and frees the code);
    - **still in progress**: the code was used less than **5 minutes** ago and its device is still `pending` with
@@ -49,7 +49,7 @@ can read and write.
 ```json
 {
   "device_id": "uuid", "child_id": "uuid",
-  "email": "device-<uuid>@devices.novrin.invalid", "password": "<base64url>",
+  "email": "device-<uuid>.<8 hex>@devices.novrin.invalid", "password": "<base64url>",
   "hotp_secret_hex": "40 hex", "totp_secret_hex": "40 hex", "command_key_hex": "64 hex",
   "parent_numbers": ["+2348031234567"],
   "time_zone": "Africa/Lagos"

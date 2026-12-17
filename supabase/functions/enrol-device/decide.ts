@@ -44,6 +44,16 @@ export function decide(s: CodeState | null, now: Date): Decision {
   return "bad_code";
 }
 
+/**
+ * The sign-in email of a device's auth user, unique per enrolment attempt so a user left behind by an earlier failed
+ * attempt (created server-side but reported as an error) can never block the device. `rand` is 4 random bytes.
+ * Clients only store and replay the address; none parses it.
+ */
+export function deviceEmail(deviceId: string, rand: Uint8Array): string {
+  const hex = Array.from(rand, (b) => b.toString(16).padStart(2, "0")).join("");
+  return `device-${deviceId}.${hex}@devices.novrin.invalid`;
+}
+
 /** Spaces and dashes are ignored ("1234 5678", "1234-5678"); null unless exactly 8 digits remain. */
 export function normaliseCode(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
