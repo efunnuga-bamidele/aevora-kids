@@ -150,6 +150,7 @@ Kinds and payloads (payload values are **strings, integers or booleans only**; n
 | `setup_mode` | `minutes` (0–240) | Android: allow adding/removing accounts and USB debugging for `minutes` from when it runs; `0` ends setup mode now. Windows: no-op, acknowledged `done` |
 | `release` | — (only `expires_at`; any other key is `bad_payload`) | Android: acknowledge it, lift every Novrin restriction and stop being Device Owner, so the phone is back to normal and Novrin Kids can be uninstalled. Windows: not supported, acknowledged `failed` (agent event: "not supported on Windows; use uninstall.ps1") |
 | `locate` | — (only `expires_at`; any other key is `bad_payload`) | Android: find the phone (current fix, 30 s, else the freshest last-known one) and upsert `device_location`; acknowledged `done`, or `failed` when there is no fix. Windows: not supported |
+| `approve_install` | `app_name` (string, 1–100 characters, no control characters), `minutes` (1–240), optional `package` (an Android package name); no other key | Android: lift the install block (`DISALLOW_INSTALL_APPS`) for `minutes` from when it runs, so the child can install the app the parent approved; the parent's `installs` setting still decides installs from files. The first new app installed (not an update) ends it, as do the end time (a scheduled re-apply, plus every boot and sync) and a clock set back. Windows: not supported |
 
 Every payload has `expires_at` (ISO 8601 UTC, `YYYY-MM-DDTHH:MM:SSZ`), at most **24 h** after issue. A device
 refuses a command after `expires_at` (device clock).

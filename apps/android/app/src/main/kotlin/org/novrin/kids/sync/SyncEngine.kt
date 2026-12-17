@@ -56,6 +56,11 @@ class SyncEngine(
     private val apps: AppSource? = null,
     /** Finds the phone for a `locate` command; null acks it failed. */
     private val locator: Locator? = null,
+    /**
+     * After an `approve_install` command opened [Settings.installApprovedUntil]: re-apply the protections (installs
+     * allowed), schedule the end and tell the child which app was approved.
+     */
+    private val installApproved: (appName: String, minutes: Int) -> Unit = { _, _ -> },
     /** After a command was refused for a bad signature (a tamper event), once per command: alert the parents by SMS. */
     private val onTamper: () -> Unit = {},
 ) {
@@ -175,6 +180,14 @@ class SyncEngine(
                 // Verified: an integer 0..240. 0 ends setup mode now.
                 settings.setupModeUntil = clock.nowMillis() + (p.getValue("minutes") as Number).toLong() * 60_000L
                 setupModeChanged()
+            }
+            "approve_install" -> {
+                // Verified: minutes 1..240 counted from now, app_name 1-100 characters, package optional.
+                val minutes = (p.getValue("minutes") as Number).toInt()
+                val name = p.getValue("app_name") as String
+                settings.installApprovedUntil = clock.nowMillis() + minutes * 60_000L
+                settings.installApprovedApp = name
+                installApproved(name, minutes)
             }
             "status" -> heartbeat()
             "apply_rules" -> settings.rulesFetchedAt = 0L // due now: the rules step follows in this same cycle

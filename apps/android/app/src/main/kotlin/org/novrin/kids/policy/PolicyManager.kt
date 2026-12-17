@@ -87,8 +87,9 @@ class PolicyManager(
 
     /**
      * Blocks uninstall and sets or clears each restriction per its flag; in setup mode the restrictions in
-     * [Protection.LIFTED_IN_SETUP_MODE] are cleared whatever their flag. A setup mode seen over is forgotten
-     * ([Settings.forgetEndedSetupMode]). Returns false if not Device Owner.
+     * [Protection.LIFTED_IN_SETUP_MODE] are cleared whatever their flag, and while a parent's install approval is open
+     * ([Settings.isInstallApproved]) [Protection.INSTALL_APPS] is. A setup mode or approval seen over is forgotten
+     * ([Settings.forgetEndedSetupMode], [Settings.forgetEndedInstallApproval]). Returns false if not Device Owner.
      */
     fun applyProtections(): Boolean {
         if (!dpm.isDeviceOwner) return false
@@ -101,8 +102,11 @@ class PolicyManager(
         val now = clock.nowMillis()
         val setupMode = settings.isSetupMode(now)
         settings.forgetEndedSetupMode(now)
+        val installApproved = settings.isInstallApproved(now)
+        settings.forgetEndedInstallApproval(now)
         for (p in Protection.entries) {
-            val on = settings.isEnabled(p) && !(setupMode && p in Protection.LIFTED_IN_SETUP_MODE)
+            val on = settings.isEnabled(p) && !(setupMode && p in Protection.LIFTED_IN_SETUP_MODE) &&
+                !(installApproved && p == Protection.INSTALL_APPS)
             if (on) dpm.addUserRestriction(p.restriction) else dpm.clearUserRestriction(p.restriction)
         }
         dpm.setUserControlDisabled(settings.isEnabled(Protection.APPS_CONTROL))

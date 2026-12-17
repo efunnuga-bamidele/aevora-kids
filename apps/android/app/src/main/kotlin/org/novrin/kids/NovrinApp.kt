@@ -11,6 +11,8 @@ import org.novrin.kids.data.DataFirewall
 import org.novrin.kids.policy.PackageChange
 import org.novrin.kids.policy.PhoneSchedule
 import org.novrin.kids.policy.SetupModeWorker
+import org.novrin.kids.store.KeystoreStore
+import org.novrin.kids.store.Settings
 import kotlin.concurrent.thread
 
 /**
@@ -44,6 +46,15 @@ class NovrinApp : Application() {
             // Off the main thread: setting Private DNS can take seconds.
             thread(name = "novrin-package-reapply") {
                 val app = context.applicationContext
+                try {
+                    // A new app (not an update) ends a parent's install approval: one approval, one app.
+                    val pkg = intent.data?.schemeSpecificPart
+                    if (intent.action == Intent.ACTION_PACKAGE_ADDED && !intent.getBooleanExtra(Intent.EXTRA_REPLACING, false) && pkg != null) {
+                        Settings(KeystoreStore(app)).endInstallApprovalAfterInstall(pkg, System.currentTimeMillis())
+                    }
+                } catch (e: RuntimeException) {
+                    Log.w("NovrinPolicy", "install approval not ended", e)
+                }
                 try {
                     PackageChange.handle(
                         evaluateFirewall = { DataFirewall.evaluateAsync(app) },

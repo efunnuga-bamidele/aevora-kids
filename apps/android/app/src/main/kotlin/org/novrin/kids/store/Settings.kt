@@ -105,6 +105,57 @@ class Settings(private val store: KeyValueStore) {
 
     private fun setupModeOpen(until: Long, now: Long) = now < until && until - now <= MAX_SETUP_MODE_MS
 
+    /**
+     * Epoch millis until which a parent's `approve_install` lets one app be installed; 0 when none. While open,
+     * [Protection.INSTALL_APPS] is lifted ([isInstallApproved]); the first new app installed ends it
+     * ([endInstallApprovalAfterInstall]).
+     */
+    var installApprovedUntil: Long
+        get() = store.get(INSTALL_APPROVED_UNTIL)?.toLongOrNull() ?: 0L
+        set(value) = store.put(INSTALL_APPROVED_UNTIL, value.takeIf { it > 0L }?.toString())
+
+    /** The app the parent approved, as the child named it: for the status screen. Null when none. */
+    var installApprovedApp: String?
+        get() = store.get(INSTALL_APPROVED_APP)
+        set(value) = store.put(INSTALL_APPROVED_APP, value)
+
+    /**
+     * An install approval is open at [now]: before [installApprovedUntil] and no more than the longest approval ahead of
+     * it (a clock set back does not stretch it). Off when the store cannot be read (fail closed).
+     */
+    fun isInstallApproved(now: Long): Boolean = try {
+        installApprovalOpen(installApprovedUntil, now)
+    } catch (e: StoreUnreadableException) {
+        false
+    }
+
+    /** Clears an approval that is no longer open at [now], so a clock set back later cannot reopen it. */
+    fun forgetEndedInstallApproval(now: Long) {
+        try {
+            val until = installApprovedUntil
+            if (until != 0L && !installApprovalOpen(until, now)) endInstallApproval()
+        } catch (e: StoreUnreadableException) {
+            // Never approved (isInstallApproved); nothing to clear.
+        }
+    }
+
+    fun endInstallApproval() {
+        installApprovedUntil = 0L
+        installApprovedApp = null
+    }
+
+    /**
+     * An app [pkg] was newly installed (not an update) at [now]: one approval lets exactly one app in, so an open
+     * approval ends here. Returns whether it did; the caller then re-applies the protections.
+     */
+    fun endInstallApprovalAfterInstall(pkg: String, now: Long): Boolean {
+        if (pkg == SELF_PACKAGE || !isInstallApproved(now)) return false
+        endInstallApproval()
+        return true
+    }
+
+    private fun installApprovalOpen(until: Long, now: Long) = now < until && until - now <= MAX_INSTALL_APPROVAL_MS
+
     var locked: Boolean
         get() = store.get(LOCKED)?.toBooleanStrict() ?: false
         set(value) = store.put(LOCKED, value.toString())
@@ -334,7 +385,7 @@ class Settings(private val store: KeyValueStore) {
             HOTP_SECRET, TOTP_SECRET, HOTP_LAST_USED, COMMAND_KEY, DEVICE_ID, CHILD_ID, DEVICE_EMAIL, DEVICE_PASSWORD,
             ACCESS_TOKEN, REFRESH_TOKEN, ACCESS_EXPIRES, PENDING_ENROL_CODE, PARENT_NUMBERS, PARENT_NUMBERS_MISSING,
             SETUP_MODE_UNTIL, LOCKED, BEDTIME, BEDTIME_UNTIL, FUN_BONUS, FUN_USED, SUSPENDED, DATA_OFF, DATA_BONUS, PENDING, UPLOAD_QUEUE, RULES_FETCHED_AT, INSTALL_LIFTED_AT,
-            APPS_UPLOADED_AT, APPS_UPLOADED_DIGEST,
+            INSTALL_APPROVED_UNTIL, INSTALL_APPROVED_APP, APPS_UPLOADED_AT, APPS_UPLOADED_DIGEST,
         ) + listOf("rule_set", "data_rule", "approved_contact").map { RULES_PREFIX + it }) {
             store.put(k, null)
         }
@@ -398,6 +449,11 @@ class Settings(private val store: KeyValueStore) {
         const val SETUP_MODE_ENDS_UNENROLLED = "setup_mode_ends_unenrolled"
         /** A `setup_mode` command allows at most 240 minutes; 5 more for clock drift. */
         const val MAX_SETUP_MODE_MS = (240 + 5) * 60_000L
+        const val INSTALL_APPROVED_UNTIL = "install_approved_until"
+        const val INSTALL_APPROVED_APP = "install_approved_app"
+        /** The longest `approve_install` window (DEVICE_SYNC.md 4: minutes 1-240), plus a margin. */
+        const val MAX_INSTALL_APPROVAL_MS = (240 + 5) * 60_000L
+        private const val SELF_PACKAGE = "org.novrin.kids"
         const val LOCKED = "locked"
         const val BEDTIME = "bedtime"
         const val BEDTIME_UNTIL = "bedtime_until"

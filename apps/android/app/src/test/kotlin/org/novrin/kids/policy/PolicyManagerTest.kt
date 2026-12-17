@@ -296,4 +296,61 @@ class PolicyManagerTest {
         assertFalse(dpm.alwaysOnVpnSet)
         assertEquals(emptySet<String>(), dpm.restrictions)
     }
+
+    // ---------- install approvals (approve_install) ----------
+
+    private val installs = UserManager.DISALLOW_INSTALL_APPS
+
+    @Test
+    fun `an install approval lifts only the install block until its end, then it is back and forgotten`() {
+        val dpm = FakeGateway(isDeviceOwner = true)
+        var clock = now
+        val policy = PolicyManager(dpm, settings, { clock })
+        settings.installApprovedUntil = now + 60 * 60_000L
+        settings.installApprovedApp = "Duolingo"
+
+        policy.applyProtections()
+        assertEquals(all - installs, dpm.restrictions)
+
+        clock = now + 60 * 60_000L
+        policy.applyProtections()
+        assertEquals(all, dpm.restrictions)
+        assertEquals(0L, settings.installApprovedUntil)
+        assertEquals(null, settings.installApprovedApp)
+        clock = now // a clock set back cannot reopen it
+        policy.applyProtections()
+        assertEquals(all, dpm.restrictions)
+    }
+
+    @Test
+    fun `an approval end further ahead than the longest approval is ignored`() {
+        val dpm = FakeGateway(isDeviceOwner = true)
+        settings.installApprovedUntil = now + 245 * 60_000L + 1
+        PolicyManager(dpm, settings, { now }).applyProtections()
+        assertEquals(all, dpm.restrictions)
+    }
+
+    @Test
+    fun `the first new app installed ends the approval, an update or Novrin itself does not`() {
+        val dpm = FakeGateway(isDeviceOwner = true)
+        val policy = PolicyManager(dpm, settings, { now })
+        settings.installApprovedUntil = now + 60 * 60_000L
+        assertFalse(settings.endInstallApprovalAfterInstall("org.novrin.kids", now))
+        policy.applyProtections()
+        assertEquals(all - installs, dpm.restrictions)
+
+        assertTrue(settings.endInstallApprovalAfterInstall("com.duolingo", now))
+        policy.applyProtections()
+        assertEquals(all, dpm.restrictions)
+        assertFalse(settings.endInstallApprovalAfterInstall("com.other", now))
+    }
+
+    @Test
+    fun `the parent's own installs setting still wins over an ended approval`() {
+        val dpm = FakeGateway(isDeviceOwner = true)
+        settings.setEnabled(Protection.INSTALL_APPS, false) // installs = store
+        settings.installApprovedUntil = now - 1
+        PolicyManager(dpm, settings, { now }).applyProtections()
+        assertEquals(all - installs, dpm.restrictions)
+    }
 }

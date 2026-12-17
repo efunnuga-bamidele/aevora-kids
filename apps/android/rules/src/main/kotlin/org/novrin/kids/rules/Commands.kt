@@ -28,7 +28,7 @@ enum class VerifyResult(val wire: String) {
 
 /** Command signatures, DEVICE_SYNC.md section 4. Mirrors `verifyCommand` in shared/reference/rules.mjs. */
 object Commands {
-    val KINDS = setOf("lock", "unlock", "bedtime", "bonus", "data", "apply_rules", "status", "setup_mode", "release", "locate")
+    val KINDS = setOf("lock", "unlock", "bedtime", "bonus", "data", "apply_rules", "status", "setup_mode", "release", "locate", "approve_install")
     private val EXPIRES = Regex("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$")
 
     /** Canonical JSON: keys sorted, no whitespace, JSON.stringify escaping. Throws IllegalArgumentException for other value types. */
@@ -75,11 +75,21 @@ object Commands {
                 "add" -> extra == setOf("mode", "mb") && intIn(p["mb"], 1..2048)
                 else -> false
             }
+            "approve_install" -> (extra == setOf("app_name", "minutes") || extra == setOf("app_name", "minutes", "package")) &&
+                intIn(p["minutes"], 1..240) && appName(p["app_name"]) && (p["package"] == null || packageName(p["package"]))
             // lock, unlock, status, apply_rules, release, locate: `expires_at` only.
             else -> extra.isEmpty()
         }
         return if (ok) VerifyResult.OK else VerifyResult.BAD_PAYLOAD
     }
+
+    /** The app the child named: 1-100 characters, not blank, no control characters. */
+    private fun appName(v: Any?): Boolean =
+        v is String && v.length in 1..100 && v.isNotBlank() && v.none { it < ' ' || it == '\u007f' }
+
+    private val PACKAGE = Regex("^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z0-9_]+)+$")
+
+    private fun packageName(v: Any?): Boolean = v is String && v.length <= 255 && PACKAGE.matches(v)
 
     private fun intIn(v: Any?, range: IntRange): Boolean = when (v) {
         is Int -> v in range
