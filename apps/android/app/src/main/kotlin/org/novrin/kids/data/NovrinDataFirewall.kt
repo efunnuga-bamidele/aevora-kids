@@ -157,7 +157,9 @@ object DataFirewall {
         Log.i(TAG, "network $network: ${blocked.size} of ${candidates.size} apps blocked")
         // Usage only grows on mobile data, so the warnings are checked with the usage already read for the firewall.
         if (usage != null) {
-            DataWarningNotification.show(context, decisions.warnings(usage.today.byApp, usage.weekBytes, usage.monthBytes, now))
+            val due = decisions.warnings(usage.today.byApp, usage.weekBytes, usage.monthBytes, now)
+            // Not posted (notifications are off): not given, so it shows later the same period.
+            if (!DataWarningNotification.show(context, due)) decisions.unmarkWarnings(due, now)
         }
     }
 

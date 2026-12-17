@@ -30,6 +30,34 @@ class DataWarningsOnPhoneTest {
     }
 
     @Test
+    fun `a warning that could not be shown stays pending for the rest of the period`() {
+        val due = warnings(40)
+        assertEquals(listOf(DataWarning.Kind.WARN_80), due.map { it.kind })
+        decisions.unmarkWarnings(due, now) // notifications were off: nothing was posted
+        assertEquals(emptySet<String>(), settings.dataWarningsGiven)
+        assertEquals(due, warnings(41)) // due again at the next check, the same day
+        assertEquals(emptyList<DataWarning>(), warnings(42)) // posted this time: once only
+    }
+
+    @Test
+    fun `the day changes at midnight in Lagos, not in UTC`() {
+        val before = Instant.parse("2027-03-10T22:30:00Z").toEpochMilli() // 23:30 in Lagos, still the 10th
+        val after = Instant.parse("2027-03-10T23:30:00Z").toEpochMilli() // 00:30 on the 11th in Lagos
+        assertEquals(listOf(DataWarning.Kind.WARN_80), warnings(40, before).map { it.kind })
+        assertEquals(emptyList<DataWarning>(), warnings(41, before))
+        assertEquals(listOf(DataWarning.Kind.WARN_80), warnings(40, after).map { it.kind })
+        assertEquals(setOf("warn_80|2027-03-11"), settings.dataWarningsGiven)
+    }
+
+    @Test
+    fun `forgetting the enrolment forgets the warnings given`() {
+        warnings(40)
+        assertEquals(setOf("warn_80|2027-03-10"), settings.dataWarningsGiven)
+        settings.forgetEnrolment()
+        assertEquals(emptySet<String>(), settings.dataWarningsGiven)
+    }
+
+    @Test
     fun `a DATA +N bonus counts in today's limit`() {
         settings.addDataBonus(LocalDate.parse("2027-03-10"), 50)
         assertEquals(emptyList<DataWarning>(), warnings(50))
@@ -44,8 +72,16 @@ class DataWarningsOnPhoneTest {
             DataWarningText.text(DataWarning(DataWarning.Kind.WARN_80, 40.7, 50.0)),
         )
         assertEquals(
-            "Today's mobile data is used up. Novrin, calls and text messages still work, and so does Wi-Fi. Ask a parent for more.",
+            "Today's mobile data is used up. Novrin, calls and text messages still work, and so does Wi-Fi. It comes back tomorrow.",
             DataWarningText.text(DataWarning(DataWarning.Kind.DAILY_LIMIT, 50.2, 50.0)),
+        )
+        assertEquals(
+            "This week's mobile data is used up. Novrin, calls and text messages still work, and so does Wi-Fi. It comes back on Monday.",
+            DataWarningText.text(DataWarning(DataWarning.Kind.WEEKLY_LIMIT, 300.0, 300.0)),
+        )
+        assertEquals(
+            "This month's mobile data is used up. Novrin, calls and text messages still work, and so does Wi-Fi. It comes back on the 1st of next month.",
+            DataWarningText.text(DataWarning(DataWarning.Kind.MONTHLY_LIMIT, 900.0, 900.0)),
         )
         assertEquals(
             "YouTube has used all of its mobile data for today.",

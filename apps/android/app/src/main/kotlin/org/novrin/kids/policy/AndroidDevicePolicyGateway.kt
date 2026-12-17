@@ -61,14 +61,19 @@ class AndroidDevicePolicyGateway(context: Context) : DevicePolicyGateway, Packag
     }
 
     override fun grantRuntimePermission(permission: String): Boolean {
+        if (isBeforeNotificationPermission(permission)) return true // nothing to grant: always allowed there
         val granted = dpm.setPermissionGrantState(admin, self, permission, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED)
         if (!granted) Log.w(TAG, "could not grant $permission")
         return granted
     }
 
     override fun resetRuntimePermission(permission: String) {
+        if (isBeforeNotificationPermission(permission)) return
         dpm.setPermissionGrantState(admin, self, permission, DevicePolicyManager.PERMISSION_GRANT_STATE_DEFAULT)
     }
+
+    private fun isBeforeNotificationPermission(permission: String) =
+        permission == android.Manifest.permission.POST_NOTIFICATIONS && android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU
 
     @Suppress("DEPRECATION") // still the only way for a Device Owner to step down on its own
     override fun clearDeviceOwner() = dpm.clearDeviceOwnerApp(self)

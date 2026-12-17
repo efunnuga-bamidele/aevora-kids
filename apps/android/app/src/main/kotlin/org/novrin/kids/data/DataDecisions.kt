@@ -61,6 +61,16 @@ class DataDecisions(private val settings: Settings, private val strict: Boolean?
         return check.warnings
     }
 
+    /**
+     * Takes [warnings] back out of the given ones, for when they could not be shown (notifications off): they are due
+     * again at the next check in the same period.
+     */
+    fun unmarkWarnings(warnings: List<DataWarning>, nowMillis: Long) {
+        if (warnings.isEmpty()) return
+        val date = lagosDate(nowMillis).toString()
+        settings.dataWarningsGiven = settings.dataWarningsGiven - warnings.map { DataWarnings.key(it, date) }.toSet()
+    }
+
     private fun input(todayBytesByApp: Map<String, Long>, weekBytes: Long, monthBytes: Long, nowMillis: Long): DataInput {
         val local = Instant.ofEpochMilli(nowMillis).atZone(LAGOS)
         val date = local.toLocalDate()

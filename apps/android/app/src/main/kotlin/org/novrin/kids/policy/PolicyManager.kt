@@ -262,6 +262,7 @@ class PolicyManager(
             }
         }
         step("hand back SMS permission") { dpm.resetRuntimePermission(Manifest.permission.RECEIVE_SMS) }
+        step("hand back notification permission") { dpm.resetRuntimePermission(Manifest.permission.POST_NOTIFICATIONS) }
         for (perm in LOCATE_PERMISSIONS) step("hand back $perm") { dpm.resetRuntimePermission(perm) }
         step("clear Device Owner") { dpm.clearDeviceOwner() }
         return failed
@@ -293,6 +294,10 @@ class PolicyManager(
 
     /** Lets the SMS receiver work without asking the child. */
     fun grantSmsPermission(): Boolean = dpm.isDeviceOwner && dpm.grantRuntimePermission(Manifest.permission.RECEIVE_SMS)
+
+    /** Lets the mobile-data warnings show without asking the child (Android 13 and later; the gateway skips older ones). */
+    fun grantNotificationPermission(): Boolean =
+        dpm.isDeviceOwner && dpm.grantRuntimePermission(Manifest.permission.POST_NOTIFICATIONS)
 
     fun activeProtections(): Set<Protection> {
         if (!dpm.isDeviceOwner) return emptySet()

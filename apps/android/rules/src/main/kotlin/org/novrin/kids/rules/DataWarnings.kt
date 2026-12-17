@@ -43,8 +43,7 @@ object DataWarnings {
 
         val out = mutableListOf<DataWarning>()
         fun give(w: DataWarning) {
-            val key = listOfNotNull(w.kind.wire, periods.getValue(w.kind.wire), w.app).joinToString("|")
-            if (kept.add(key)) out += w
+            if (kept.add(key(w, periods))) out += w
         }
 
         val byApp = input.todayByAppMb
@@ -75,6 +74,12 @@ object DataWarnings {
         }
         return DataWarningCheck(out, kept)
     }
+
+    /** The key under which [w] is recorded as given, for the day [date] (YYYY-MM-DD). */
+    fun key(w: DataWarning, date: String): String = key(w, periods(date))
+
+    private fun key(w: DataWarning, periods: Map<String, String>): String =
+        listOfNotNull(w.kind.wire, periods.getValue(w.kind.wire), w.app).joinToString("|")
 
     /** The period each kind of warning is given once in, by wire name, for [date] (YYYY-MM-DD). */
     private fun periods(date: String): Map<String, String> {

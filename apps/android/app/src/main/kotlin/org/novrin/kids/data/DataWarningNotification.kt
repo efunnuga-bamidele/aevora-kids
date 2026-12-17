@@ -24,9 +24,9 @@ object DataWarningText {
     fun text(w: DataWarning, appLabel: String? = null): String = when (w.kind) {
         DataWarning.Kind.WARN_80 ->
             "You have used most of today's mobile data (${floor(w.usedMb).toLong()} of ${mb(w.limitMb)} MB). Save the rest for what matters."
-        DataWarning.Kind.DAILY_LIMIT -> "Today's mobile data is used up. $STILL_WORKS Ask a parent for more."
-        DataWarning.Kind.WEEKLY_LIMIT -> "This week's mobile data is used up. $STILL_WORKS Ask a parent for more."
-        DataWarning.Kind.MONTHLY_LIMIT -> "This month's mobile data is used up. $STILL_WORKS Ask a parent for more."
+        DataWarning.Kind.DAILY_LIMIT -> "Today's mobile data is used up. $STILL_WORKS It comes back tomorrow."
+        DataWarning.Kind.WEEKLY_LIMIT -> "This week's mobile data is used up. $STILL_WORKS It comes back on Monday."
+        DataWarning.Kind.MONTHLY_LIMIT -> "This month's mobile data is used up. $STILL_WORKS It comes back on the 1st of next month."
         DataWarning.Kind.PER_APP_LIMIT -> "${appLabel ?: w.app} has used all of its mobile data for today."
     }
 
@@ -42,12 +42,14 @@ object DataWarningNotification {
     /** Notifications are told apart by tag (one per kind, one per app); the pairing notice uses ids 1 and 2. */
     private const val NOTIFICATION_ID = 10
 
-    fun show(context: Context, warnings: List<DataWarning>) {
-        if (warnings.isEmpty()) return
+    /** True when every warning was posted (also when there are none); false when notifications are off. */
+    fun show(context: Context, warnings: List<DataWarning>): Boolean {
+        if (warnings.isEmpty()) return true
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) return
+        ) return false
         val manager = NotificationManagerCompat.from(context)
+        if (!manager.areNotificationsEnabled()) return false
         manager.createNotificationChannel(
             NotificationChannelCompat.Builder(CHANNEL, NotificationManagerCompat.IMPORTANCE_DEFAULT).setName("Mobile data").build(),
         )
@@ -70,6 +72,7 @@ object DataWarningNotification {
                 .build()
             manager.notify(listOfNotNull("data", w.kind.wire, w.app).joinToString(":"), NOTIFICATION_ID, notification)
         }
+        return true
     }
 
     private fun label(context: Context, pkg: String): String? = try {
