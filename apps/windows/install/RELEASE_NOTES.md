@@ -17,3 +17,6 @@ The `SHA256SUMS.txt` attached to this release lists the SHA-256 of the zip and o
 Full guide: https://github.com/efunnuga-bamidele/novrin-kids/blob/main/docs/WINDOWS_INSTALL.md
 
 This build is not code-signed yet, so Windows may show a warning; see the guide.
+
+Laptops on this version or later update themselves from verified releases (see "Automatic updates" in the guide).
+A laptop installed with an older version needs this installer run once more to get automatic updates.
