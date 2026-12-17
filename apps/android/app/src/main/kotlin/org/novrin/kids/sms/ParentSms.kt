@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings as SystemSettings
 import android.telephony.SmsManager
@@ -13,6 +14,7 @@ import org.novrin.kids.data.DataDecisions
 import org.novrin.kids.store.Settings
 import java.time.Instant
 import java.time.format.DateTimeFormatter
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
 /** What an SMS is: a STATUS reply (never retried) or a tamper alert (re-queued when the radio reports a failure). */
@@ -25,6 +27,9 @@ enum class SmsKind { STATUS, ALERT }
  */
 fun interface SmsSender {
     fun send(to: String, text: String, kind: SmsKind): Boolean
+
+    /** As above; [raisedAt] (epoch millis, 0 if unknown) is when a tamper alert was raised, passed on to the sent result. */
+    fun send(to: String, text: String, kind: SmsKind, raisedAt: Long): Boolean = send(to, text, kind)
 }
 
 /**
@@ -32,10 +37,10 @@ fun interface SmsSender {
  * at most [SmsText.MAX] characters. Every other number is refused before [sender] is called.
  */
 class ParentSms(private val settings: Settings, private val sender: SmsSender) {
-    fun send(to: String, text: String, kind: SmsKind): Boolean {
+    fun send(to: String, text: String, kind: SmsKind, raisedAt: Long = 0L): Boolean {
         if (to !in settings.parentNumbers) return false
         return try {
-            sender.send(to, SmsText.clean(text), kind)
+            sender.send(to, SmsText.clean(text), kind, raisedAt)
         } catch (e: RuntimeException) {
             false
         }
@@ -54,7 +59,9 @@ object SmsService {
 class AndroidSmsSender(context: Context) : SmsSender {
     private val app = context.applicationContext
 
-    override fun send(to: String, text: String, kind: SmsKind): Boolean {
+    override fun send(to: String, text: String, kind: SmsKind): Boolean = send(to, text, kind, 0L)
+
+    override fun send(to: String, text: String, kind: SmsKind, raisedAt: Long): Boolean {
         if (app.checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) return false
         if (!SmsService.canTry(airplaneMode(), anySimReady())) return false
         val sms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -63,7 +70,7 @@ class AndroidSmsSender(context: Context) : SmsSender {
             @Suppress("DEPRECATION") // getSystemService(SmsManager) needs API 31; minSdk is 29
             SmsManager.getDefault()
         } ?: return false
-        sms.sendTextMessage(to, null, text, sentIntent(to, text, kind), null)
+        sms.sendTextMessage(to, null, text, sentIntent(to, text, kind, raisedAt), null)
         return true
     }
 
@@ -80,13 +87,19 @@ class AndroidSmsSender(context: Context) : SmsSender {
         true
     }
 
-    /** One-shot, immutable, explicit, with its own request code, so no two messages ever share (or overwrite) one. */
-    private fun sentIntent(to: String, text: String, kind: SmsKind): PendingIntent {
+    /**
+     * One-shot, immutable, explicit, with its own request code and its own unique data URI, so no two messages ever
+     * share (or overwrite) one, even across a process restart that resets the request codes.
+     */
+    private fun sentIntent(to: String, text: String, kind: SmsKind, raisedAt: Long): PendingIntent {
+        val code = REQUEST_CODES.incrementAndGet()
         val intent = Intent(app, SmsSentReceiver::class.java)
+            .setData(Uri.parse("novrin-sms://sent/$code/${UUID.randomUUID()}"))
+            .putExtra(SmsSentReceiver.EXTRA_RAISED, raisedAt)
             .putExtra(SmsSentReceiver.EXTRA_TO, to)
             .putExtra(SmsSentReceiver.EXTRA_TEXT, text)
             .putExtra(SmsSentReceiver.EXTRA_KIND, kind.name)
-        return PendingIntent.getBroadcast(app, REQUEST_CODES.incrementAndGet(), intent,
+        return PendingIntent.getBroadcast(app, code, intent,
             PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE)
     }
 

@@ -364,14 +364,24 @@ class Settings(private val store: KeyValueStore) {
         } ?: emptyList()
         set(value) = store.put(SMS_ALERT_LOG, value.joinToString(",") { "${it.first}|${it.second}" }.ifEmpty { null })
 
-    /** Tamper alerts not yet sent, as (parent number, text), oldest first. */
-    var smsAlertQueue: List<Pair<String, String>>
-        get() = store.get(SMS_ALERT_QUEUE)?.lines()?.filter { it.contains('\t') }?.map { it.substringBefore('\t') to it.substringAfter('\t') }
-            ?: emptyList()
+    /**
+     * Tamper alerts not yet sent, oldest first. Stored one per line as `number TAB text TAB raisedAtMillis`. A line
+     * from before alerts carried a time (no third field) is dropped on read: its age is unknown, and it is not worth
+     * risking a days-old alert reaching a parent as if it were new.
+     */
+    var smsAlertEntries: List<QueuedAlert>
+        get() = store.get(SMS_ALERT_QUEUE)?.lines()?.mapNotNull { line ->
+            val f = line.split('\t')
+            val at = f.getOrNull(2)?.toLongOrNull()
+            if (f.size == 3 && at != null) QueuedAlert(f[0], f[1], at) else null
+        } ?: emptyList()
         set(value) = store.put(
             SMS_ALERT_QUEUE,
-            value.joinToString("\n") { "${it.first}\t${it.second.replace('\n', ' ').replace('\t', ' ')}" }.ifEmpty { null },
+            value.joinToString("\n") { "${it.to}\t${it.text.replace('\n', ' ').replace('\t', ' ')}\t${it.raisedAt}" }.ifEmpty { null },
         )
+
+    /** The queued alerts as (parent number, text), without their times. */
+    val smsAlertQueue: List<Pair<String, String>> get() = smsAlertEntries.map { it.to to it.text }
 
     private fun longList(key: String) = store.get(key)?.split(',')?.mapNotNull { it.toLongOrNull() } ?: emptyList()
 
@@ -446,3 +456,6 @@ internal object Hex {
 
     fun decode(s: String): ByteArray = decodeOrNull(s) ?: error("malformed hex")
 }
+
+/** A tamper alert waiting to be sent: [text] is the base text, [raisedAt] when it was raised (epoch millis). */
+data class QueuedAlert(val to: String, val text: String, val raisedAt: Long)

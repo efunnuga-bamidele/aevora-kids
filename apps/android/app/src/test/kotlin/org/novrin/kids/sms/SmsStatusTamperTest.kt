@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.novrin.kids.rules.Codes
 import org.novrin.kids.sms.SmsCommandProcessor.Outcome
+import org.novrin.kids.store.QueuedAlert
 import org.novrin.kids.store.Settings
 import org.novrin.kids.testing.MemoryStore
 import org.novrin.kids.testing.RecordingActions
@@ -142,9 +143,9 @@ class SmsStatusTamperTest {
         assertEquals(emptyList<Pair<String, String>>(), settings.smsAlertQueue)
         val (to, text) = sent[0]
         // The radio reports no service for mum's copy.
-        assertTrue(TamperAlerts.onSent(settings, SmsKind.ALERT, to, text, ok = false))
-        assertFalse(TamperAlerts.onSent(settings, SmsKind.ALERT, to, text, ok = false)) // never queued twice
-        assertFalse(TamperAlerts.onSent(settings, SmsKind.ALERT, sent[1].first, text, ok = true)) // dad's went
+        assertTrue(TamperAlerts.onSent(settings, SmsKind.ALERT, to, text, ok = false, raisedAt = t, now = t))
+        assertFalse(TamperAlerts.onSent(settings, SmsKind.ALERT, to, text, ok = false, raisedAt = t, now = t)) // never queued twice
+        assertFalse(TamperAlerts.onSent(settings, SmsKind.ALERT, sent[1].first, text, ok = true, raisedAt = t, now = t)) // dad's went
         assertEquals(listOf(to to text), settings.smsAlertQueue)
         // The dedup log already holds this kind: a new raise within the hour adds nothing...
         t += 60_000
@@ -194,6 +195,73 @@ class SmsStatusTamperTest {
         assertTrue(SmsService.canTry(airplaneMode = false, anySimReady = true))
         assertFalse(SmsService.canTry(airplaneMode = true, anySimReady = true))
         assertFalse(SmsService.canTry(airplaneMode = false, anySimReady = false))
+    }
+
+    @Test
+    fun `a queued alert older than 24 hours is dropped and never sent`() {
+        refuse = true
+        alerts.raise(TamperKind.BAD_COMMAND_SIGNATURE)
+        assertEquals(2, settings.smsAlertQueue.size)
+        refuse = false
+        t += SmsLimits.DAY_MS + 1
+        alerts.flush()
+        assertEquals(emptyList<Pair<String, String>>(), sent)
+        assertEquals(emptyList<Pair<String, String>>(), settings.smsAlertQueue)
+    }
+
+    @Test
+    fun `an alert sent late carries the local time it was raised, within one SMS`() {
+        refuse = true
+        alerts.raise(TamperKind.BAD_COMMAND_SIGNATURE) // 1_800_000_000_000 is 09:00 in Lagos
+        refuse = false
+        t += 3 * 60 * 60_000L
+        alerts.flush()
+        val base = "Novrin: phone SM-A055F refused a cloud command with a bad signature. Someone may be tampering."
+        assertEquals(setOf(mum to "$base (at 09:00)", dad to "$base (at 09:00)"), sent.toSet())
+        assertTrue(sent.all { it.second.length <= SmsText.MAX && SmsText.clean(it.second) == it.second })
+        val long = "x".repeat(SmsText.MAX)
+        val late = TamperAlerts.lateText(long, t - 3_600_000L, t)
+        assertEquals(SmsText.MAX, late.length)
+        assertTrue(late.endsWith(" (at 11:00)"))
+    }
+
+    @Test
+    fun `an alert sent within 15 minutes is unchanged`() {
+        refuse = true
+        alerts.raise(TamperKind.BAD_COMMAND_SIGNATURE)
+        refuse = false
+        t += 15 * 60_000L
+        alerts.flush()
+        assertEquals(2, sent.size)
+        assertTrue(sent.none { it.second.contains("(at ") })
+        assertEquals("abc", TamperAlerts.lateText("abc", t, t + 15 * 60_000L))
+    }
+
+    @Test
+    fun `a failed late send keeps its first raise time and is requeued without a doubled time`() {
+        refuse = true
+        alerts.raise(TamperKind.BAD_COMMAND_SIGNATURE)
+        refuse = false
+        val raised = t
+        t += 60 * 60_000L
+        alerts.flush()
+        val (to, late) = sent[0]
+        assertTrue(late.endsWith(" (at 09:00)"))
+        assertTrue(TamperAlerts.onSent(settings, SmsKind.ALERT, to, late, ok = false, raisedAt = raised, now = t))
+        assertEquals(raised, settings.smsAlertEntries.single().raisedAt)
+        assertFalse(settings.smsAlertEntries.single().text.contains("(at "))
+        // Past 24 hours since it was raised, a late failure report is not queued again.
+        assertFalse(TamperAlerts.onSent(settings, SmsKind.ALERT, to, late, ok = false, raisedAt = raised, now = raised + SmsLimits.DAY_MS + 1))
+    }
+
+    @Test
+    fun `queue entries stored without a time are dropped`() {
+        val store = MemoryStore()
+        val s = Settings(store).apply { parentNumbers = setOf(mum) }
+        s.smsAlertEntries = listOf(QueuedAlert(mum, "new", 5L))
+        store.put("sms_alert_queue", "$mum\told text\n$mum\tnew\t5")
+        assertEquals(listOf(QueuedAlert(mum, "new", 5L)), s.smsAlertEntries)
+        assertEquals(listOf(mum to "new"), s.smsAlertQueue)
     }
 
     @Test
