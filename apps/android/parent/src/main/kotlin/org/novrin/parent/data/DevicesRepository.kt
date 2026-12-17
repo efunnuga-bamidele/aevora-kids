@@ -49,6 +49,33 @@ import java.util.UUID
 @Serializable private data class NewCodeRow(@SerialName("device_id") val deviceId: String? = null, val code: String, @SerialName("expires_at") val expiresAt: String)
 @Serializable private data class IdRow(val id: String)
 
+/**
+ * The server's refusals in plain words that say what to do. The raised texts are the database functions'
+ * (supabase/migrations/20261213100000_device_enrolment.sql), which PostgREST returns as code P0001 with the text as message.
+ * Raw server text is never shown: anything not listed here gets the caller's own [fallback].
+ */
+object DeviceErrors {
+    const val ALREADY_LINKED = "This device is already linked, or was removed. Refresh the list."
+    const val NOT_YOUR_CHILD = "This child is not on your account. Sign out and in again."
+    const val DEVICE_GONE = "This device is no longer on your account. Refresh the list."
+    const val CHOOSE_PLATFORM = "Choose Android or Windows."
+    const val NOT_ALLOWED = "Your account is not allowed to do that. Sign out and in again."
+
+    fun plain(code: Int, errorCode: String?, serverMessage: String?, fallback: String): String {
+        val raised = serverMessage?.trim()?.lowercase().orEmpty()
+        return when {
+            errorCode == "P0001" && raised == "device not found or already enrolled" -> ALREADY_LINKED
+            errorCode == "P0001" && raised == "not your child" -> NOT_YOUR_CHILD
+            errorCode == "P0001" && raised == "device not found" -> DEVICE_GONE
+            errorCode == "P0001" && raised == "platform must be android or windows" -> CHOOSE_PLATFORM
+            errorCode == "42501" || code == 403 -> NOT_ALLOWED  // row-level security said no
+            else -> fallback
+        }
+    }
+
+    fun plain(e: HttpException, fallback: String) = plain(e.code, e.errorCode, e.serverMessage, fallback)
+}
+
 /** The Devices tab: each child with their devices. */
 data class DeviceList(
     val children: List<ChildNameRow>,
@@ -182,6 +209,20 @@ class DevicesRepository(
     /** Creates a pending device for a child and its one-time 8-digit code (valid 30 minutes). */
     override fun addDevice(child: ChildNameRow, platform: String): CodeOutcome = coding("Could not create a code. Please try again.") {
         if (platform != "android" && platform != "windows") return@coding CodeOutcome.Failed(("Choose Android or Windows."))
+        // Re-use, don't pile up: the newest device of this child and type still waiting to be set up gets a fresh code.
+        val waiting = json.decodeFromString<List<IdRow>>(
+            supabase.get("/rest/v1/device?select=id&child_id=eq.${child.id}&platform=eq.$platform&owner_status=eq.pending&auth_user_id=is.null&order=created_at.desc&limit=1"),
+        ).firstOrNull()
+        if (waiting != null) {
+            val renewed = try {
+                json.decodeFromString<List<NewCodeRow>>(supabase.rpc("renew_enrolment_code", buildJsonObject { put("p_device_id", waiting.id) })).firstOrNull()
+            } catch (e: HttpException) {
+                // The waiting device was linked (or removed) between the lookup and now: make a new device and code instead.
+                if (DeviceErrors.plain(e, "") != DeviceErrors.ALREADY_LINKED) throw e
+                null
+            }
+            if (renewed != null) return@coding CodeOutcome.Ok(EnrolCode(waiting.id, platform, child.name, renewed.code, renewed.expiresAt))
+        }
         val row = json.decodeFromString<List<NewCodeRow>>(
             supabase.rpc("create_enrolment_code", buildJsonObject { put("p_child_id", child.id); put("p_platform", platform) }),
         ).firstOrNull() ?: return@coding CodeOutcome.Failed(("Could not create a code. Please try again."))
@@ -220,13 +261,13 @@ class DevicesRepository(
         if (gone.isEmpty()) Outcome.Failed("Could not remove the device. It may already be gone.") else Outcome.Done()
     }
 
-    /** Runs a write; an unreachable server is said plainly, a refusal in [failed]'s words. A lost session is rethrown. */
+    /** Runs a write; an unreachable server is said plainly, a refusal the server explains in [DeviceErrors]' words, else in [failed]'s. A lost session is rethrown. */
     private inline fun <T> guarded(failed: String, fail: (String) -> T, block: () -> T): T = try {
         block()
     } catch (e: SignedOutException) {
         throw e
-    } catch (_: HttpException) {
-        fail(failed)
+    } catch (e: HttpException) {
+        fail(DeviceErrors.plain(e, failed))
     } catch (_: IOException) {
         fail(SignIn.OFFLINE)
     } catch (_: IllegalArgumentException) {

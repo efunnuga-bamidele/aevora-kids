@@ -22,7 +22,12 @@ import org.novrin.parent.data.Outcome
 import org.novrin.parent.data.SignedOutException
 import org.novrin.parent.domain.DeviceCommands
 import org.novrin.parent.domain.Devices
+import java.text.Normalizer
 import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
 import java.io.IOException
 import kotlin.coroutines.CoroutineContext
 
@@ -77,9 +82,9 @@ enum class OwnerAction(val confirm: Confirm) {
     ),
     DELETE_PENDING(
         Confirm(
-            "Delete this device",
-            "Delete this device? It was never set up, so nothing changes on any phone or laptop. Its setup code stops working.",
-            "Yes, delete", "Keep it", danger = true,
+            "Cancel this device",
+            "Stop waiting for this device? It was never set up, so nothing changes on any phone or laptop. Its setup code stops working.",
+            "Yes, cancel it", "Keep it", danger = true,
         ),
     ),
 }
@@ -93,17 +98,57 @@ fun commandHistory(commands: List<CommandRow>, nowMs: Long): List<HistoryLineUi>
         HistoryLineUi(it.id, DeviceCommands.describe(it.kind, it.payloadValues()), Devices.relativeTime(it.createdAt, nowMs), DeviceCommands.commandStatus(it.status))
     }
 
-/** A set-up code as shown: "1234 5678" and "Expires in 29:59. Use it once.", or the expired line (then New code is the way on). */
-data class SetupCodeUi(val code: String, val line: String, val expired: Boolean)
+/**
+ * A set-up code as shown: "1234 5678" and "Works until 14:30 (expires in 30 min). Use it once.", or, once expired,
+ * "Expired — get a new code." (then Get a new code is the way on), or [linked] once the device has used it.
+ */
+data class SetupCodeUi(val code: String, val line: String, val expired: Boolean, val linked: Boolean = false)
 
-fun setupCode(code: EnrolCode, nowMs: Long): SetupCodeUi {
-    val left = DeviceCommands.countdown(OffsetDateTime.parse(code.expiresAt).toInstant().toEpochMilli(), nowMs)
-    return SetupCodeUi(
-        DeviceCommands.formatEnrolCode(code.code),
-        if (left != null) "Expires in $left. Use it once." else "This code has expired. Get a new one.",
-        expired = left == null,
-    )
+const val LINKED_TITLE = "Done — this device is linked"
+const val EXPIRED_LINE = "Expired — get a new code."
+
+/** [ownerStatus] is the device's as last read: "active" while a code is showing means the device used it. */
+fun setupCode(
+    code: EnrolCode,
+    nowMs: Long,
+    ownerStatus: String = "pending",
+    zone: ZoneId = ZoneId.systemDefault(),
+    locale: Locale = Locale.getDefault(),
+): SetupCodeUi {
+    val shown = DeviceCommands.formatEnrolCode(code.code)
+    if (ownerStatus == "active") return SetupCodeUi(shown, "$LINKED_TITLE.", expired = false, linked = true)
+    val expiresAt = OffsetDateTime.parse(code.expiresAt).toInstant()
+    val leftMs = expiresAt.toEpochMilli() - nowMs
+    if (leftMs <= 0) return SetupCodeUi(shown, EXPIRED_LINE, expired = true)
+    val until = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale).format(expiresAt.atZone(zone))
+    val minutes = (leftMs + 59_999) / 60_000
+    return SetupCodeUi(shown, "Works until $until (expires in $minutes min). Use it once.", expired = false)
 }
+
+/**
+ * The child's Windows account name as the website suggests it (apps/parent/lib/devices.ts, shared/test-vectors/windows-user-name.json):
+ * the first word of the name, accents turned into plain letters, lowercase, letters and digits only, at most 20, else "child".
+ */
+fun windowsUserName(childName: String?): String {
+    val first = childName.orEmpty().trim().split(Regex("\\s+")).first()
+    val plain = Normalizer.normalize(first, Normalizer.Form.NFD).filter { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' }
+    return plain.lowercase(Locale.ROOT).take(20).ifEmpty { "child" }
+}
+
+/** The exact installer line for a Windows laptop, with the code filled in, for the Copy button. */
+fun windowsInstallLine(code: EnrolCode): String =
+    "powershell -ExecutionPolicy Bypass -File .\\Install-NovrinKids.ps1 -ChildUser ${windowsUserName(code.childName)} -EnrolCode \"${DeviceCommands.formatEnrolCode(code.code)}\""
+
+/** What to do next with the code, on the child's device, in plain words. */
+fun setupSteps(code: EnrolCode): String = if (code.platform == "windows") {
+    "On the laptop, sign in to your own administrator account. Open PowerShell as Administrator in the Novrin folder and run this line. " +
+        "If the child's Windows account has another name, change ${windowsUserName(code.childName)} to that name."
+} else {
+    "On the child's phone, open Novrin Kids and tap Enter setup code. Then type this code."
+}
+
+/** What a "Get a new code" or "Cancel" tap on a waiting device's line in a list asks the device's page to do once it has loaded. */
+enum class PendingStep { NEW_CODE, CANCEL }
 
 /** What "Open SMS app" hands to Android: an ACTION_SENDTO to [uri] with [body] as the message. */
 data class SmsIntentData(val uri: String, val body: String)
@@ -127,6 +172,8 @@ class DeviceScreenState(
     private val io: CoroutineContext = Dispatchers.IO,
     private val nowMs: () -> Long = System::currentTimeMillis,
     private val sleep: suspend (Long) -> Unit = { delay(it) },
+    /** Done once, after the first load, if the device is still waiting to be set up. */
+    private var firstStep: PendingStep? = null,
 ) {
     data class State(
         val detail: DeviceDetail? = null,
@@ -168,6 +215,14 @@ class DeviceScreenState(
         try {
             val detail = withContext(io) { source.detail(deviceId) }
             _state.update { it.copy(detail = detail, gone = detail == null, loading = false, error = null) }
+            val step = firstStep
+            if (step != null && detail != null) {
+                firstStep = null
+                if (detail.device.ownerStatus == "pending") when (step) {
+                    PendingStep.NEW_CODE -> newCode()?.join()
+                    PendingStep.CANCEL -> ask(OwnerAction.DELETE_PENDING)
+                }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (_: SignedOutException) {
@@ -232,7 +287,7 @@ class DeviceScreenState(
         }
     }
 
-    /** "New code": a fresh set-up code for a device not set up yet (the old one stops working). */
+    /** "Get a new code": a fresh set-up code for a device not set up yet (the old one stops working). */
     fun newCode(): Job? {
         val s = _state.value
         val d = s.detail ?: return null

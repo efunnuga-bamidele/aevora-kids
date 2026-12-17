@@ -71,31 +71,54 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** The tab "Add a device" was opened from (a child's page on Children); back returns there. */
+    private val addNav = AddDeviceNav()
+
     fun select(tab: Tab) {
+        clearScreens()
+        _tab.value = addNav.select(tab)
+    }
+
+    private fun clearScreens() {
         _device.value = null
         _schedule.value = null
         _controls.value = null
         _data.value = null
         _morePage.value = null
-        _tab.value = tab
     }
 
-    /** Opens a device's page; [code] is the set-up code just made by Add a device, shown there at once. */
-    fun openDevice(id: String, code: EnrolCode? = null) {
+    /**
+     * Opens a device's page; [code] is the set-up code just made by Add a device, shown there at once. [step] is a waiting
+     * device's "Get a new code" or "Cancel" tapped in a list, done once the page has loaded.
+     */
+    fun openDevice(id: String, code: EnrolCode? = null, step: PendingStep? = null) {
         _device.value = DeviceScreenState(
             id, deps.devices, viewModelScope, ::forgetEverything, initialCode = code,
-            onLeft = { closeDevice(); devices.refresh() },
+            onLeft = { closeDevice(); devices.refresh(); children.refreshPage() },
+            firstStep = step,
         )
     }
 
     /** "Add a device" from a child's page: the Devices tab with its add dialog open and [childId] chosen. */
     fun addDeviceFor(childId: String) {
-        select(Tab.DEVICES)
+        clearScreens()
+        _tab.value = addNav.openAdd(_tab.value)
         devices.openAdd(childId)
+    }
+
+    /** Cancel (or back) on the add dialog: back to the page it was opened from. */
+    fun closeAdd() {
+        devices.closeAdd()
+        if (!devices.state.value.addOpen) returnFromAdd()
     }
 
     fun closeDevice() {
         _device.value = null
+        returnFromAdd()
+    }
+
+    private fun returnFromAdd() {
+        _tab.value = addNav.leave(_tab.value)
     }
 
     /** Opens Schedule and apps, on [childId] if given (else the first child). */

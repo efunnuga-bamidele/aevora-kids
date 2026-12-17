@@ -181,8 +181,8 @@ private fun MainScreen(vm: AppViewModel) {
             morePage?.let { MorePageScreen(it, vm::closeMorePage); return@Box }
             when (tab) {
                 Tab.HOME -> HomeScreen(vm)
-                Tab.DEVICES -> DevicesScreen(vm.devices, vm::openDevice)
-                Tab.CHILDREN -> ChildrenScreen(vm.children, vm::openDevice, onAddDevice = { vm.addDeviceFor(it) }, onOpenSchedule = { vm.openSchedule(it) }, onOpenControls = { vm.openControls(it) }, onOpenData = { vm.openData(it) })
+                Tab.DEVICES -> DevicesScreen(vm.devices, { vm.openDevice(it) }, vm::closeAdd, openStep = { id, step -> vm.openDevice(id, step = step) })
+                Tab.CHILDREN -> ChildrenScreen(vm.children, { vm.openDevice(it) }, openDeviceStep = { id, step -> vm.openDevice(id, step = step) }, onAddDevice = { vm.addDeviceFor(it) }, onOpenSchedule = { vm.openSchedule(it) }, onOpenControls = { vm.openControls(it) }, onOpenData = { vm.openData(it) })
                 Tab.REQUESTS -> RequestsScreen(vm.requests)
                 Tab.MORE -> MoreScreen(vm)
                 else -> ComingSoon(tab)

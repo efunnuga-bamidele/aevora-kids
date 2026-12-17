@@ -215,7 +215,8 @@ public class VectorCoverageTests
     [Fact]
     public void EveryVectorSectionIsTested()
     {
-        var files = System.IO.Directory.GetFiles(Vectors.Directory, "*.json").Select(f => Path.GetFileName(f)).OrderBy(n => n).ToArray();
+        // windows-user-name.json is the parent apps' suggestion for a Windows account name (website and Android parent app), not a rule the agent runs.
+        var files = System.IO.Directory.GetFiles(Vectors.Directory, "*.json").Select(f => Path.GetFileName(f)).Where(n => n != "windows-user-name.json").OrderBy(n => n).ToArray();
         Assert.Equal(Handled.Keys.OrderBy(n => n).ToArray(), files);
         foreach (var (file, sections) in Handled)
         {

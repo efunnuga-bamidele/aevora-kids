@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.novrin.parent.Tab
 import org.novrin.parent.auth.SignIn
 import org.novrin.parent.data.CodeOutcome
 import org.novrin.parent.data.DeviceList
@@ -26,11 +27,16 @@ data class DeviceLineUi(
     /** "Android phone · Pixel 7". */
     val title: String,
     val health: Devices.Health,
-    /** "Last seen 5 min ago · battery 80%", or "Not set up yet" for a device added but not set up. */
+    /** "Last seen 5 min ago · battery 80%", or "Waiting to be set up" for a device added but not set up. */
     val detail: String,
     /** The not-protected warning for a device in use; null when protected or not reported. */
     val warning: String?,
+    /** Added but not set up yet: the line offers "Get a new code" and "Cancel". */
+    val pending: Boolean = false,
 )
+
+/** A waiting device's line in a list says this, as its status does. */
+const val WAITING_LINE = "Waiting to be set up"
 
 data class ChildDevicesUi(val childId: String, val name: String, val devices: List<DeviceLineUi>)
 
@@ -42,9 +48,10 @@ fun groupDevices(list: DeviceList, nowMs: Long): List<ChildDevicesUi> = list.chi
             id = d.id,
             title = (Devices.PLATFORM_LABELS[d.platform] ?: d.platform) + (d.model?.let { " · $it" } ?: ""),
             health = Devices.health(d.ownerStatus, d.lastSeen, released, nowMs),
-            detail = if (d.ownerStatus == "pending") "Not set up yet"
+            detail = if (d.ownerStatus == "pending") WAITING_LINE
             else "Last seen ${Devices.relativeTime(d.lastSeen, nowMs)}" + (d.battery?.let { " · battery $it%" } ?: ""),
             warning = Devices.protectionNote(d.ownerStatus, d.protected, released)?.takeUnless { it.ok }?.text,
+            pending = d.ownerStatus == "pending",
         )
     })
 }
@@ -146,3 +153,37 @@ class DevicesListState(
  */
 internal fun initialAddChild(preselected: String?, childIds: List<String>): String? =
     if (preselected != null) preselected.takeIf { it in childIds } else childIds.singleOrNull()
+
+/** Where back goes once "Add a device" is left: the tab it was opened from, so a child's page is not lost under Devices. */
+internal fun addDeviceReturnTab(from: Tab): Tab? = from.takeIf { it != Tab.DEVICES }
+
+/** The tab shown after leaving Add a device or the device page it opened: [returnTo] if set, else where the parent is. */
+internal fun backFromAddDevice(current: Tab, returnTo: Tab?): Tab = returnTo ?: current
+
+/**
+ * The back-navigation memory of "Add a device": which tab it was opened from. Plain Kotlin so the sequences are unit-tested.
+ * Choosing a tab forgets it; [openAdd] must forget first and remember after, or the memory would be lost at once.
+ */
+internal class AddDeviceNav {
+    private var returnTo: Tab? = null
+
+    /** The parent chose [tab] themselves: nothing to return to. */
+    fun select(tab: Tab): Tab {
+        returnTo = null
+        return tab
+    }
+
+    /** "Add a device" opened from [from]: the Devices tab, remembering where back goes. */
+    fun openAdd(from: Tab): Tab {
+        select(Tab.DEVICES)
+        returnTo = addDeviceReturnTab(from)
+        return Tab.DEVICES
+    }
+
+    /** Add a device (or the device page it opened) is left while [current] is shown: the tab to show now. */
+    fun leave(current: Tab): Tab {
+        val tab = backFromAddDevice(current, returnTo)
+        returnTo = null
+        return tab
+    }
+}

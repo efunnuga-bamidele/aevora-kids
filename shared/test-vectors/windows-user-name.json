@@ -1,0 +1,45 @@
+{
+  "description": "Windows account name suggested from a child's name. Used by apps/parent/lib/devices.ts and the Novrin Parent app (DeviceState.kt). Rule: first word, NFD with accents dropped, lowercase, a-z0-9 only, at most 20 characters, else child.",
+  "cases": [
+    {
+      "name": "Tọ́lá",
+      "expected": "tola"
+    },
+    {
+      "name": "Ada-Grace O.",
+      "expected": "adagrace"
+    },
+    {
+      "name": "Abcdefghijklmnopqrstuvwxyzabcd",
+      "expected": "abcdefghijklmnopqrst"
+    },
+    {
+      "name": "",
+      "expected": "child"
+    },
+    {
+      "name": "   ",
+      "expected": "child"
+    },
+    {
+      "name": "😀",
+      "expected": "child"
+    },
+    {
+      "name": "Zoë  Mary",
+      "expected": "zoe"
+    },
+    {
+      "name": "Tobi Okafor",
+      "expected": "tobi"
+    },
+    {
+      "name": "O'Neil",
+      "expected": "oneil"
+    },
+    {
+      "name": "J0hn2",
+      "expected": "j0hn2"
+    }
+  ]
+}

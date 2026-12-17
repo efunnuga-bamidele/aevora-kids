@@ -39,3 +39,23 @@ non-technical parent, light and dark themes.
    background check for new requests with a notification.
 5. **Parity review and release:** screen-by-screen comparison with the website, fresh code review,
    release.
+
+## Adding a device (linking)
+- **Back navigation.** "Add a device" opened from a child's page returns to that child's page, whether the parent
+  cancels, or opens the new device and goes back from it. Opened from the Devices tab, back stays on Devices.
+  Choosing any tab forgets where Add was opened from. (`AddDeviceNav`, unit-tested.)
+- **Re-using a waiting device.** Add a device first looks for the newest device of that child and type that is still
+  waiting to be set up (pending, no account yet) and gives it a fresh code (`renew_enrolment_code`) instead of piling up
+  devices. So a second "Add a device" for the same child and type replaces the earlier code, which stops working. If
+  that device was linked in the meantime, a new device and code are made (`create_enrolment_code`).
+- **The code screen** has three states: *live* (the code with "Works until HH:MM (expires in N min). Use it once."),
+  *expired* ("Expired - get a new code.") and *linked* ("Done - this device is linked", once the device has used
+  the code). The code card is the first thing on the device page.
+- **A waiting device's actions** (on its line in a list and on its page): "Get a new code" (replaces the old code) and
+  "Cancel" (deletes the never-set-up device; the server also checks it is still pending).
+- **Plain errors.** Raw server text is never shown. Known refusals are mapped to plain sentences telling what to do
+  (device already linked or removed, child not on this account, device no longer on this account, choose Android or
+  Windows, account not allowed - sign out and in); anything else gets the action's own "please try again" sentence.
+- **Windows account name** in the installer line follows the website: first word of the child's name, accents made
+  plain, lowercase, letters and digits only, at most 20 characters, else `child`
+  (`shared/test-vectors/windows-user-name.json`, checked by both apps' tests).

@@ -55,7 +55,7 @@ import org.novrin.parent.domain.Devices
 
 /** The Children tab: the list, a child's page, or the add / edit form, with one snackbar for results. */
 @Composable
-fun ChildrenScreen(holder: ChildrenState, openDevice: (String) -> Unit, onAddDevice: (String) -> Unit, onOpenSchedule: (String) -> Unit, onOpenControls: (String) -> Unit, onOpenData: (String) -> Unit) {
+fun ChildrenScreen(holder: ChildrenState, openDevice: (String) -> Unit, openDeviceStep: (String, PendingStep) -> Unit = { id, _ -> openDevice(id) }, onAddDevice: (String) -> Unit, onOpenSchedule: (String) -> Unit, onOpenControls: (String) -> Unit, onOpenData: (String) -> Unit) {
     val page by holder.page.collectAsState()
     val form by holder.form.collectAsState()
     val message by holder.message.collectAsState()
@@ -71,7 +71,7 @@ fun ChildrenScreen(holder: ChildrenState, openDevice: (String) -> Unit, onAddDev
         val p = page
         when {
             f != null -> ChildFormScreen(f, holder)
-            p != null -> ChildPage(p, holder, openDevice, onAddDevice, onOpenSchedule, onOpenControls, onOpenData)
+            p != null -> ChildPage(p, holder, openDevice, openDeviceStep, onAddDevice, onOpenSchedule, onOpenControls, onOpenData)
             else -> ChildrenList(holder)
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
@@ -167,7 +167,7 @@ private fun ChildrenList(holder: ChildrenState) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChildPage(
-    page: ChildrenState.PageState, holder: ChildrenState, openDevice: (String) -> Unit, onAddDevice: (String) -> Unit, onOpenSchedule: (String) -> Unit, onOpenControls: (String) -> Unit,
+    page: ChildrenState.PageState, holder: ChildrenState, openDevice: (String) -> Unit, openDeviceStep: (String, PendingStep) -> Unit, onAddDevice: (String) -> Unit, onOpenSchedule: (String) -> Unit, onOpenControls: (String) -> Unit,
     onOpenData: (String) -> Unit,
 ) {
     LaunchedEffect(page.childId) { holder.refreshPage() }
@@ -200,7 +200,7 @@ private fun ChildPage(
                 item {
                     Button({ onOpenData(d.child.id) }, Modifier.fillMaxWidth().height(52.dp)) { Text("Data limits") }
                 }
-                item { ChildDevices(d, openDevice, onAddDevice) }
+                item { ChildDevices(d, openDevice, openDeviceStep, onAddDevice) }
             }
         }
     }
@@ -226,7 +226,7 @@ private fun ChildDetails(d: ChildDetail, holder: ChildrenState) {
 }
 
 @Composable
-private fun ChildDevices(d: ChildDetail, openDevice: (String) -> Unit, onAddDevice: (String) -> Unit) {
+private fun ChildDevices(d: ChildDetail, openDevice: (String) -> Unit, openDeviceStep: (String, PendingStep) -> Unit, onAddDevice: (String) -> Unit) {
     val now = rememberNow()
     AppCard {
         Text("${d.child.name}'s devices", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
@@ -244,11 +244,15 @@ private fun ChildDevices(d: ChildDetail, openDevice: (String) -> Unit, onAddDevi
                 Column(Modifier.weight(1f)) {
                     Text(Devices.PLATFORM_LABELS[dev.platform] ?: dev.platform, fontWeight = FontWeight.SemiBold)
                     dev.model?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    if (dev.ownerStatus == "pending") Text(WAITING_LINE, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 val (fg, bg) = toneColors(health.tone)
-                Text(health.label, color = fg, style = MaterialTheme.typography.labelLarge, modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(bg).padding(horizontal = 10.dp, vertical = 4.dp))
+                if (dev.ownerStatus != "pending") {
+                    Text(health.label, color = fg, style = MaterialTheme.typography.labelLarge, modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(bg).padding(horizontal = 10.dp, vertical = 4.dp))
+                }
                 Icon(Icons.Chevron, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            if (dev.ownerStatus == "pending") PendingButtons({ openDeviceStep(dev.id, PendingStep.NEW_CODE) }, { openDeviceStep(dev.id, PendingStep.CANCEL) })
         }
         OutlinedButton({ onAddDevice(d.child.id) }, Modifier.fillMaxWidth().height(52.dp)) { Text("Add a device") }
     }
