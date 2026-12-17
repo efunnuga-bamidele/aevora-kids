@@ -19,6 +19,7 @@ class SmsSentReceiver : BroadcastReceiver() {
         val to = intent.getStringExtra(EXTRA_TO) ?: return
         val text = intent.getStringExtra(EXTRA_TEXT) ?: return
         val kind = intent.getStringExtra(EXTRA_KIND)?.let { k -> SmsKind.entries.firstOrNull { it.name == k } }
+        val raisedAt = intent.getLongExtra(EXTRA_RAISED, 0L)
         val ok = resultCode == Activity.RESULT_OK
         if (ok || kind != SmsKind.ALERT) return
         val code = resultCode
@@ -26,7 +27,7 @@ class SmsSentReceiver : BroadcastReceiver() {
         SmsThread.run(goAsync()) {
             try {
                 // The number and the text are never logged.
-                val requeued = TamperAlerts.onSent(Settings(KeystoreStore(app)), kind, to, text, ok)
+                val requeued = TamperAlerts.onSent(Settings(KeystoreStore(app)), kind, to, text, ok, raisedAt)
                 Log.i(TAG, "tamper alert not sent (result $code); queued again: $requeued")
             } catch (e: RuntimeException) {
                 Log.w(TAG, "tamper alert not sent and not queued again", e)
@@ -37,6 +38,7 @@ class SmsSentReceiver : BroadcastReceiver() {
     companion object {
         const val EXTRA_TO = "org.novrin.kids.sms.TO"
         const val EXTRA_TEXT = "org.novrin.kids.sms.TEXT"
+        const val EXTRA_RAISED = "org.novrin.kids.sms.RAISED"
         const val EXTRA_KIND = "org.novrin.kids.sms.KIND"
         private const val TAG = "NovrinSms"
     }

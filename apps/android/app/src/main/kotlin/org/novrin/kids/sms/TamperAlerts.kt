@@ -1,6 +1,10 @@
 package org.novrin.kids.sms
 
+import org.novrin.kids.data.DataDecisions
+import org.novrin.kids.store.QueuedAlert
 import org.novrin.kids.store.Settings
+import java.time.Instant
+import java.time.format.DateTimeFormatter
 
 /**
  * Rate limits for what the phone texts (each SMS costs the child's airtime) and the wrong-code pause
@@ -71,16 +75,23 @@ class TamperAlerts(
         if (!SmsLimits.alertAllowed(settings.smsAlertLog, kind.name, t)) return
         settings.smsAlertLog = settings.smsAlertLog.filter { it.second > t - SmsLimits.DAY_MS && it.second < t + SmsLimits.DAY_MS } + (kind.name to t)
         val text = text(kind)
-        settings.smsAlertQueue = (settings.smsAlertQueue + settings.parentNumbers.map { it to text }).takeLast(MAX_QUEUED)
+        settings.smsAlertEntries = (settings.smsAlertEntries + settings.parentNumbers.map { QueuedAlert(it, text, t) }).takeLast(MAX_QUEUED)
         flush()
     } }
 
-    /** Hands every queued alert to the radio; keeps those the phone refused. A number no longer a parent's is dropped. */
+    /**
+     * Hands every queued alert to the radio; keeps those the phone refused. A number no longer a parent's is dropped,
+     * and so is an alert raised more than [MAX_AGE_MS] ago: after days without credit it would read as news. One sent
+     * more than [LATE_MS] after it was raised carries the local time it was raised ([lateText]).
+     */
     fun flush() { synchronized(LOCK) {
-        val queued = settings.smsAlertQueue
+        val queued = settings.smsAlertEntries
         if (queued.isEmpty()) return
         val parents = settings.parentNumbers
-        settings.smsAlertQueue = queued.filter { (to, text) -> to in parents && !sms.send(to, text, SmsKind.ALERT) }
+        val t = now()
+        settings.smsAlertEntries = queued.filter { a ->
+            a.to in parents && !stale(a.raisedAt, t) && !sms.send(a.to, lateText(a.text, a.raisedAt, t), SmsKind.ALERT, a.raisedAt)
+        }
     } }
 
     fun text(kind: TamperKind): String {
@@ -96,6 +107,25 @@ class TamperAlerts(
     companion object {
         private const val MAX_QUEUED = 20
 
+        /** A queued alert older than this is dropped, not sent. */
+        const val MAX_AGE_MS = SmsLimits.DAY_MS
+
+        /** An alert sent later than this after it was raised says when. */
+        const val LATE_MS = 15 * 60_000L
+
+        private val HH_MM = DateTimeFormatter.ofPattern("HH:mm")
+        private val LATE_SUFFIX = Regex(" \\(at \\d\\d:\\d\\d\\)$")
+
+        /** Older than a day; a time in the future (the clock went back) is stale too, as it cannot be trusted. */
+        fun stale(raisedAt: Long, now: Long): Boolean = now - raisedAt > MAX_AGE_MS || raisedAt > now + LATE_MS
+
+        /** [text], plus " (at 14:05)" (Lagos time) when sent more than [LATE_MS] after [raisedAt]; one SMS, GSM basic. */
+        fun lateText(text: String, raisedAt: Long, now: Long): String {
+            if (now - raisedAt <= LATE_MS) return text
+            val at = " (at ${HH_MM.format(Instant.ofEpochMilli(raisedAt).atZone(DataDecisions.LAGOS))})"
+            return SmsText.clean(text.take(SmsText.MAX - at.length)) + at
+        }
+
         /** Guards [Settings.smsAlertQueue] and [Settings.smsAlertLog] in this process. */
         private val LOCK = Any()
 
@@ -103,11 +133,18 @@ class TamperAlerts(
          * The radio's result for an SMS handed over with [kind]. A tamper alert not sent ([ok] false) goes back in the
          * queue, once, for the next [flush]; a STATUS reply is never retried. Returns true when it was re-queued.
          */
-        fun onSent(settings: Settings, kind: SmsKind?, to: String, text: String, ok: Boolean): Boolean = synchronized(LOCK) inner@{
+        fun onSent(
+            settings: Settings, kind: SmsKind?, to: String, text: String, ok: Boolean,
+            raisedAt: Long = 0L, now: Long = System.currentTimeMillis(),
+        ): Boolean = synchronized(LOCK) inner@{
             if (ok || kind != SmsKind.ALERT || to !in settings.parentNumbers) return@inner false
-            val queued = settings.smsAlertQueue
-            if ((to to text) in queued) return@inner false
-            settings.smsAlertQueue = (queued + (to to text)).takeLast(MAX_QUEUED)
+            // The radio was given the text with a time on it when late; queue the base text, once, with its true time.
+            val base = text.replace(LATE_SUFFIX, "")
+            val at = if (raisedAt > 0L) raisedAt else now
+            if (stale(at, now)) return@inner false
+            val queued = settings.smsAlertEntries
+            if (queued.any { it.to == to && it.text == base }) return@inner false
+            settings.smsAlertEntries = (queued + QueuedAlert(to, base, at)).takeLast(MAX_QUEUED)
             true
         }
     }
