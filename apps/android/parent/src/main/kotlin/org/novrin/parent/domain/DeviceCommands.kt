@@ -16,17 +16,26 @@ object DeviceCommands {
         data class Error(val message: String) : Built
     }
 
-    val KINDS = setOf("lock", "unlock", "bedtime", "bonus", "data", "apply_rules", "status", "setup_mode", "release", "locate")
+    val KINDS = setOf("lock", "unlock", "bedtime", "bonus", "data", "apply_rules", "status", "setup_mode", "release", "locate", "approve_install")
 
     /** UTC time as YYYY-MM-DDTHH:MM:SSZ (no milliseconds), the only form devices accept for expires_at. */
     fun formatExpiry(at: Instant): String = at.truncatedTo(ChronoUnit.SECONDS).toString()
 
     private fun int(s: String?): Int? = s?.trim()?.takeIf { Regex("^\\d{1,6}$").matches(it) }?.toInt()
 
+    /** An app name the phone accepts (apps/android/rules Commands.verify): 1-100 characters, not blank, no control characters. */
+    fun isAppName(s: String): Boolean = s.length in 1..100 && s.isNotBlank() && s.none { it < ' ' || it == '\u007f' }
+
+    private val PACKAGE = Regex("^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z0-9_]+)+$")
+
+    /** An Android package name the phone accepts, e.g. "com.duolingo". */
+    fun isPackageName(s: String): Boolean = s.length <= 255 && PACKAGE.matches(s)
+
     /**
      * The payload for a command from the parent's choices, with expires_at = now + 24 h. Inputs: bedtime `on`
      * ("true"|"false"); bonus `minutes` (1-240); data `mode` (on|off|add) and `mb` (1-2048, add only); setup_mode
-     * `minutes` (0-240). The other kinds carry only expires_at (release must carry no other key, or the phone refuses it).
+     * `minutes` (0-240); approve_install `app_name` ([isAppName]), `minutes` (1-240) and optional `package` ([isPackageName]),
+     * Android phones only. The other kinds carry only expires_at (release must carry no other key, or the phone refuses it).
      */
     fun buildPayload(kind: String, input: Map<String, String>, now: Instant): Built {
         if (kind !in KINDS) return Built.Error("Unknown command.")
@@ -48,6 +57,13 @@ object DeviceCommands {
                     ?.let { Built.Ok(mapOf("mode" to "add", "mb" to it, "expires_at" to expiresAt)) }
                     ?: Built.Error("Extra data must be 1 to 2048 MB.")
                 else -> Built.Error("Choose data on, off or add.")
+            }
+            "approve_install" -> {
+                val name = input["app_name"]?.takeIf { isAppName(it) } ?: return Built.Error("The app's name is missing or too long.")
+                val minutes = int(input["minutes"])?.takeIf { it in 1..240 } ?: return Built.Error("Install time must be 1 to 240 minutes.")
+                val pkg = input["package"]
+                if (pkg != null && !isPackageName(pkg)) return Built.Error("That is not an Android app package name.")
+                Built.Ok(mapOf("app_name" to name, "minutes" to minutes) + (pkg?.let { mapOf("package" to it) } ?: emptyMap()) + ("expires_at" to expiresAt))
             }
             else -> Built.Ok(mapOf("expires_at" to expiresAt))
         }
@@ -102,6 +118,7 @@ object DeviceCommands {
         "setup_mode" -> if (payload["minutes"] == 0L || payload["minutes"] == 0) "End setup mode" else "Setup mode ${payload["minutes"]} min"
         "release" -> "Removed Novrin"
         "locate" -> "Locate"
+        "approve_install" -> "Allow installing ${payload["app_name"]}"
         else -> kind
     }
 
