@@ -13,6 +13,7 @@ import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -171,13 +172,33 @@ class DevicesRepositoryTest {
 
     @Test
     fun `add device creates the code through the RPC`() {
+        server.enqueue(ok("[]"))  // no device of this child and type is waiting to be set up
         server.enqueue(ok("""[{"device_id":"d9","code":"12345678","expires_at":"2027-03-09T18:30:00Z"}]"""))
         assertEquals(
             CodeOutcome.Ok(EnrolCode("d9", "android", "Tobi", "12345678", "2027-03-09T18:30:00Z")),
             repo().addDevice(ChildNameRow("c1", "Tobi"), "android"),
         )
+        server.takeRequest()
         assertEquals("""{"p_child_id":"c1","p_platform":"android"}""", server.takeRequest().body!!.utf8())
         assertEquals(CodeOutcome.Failed("Choose Android or Windows."), repo().addDevice(ChildNameRow("c1", "Tobi"), "ipad"))
+    }
+
+    @Test
+    fun `add device renews the code of the newest device of that child and type still waiting, instead of making another`() {
+        server.enqueue(ok("""[{"id":"d5"}]"""))
+        server.enqueue(ok("""[{"code":"87654321","expires_at":"2027-03-09T19:00:00Z"}]"""))
+        assertEquals(
+            CodeOutcome.Ok(EnrolCode("d5", "windows", "Tobi", "87654321", "2027-03-09T19:00:00Z")),
+            repo().addDevice(ChildNameRow("c1", "Tobi"), "windows"),
+        )
+        val lookup = server.takeRequest().url.toString()
+        for (part in listOf("child_id=eq.c1", "platform=eq.windows", "owner_status=eq.pending", "auth_user_id=is.null", "order=created_at.desc", "limit=1")) {
+            assertTrue(part in lookup, part)
+        }
+        val renew = server.takeRequest()
+        assertEquals("/rest/v1/rpc/renew_enrolment_code", renew.url.encodedPath)
+        assertEquals("""{"p_device_id":"d5"}""", renew.body!!.utf8())
+        assertEquals(2, server.requestCount)
     }
 
     private fun JsonObject.str(k: String) = (getValue(k) as JsonPrimitive).content
