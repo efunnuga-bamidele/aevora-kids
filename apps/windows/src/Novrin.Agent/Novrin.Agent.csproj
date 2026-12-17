@@ -9,6 +9,18 @@
     <ApplicationIcon>..\Novrin.Tray\Assets\novrin-kids.ico</ApplicationIcon>
   </PropertyGroup>
 
+  <!-- CI's self-update test only (.github/workflows/windows.yml): /p:NovrinE2EHangOnStop=true builds an agent that never
+       finishes stopping. Never set for a release. -->
+  <PropertyGroup Condition="'$(NovrinE2EHangOnStop)' == 'true'">
+    <DefineConstants>$(DefineConstants);NOVRIN_E2E_HANG_ON_STOP</DefineConstants>
+  </PropertyGroup>
+
+  <!-- CI's self-update test only (.github/workflows/windows.yml): /p:NovrinE2E=true adds the stage-a-local-zip switch
+       (UpdateWorker.StageLocal). Never set for a release (release.yml). -->
+  <PropertyGroup Condition="'$(NovrinE2E)' == 'true'">
+    <DefineConstants>$(DefineConstants);NOVRIN_E2E</DefineConstants>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.16" />
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.16" />

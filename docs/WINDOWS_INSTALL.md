@@ -150,6 +150,86 @@ you downloaded the zip from the Novrin Kids releases page or the link you were g
 The installer removes the "downloaded from the internet" mark from the installed programs, so the child does not
 see these warnings when the tray starts.
 
+## Automatic updates
+
+The laptop updates itself, about once a day, when it is on normal (not metered) Wi-Fi or a cable. Nobody at the
+laptop has to do anything, and the child cannot stop or undo it.
+
+**To see which version a laptop runs:** sign in with your administrator account, open PowerShell and run
+`Get-Content C:\ProgramData\Novrin\update\health.json` (it shows `"Version": "0.3.1"`, for example; `0.0.0` means a
+test build that does not update itself). The program folder also shows it: `C:\Program Files\Novrin\v0.3.1` is the
+version in use after an automatic update.
+
+**How safe it is.** Updates come only from this project's GitHub releases page, over HTTPS, and only a newer version
+is ever installed (never an older one, never a test release). The download is checked against the release's
+`SHA256SUMS.txt` before anything is unpacked; that check catches a broken or changed download, but because the list
+lives on the same release it does **not** protect against someone who takes over the GitHub account. Everything is
+downloaded, checked and unpacked in folders only administrators can change.
+
+Details:
+
+- **When.** 10 minutes after the service starts, then at most once a day, and only on a connection Windows reports
+  as unmetered (Wi-Fi or Ethernet not set as metered). Metered, roaming, near or over a data limit, or unknown: no
+  check and no download. Set a mobile hotspot's Wi-Fi to **Metered connection** in Windows Settings so it is never
+  used for updates.
+- **What.** The latest published release of this repository only, with a plain `vMAJOR.MINOR.PATCH` tag that is
+  newer than the running version. Drafts, prereleases and tags with a suffix (`v0.3.0-rc1`) are skipped. The zip
+  (`NovrinKids-Windows-<tag>.zip`, about 96 MB) is downloaded to `%ProgramData%\Novrin\update` and checked against the
+  SHA-256 in the same release's `SHA256SUMS.txt`; a mismatch is refused and deleted. Download addresses are built from
+  the fixed repository and tag, not taken from GitHub's answer; at most 5 redirects, HTTPS only; size limits 1 MB
+  (release answer), 64 KB (sums), 300 MB (zip). The zip is checked and unpacked through one handle that no one else can
+  write to, and an entry that would land outside its folder is refused. The service re-secures
+  `%ProgramData%\Novrin\update` at every start (SYSTEM and Administrators only; a folder that is not its own is moved
+  aside). The updater only takes a tag from its plan and works out the folder itself, refuses anything not newer than
+  the running version, and runs `sc.exe` from `System32` by full path. Partial and old downloads are
+  deleted. A release that fails here is not downloaded again (until a newer one is published): a checksum
+  mismatch, a zip or unpacked size over the limits, a zip without the agent or tray, a tag the updater refuses, or a
+  version that had to be rolled back.
+- **How.** The new version is extracted to its own folder, `<InstallDir>\v<version>` (for example
+  `C:\Program Files\Novrin\v0.3.0`). The running agent then starts itself as an updater (as SYSTEM), which stops the
+  service (ending its process if it has not stopped within a minute), points the service and the tray's sign-in
+  entry at the new folder, and starts the service. If the previous version cannot be stopped or the path cannot be
+  changed, it is started again and the same release is tried at the next daily check. The new version
+  is kept only if it has reported healthy and is still running, without having crashed, 2 minutes after the switch
+  (at the latest 3 minutes). Otherwise both are pointed back at the previous folder first, the new version is stopped
+  (or its process ended if it does not stop), and the previous version is started again; the new folder is deleted
+  only once the service is confirmed to run from the previous one. A tray sign-in entry that did not exist before the
+  update is removed again. If the service path cannot be restored, the service is still started. A zip that would unpack to more than 1 GB is
+  refused. No program file is overwritten: the previous version's folder is kept, older version folders are removed (except
+  one a Novrin program, such as a tray left open, still runs from).
+  The rules, fun-time balance, keys and enrolment in `%ProgramData%\Novrin` are not touched. A tray that is open keeps
+  running; the new tray starts at the next sign-in.
+- **If the PC restarts in the middle.** Just before the switch the updater writes
+  `%ProgramData%\Novrin\update\pending.json` (tag, previous service path and tray entry, time of the switch; written
+  through to disk) and creates the SYSTEM scheduled task `\Novrin\AgentRollBack`, which runs the previous program with
+  `--roll-back` every minute and 3 minutes after each boot (on battery too); keeping or rolling back the new version
+  removes both. If the updater is ended before that (a restart or power cut during the 2-minute check), they stay.
+  `--roll-back` then rolls back once the service has stopped and the PC has been up at least 3 minutes (a new version
+  that fails at start stops after the Service Control Manager's start timeout), or 15 minutes after the switch (or at
+  once if the clock moved back); a new version that does run also starts the previous program `--roll-back` itself 15
+  minutes after the switch. The service's own recovery is not used for this: Windows runs it only for a service that
+  started and then failed, not for one whose process ends while starting. The tag is recorded as failed (not
+  installed again until a newer release) only if the new version never reported healthy after the switch; otherwise
+  it is tried again at the next check. If `pending.json` is there but unreadable (a power cut while writing), the
+  previous program still rolls back when the service points into another version folder. `--roll-back` only acts as
+  SYSTEM or an administrator, never while an updater runs (the updater holds `update\updater.lock`, a file in a folder
+  only SYSTEM and administrators can open), only for a previous program that exists inside the install folder, and
+  only while the service still points at the new version; otherwise it removes the file and the task and starts the
+  service. A file left from an update the service no longer runs is removed at the next start. Known limit: if the
+  task cannot be created (for example a child made a task of that name first), the update still goes ahead without it,
+  and a new version that fails at start after a restart mid-update is not rolled back automatically; reinstall with
+  `install.ps1`.
+  Another known limit: a child who cuts the power during every 2-minute check keeps a good release from landing (it is
+  tried again at each daily check, and the old version keeps protecting the PC meanwhile); so does marking the Wi-Fi as
+  metered, since updates download only on unmetered connections.
+- **Where to look.** Event Viewer, Windows Logs, Application, source `Novrin.Agent` (every step), and
+  `%ProgramData%\Novrin\update\update.log` (the updater's steps).
+- **Versions.** Release builds carry the tag's version (`release.yml` passes `/p:Version`). Builds made any other way
+  are `0.0.0` and never update themselves, unless an administrator creates an empty file
+  `%ProgramData%\Novrin\update\force`.
+- Running `install.ps1` again still works: it points the service and the tray back at `<InstallDir>\Agent` and
+  `<InstallDir>\Tray`.
+
 ## Uninstall
 
 In PowerShell opened with **Run as administrator**, in the unzipped folder:

@@ -21,6 +21,26 @@ internal static class Native
     [DllImport("kernel32.dll")]
     public static extern uint WTSGetActiveConsoleSessionId();
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ServiceStatusProcess
+    {
+        public int ServiceType, CurrentState, ControlsAccepted, Win32ExitCode, ServiceSpecificExitCode, CheckPoint, WaitHint, ProcessId, ServiceFlags;
+    }
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool QueryServiceStatusEx(SafeHandle service, int infoLevel, out ServiceStatusProcess status, int size, out int needed);
+
+    /// <summary>The process id of a service (SC_STATUS_PROCESS_INFO); 0 when it has no process or it cannot be read.</summary>
+    public static int ServiceProcessId(System.ServiceProcess.ServiceController svc)
+    {
+        try
+        {
+            using var handle = svc.ServiceHandle;
+            return QueryServiceStatusEx(handle, 0, out var status, Marshal.SizeOf<ServiceStatusProcess>(), out _) ? status.ProcessId : 0;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { return 0; }
+    }
+
     [DllImport("wtsapi32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "WTSQuerySessionInformationW")]
     private static extern bool WTSQuerySessionInformation(IntPtr server, int sessionId, int infoClass, out IntPtr buffer, out int bytes);
 

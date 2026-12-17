@@ -9,6 +9,8 @@ namespace Novrin.Agent;
 public sealed class AgentHost
 {
     public const string ServiceName = "NovrinAgent";
+    /// <summary>Application event log source for the service and the updater.</summary>
+    public const string EventLogSource = "Novrin.Agent";
 
     public static readonly string DataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Novrin");
     public static string RulesPath => Path.Combine(DataDir, "rules.json");
@@ -121,6 +123,12 @@ public static class FolderSecurity
             throw;
         }
     }
+
+    /// <summary>
+    /// The same checks and ACL for a folder inside the data folder (the self-update folder): every file in it inherits
+    /// SYSTEM + Administrators only. A folder that is not ours is moved aside and a new one created.
+    /// </summary>
+    public static string? SecureFolder(string dir, ILogger log) => SecureDataFolder(dir, rulesPath: "", secretsPath: "", log);
 
     private static string? Secure(string dir, string rulesPath, string secretsPath)
     {

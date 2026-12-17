@@ -72,6 +72,20 @@ if (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) {
     if ($LASTEXITCODE -ne 0) { throw "sc.exe delete $ServiceName failed with exit code $LASTEXITCODE." }
 }
 
+# Left by an update that was never committed (the agent's Updater.CreateRollBackTask): \Novrin\AgentRollBack, and
+# NovrinAgentRollBack in the root folder from earlier builds. Then the \Novrin task folder, if empty.
+foreach ($task in @(Get-ScheduledTask -TaskPath '\Novrin\' -TaskName 'AgentRollBack' -ErrorAction SilentlyContinue) +
+                  @(Get-ScheduledTask -TaskPath '\' -TaskName 'NovrinAgentRollBack' -ErrorAction SilentlyContinue)) {
+    Write-Step "Removing the $($task.TaskPath)$($task.TaskName) scheduled task"
+    Unregister-ScheduledTask -InputObject $task -Confirm:$false
+}
+try {
+    $scheduler = New-Object -ComObject 'Schedule.Service'
+    $scheduler.Connect()
+    $scheduler.GetFolder('\').DeleteFolder('Novrin', 0)
+}
+catch { Write-Verbose "No empty \Novrin task folder to remove: $_" }
+
 Write-Step 'Removing the Safe Mode registration'
 foreach ($key in $SafeBootKeys) {
     if (Test-Path -LiteralPath $key) { Remove-Item -LiteralPath $key -Recurse -Force }

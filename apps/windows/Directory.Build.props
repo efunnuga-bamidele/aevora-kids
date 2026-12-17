@@ -3,5 +3,7 @@
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Dev builds are 0.0.0 and never self-update unless forced; release.yml passes /p:Version from the tag. -->
+    <Version>0.0.0</Version>
   </PropertyGroup>
 </Project>
