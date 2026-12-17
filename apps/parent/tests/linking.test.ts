@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { OFFLINE_TEXT, enrolErrorText, expiresIn, reusablePendingDevice, windowsInstallLine } from "@/lib/devices";
+import { OFFLINE_TEXT, enrolErrorText, expiresIn, reusablePendingDevice, windowsInstallLine, codeScreenVisible, singleFlight } from "@/lib/devices";
 import { noticeFor } from "@/lib/notices";
 
 // The enrolment server actions: stand in for redirect, refresh, the setup QR and the session.
@@ -65,7 +65,7 @@ describe("expiresIn", () => {
 describe("windowsInstallLine", () => {
   it("is the documented one-line installer with the code grouped and quoted", () => {
     expect(windowsInstallLine("tobi", "12345678"))
-      .toBe('powershell -ExecutionPolicy Bypass -File .\\Install-NovrinKids.ps1 -ChildUser tobi -EnrolCode "1234 5678"');
+      .toBe('powershell -ExecutionPolicy Bypass -File .\\Install-NovrinKids.ps1 -ChildUser "tobi" -EnrolCode "1234 5678"');
   });
 });
 
@@ -154,4 +154,39 @@ describe("enrolStatus", () => {
 
 describe("setup_cancelled notice", () => {
   it("tells the parent the code no longer works", () => expect(noticeFor("setup_cancelled")?.text).toMatch(/no longer works/));
+});
+
+describe("codeScreenVisible", () => {
+  it("shows a code until that code is closed", () => {
+    expect(codeScreenVisible(undefined, undefined)).toBe(false);
+    expect(codeScreenVisible("12345678", undefined)).toBe(true);
+    expect(codeScreenVisible("12345678", "12345678")).toBe(false);
+  });
+  it("shows a new code for a re-used device after the old one was closed", () => {
+    expect(codeScreenVisible("87654321", "12345678")).toBe(true);
+  });
+});
+
+describe("singleFlight", () => {
+  it("skips a tick while the previous check is still running", async () => {
+    let release!: (v: string) => void;
+    const check = vi.fn(() => new Promise<string>((r) => { release = r; }));
+    const seen: string[] = [];
+    const poll = singleFlight(check, (r) => seen.push(r));
+    const first = poll();
+    expect(await poll()).toBe(false);
+    expect(check).toHaveBeenCalledTimes(1);
+    release("active");
+    expect(await first).toBe(true);
+    expect(seen).toEqual(["active"]);
+    const again = poll();
+    release("unknown");
+    await again;
+    expect(check).toHaveBeenCalledTimes(2);
+  });
+  it("runs again after a check fails", async () => {
+    const poll = singleFlight(() => Promise.reject(new Error("x")), () => {});
+    await expect(poll()).rejects.toThrow();
+    await expect(poll()).rejects.toThrow();
+  });
 });

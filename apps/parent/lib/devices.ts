@@ -161,7 +161,26 @@ export function expiresIn(expiresAtMs: number, nowMs: number): string | null {
 
 /** The one PowerShell line that installs Novrin Kids on a Windows laptop (docs/WINDOWS_INSTALL.md), code filled in. */
 export function windowsInstallLine(childUser: string, code: string): string {
-  return `powershell -ExecutionPolicy Bypass -File .\\Install-NovrinKids.ps1 -ChildUser ${childUser} -EnrolCode "${formatEnrolCode(code)}"`;
+  return `powershell -ExecutionPolicy Bypass -File .\\Install-NovrinKids.ps1 -ChildUser "${childUser}" -EnrolCode "${formatEnrolCode(code)}"`;
+}
+
+/** Whether the code screen shows: a code exists and the parent has not closed that very code (a re-used device gets a new code under the same device id). */
+export function codeScreenVisible(code: string | undefined, dismissedCode: string | undefined): boolean {
+  return !!code && code !== dismissedCode;
+}
+
+/**
+ * One link check at a time: calling the returned function while the previous check is still running does nothing
+ * (returns false). Otherwise it runs `check` and passes a settled result to `onResult`.
+ */
+export function singleFlight<T>(check: () => Promise<T>, onResult: (r: T) => void): () => Promise<boolean> {
+  let busy = false;
+  return async () => {
+    if (busy) return false;
+    busy = true;
+    try { onResult(await check()); } finally { busy = false; }
+    return true;
+  };
 }
 
 /** Shown when the browser could not reach the website at all. */

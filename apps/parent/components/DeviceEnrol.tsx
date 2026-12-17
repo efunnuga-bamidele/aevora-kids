@@ -1,9 +1,9 @@
 "use client";
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { unstable_rethrow, useRouter } from "next/navigation";
 import { toCanvas } from "qrcode";
 import { addDevice, deletePendingDevice, enrolStatus, renewCode, type CodeState } from "@/app/(app)/devices/actions";
-import { OFFLINE_TEXT, expiresIn, formatEnrolCode, windowsInstallLine, windowsUserName } from "@/lib/devices";
+import { OFFLINE_TEXT, codeScreenVisible, expiresIn, formatEnrolCode, windowsInstallLine, singleFlight, windowsUserName } from "@/lib/devices";
 
 /** Re-renders every `ms` with the current time. */
 function useNow(ms: number) {
@@ -19,7 +19,8 @@ function useNow(ms: number) {
 async function newCode(deviceId: string): Promise<CodeState> {
   try {
     return (await renewCode(deviceId)) ?? {};
-  } catch {
+  } catch (e) {
+    unstable_rethrow(e);  // a redirect (login, onboarding) is not "offline"
     return { error: OFFLINE_TEXT };
   }
 }
@@ -28,7 +29,8 @@ async function newCode(deviceId: string): Promise<CodeState> {
 async function addDeviceSafely(prev: CodeState, form: FormData): Promise<CodeState> {
   try {
     return (await addDevice(prev, form)) ?? prev;
-  } catch {
+  } catch (e) {
+    unstable_rethrow(e);  // a redirect (login, onboarding) is not "offline"
     return { error: OFFLINE_TEXT };
   }
 }
@@ -37,9 +39,9 @@ async function addDeviceSafely(prev: CodeState, form: FormData): Promise<CodeSta
 export function AddDevice({ kids = [], child }: { kids?: { id: string; name: string }[]; child?: { id: string; name: string } }) {
   const [state, formAction, pending] = useActionState(addDeviceSafely, {});
   const [open, setOpen] = useState(false);
-  const [dismissed, setDismissed] = useState<string>();
-  if (state.code && state.deviceId !== dismissed)
-    return <EnrolCode key={state.deviceId} initial={state} onDone={() => { setDismissed(state.deviceId); setOpen(false); }} />;
+  const [dismissed, setDismissed] = useState<string>();  // the code the parent closed (a re-used device keeps its id but gets a new code)
+  if (codeScreenVisible(state.code, dismissed))
+    return <EnrolCode key={state.code} initial={state} onDone={() => { setDismissed(state.code); setOpen(false); }} />;
   if (!open) return <button className="btn" onClick={() => setOpen(true)}>{child ? `Add ${child.name}'s phone or laptop` : "Add a device"}</button>;
   return (
     <form action={formAction} className="card">
@@ -94,7 +96,8 @@ export function DeletePendingButton({ deviceId, childId }: { deviceId: string; c
     let r: { error?: string } | undefined;
     try {
       r = await deletePendingDevice(deviceId, childId);  // on success the server redirects
-    } catch {
+    } catch (e) {
+      unstable_rethrow(e);  // the success redirect rejects the promise in Next 16
       r = { error: OFFLINE_TEXT };
     }
     if (r?.error) { setError(r.error); setAsking(false); }
@@ -134,13 +137,21 @@ const LINK_POLL_MS = 5_000;
 /** Copies text to the clipboard; says so, or asks the parent to copy it by hand where the browser does not allow it. */
 function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState<boolean>();
+  useEffect(() => {
+    if (copied !== true) return;
+    const t = setTimeout(() => setCopied(undefined), 3_000);
+    return () => clearTimeout(t);
+  }, [copied]);
   const copy = async () => {
     try { await navigator.clipboard.writeText(text); setCopied(true); } catch { setCopied(false); }
   };
   return (
     <>
       <button type="button" className="btn secondary small" onClick={copy}>{copied ? "Copied" : "Copy"}</button>
-      {copied === false && <p className="muted">Could not copy here. Select the line above and copy it by hand.</p>}
+      <span aria-live="polite">
+        {copied === true && <span className="muted"> Copied to the clipboard.</span>}
+        {copied === false && <p className="muted">Could not copy here. Select the line above and copy it by hand.</p>}
+      </span>
     </>
   );
 }
@@ -158,17 +169,24 @@ function EnrolCode({ initial, onDone }: { initial: CodeState; onDone: () => void
   const deviceId = state.deviceId ?? "";
   const live = left !== null;
 
-  // While the code is live, ask now and then whether the device has used it; then refresh the page's lists.
+  // While the code is live, ask now and then whether the device has used it (one check at a time), and once more when
+  // the code expires, so a link made in the last seconds still shows Done. The page's lists refresh when the parent taps OK.
+  const wasLive = useRef(live);
   useEffect(() => {
-    if (linked || !live) return;
-    const t = setInterval(async () => {
-      if (document.visibilityState !== "visible") return;
-      let s: Awaited<ReturnType<typeof enrolStatus>> = "unknown";
-      try { s = await enrolStatus(deviceId); } catch { /* offline: ask again next time */ }
-      if (s === "active" || s === "gone") { setLinked(s); router.refresh(); }
-    }, LINK_POLL_MS);
+    if (linked) return;
+    const poll = singleFlight(
+      async () => {
+        try { return await enrolStatus(deviceId); } catch { return "unknown" as const; }  // offline: ask again next time
+      },
+      (s) => { if (s === "active" || s === "gone") setLinked(s); },
+    );
+    if (wasLive.current && !live) void poll();
+    wasLive.current = live;
+    if (!live) return;
+    const t = setInterval(() => { if (document.visibilityState === "visible") void poll(); }, LINK_POLL_MS);
     return () => clearInterval(t);
-  }, [deviceId, linked, live, router]);
+  }, [deviceId, linked, live]);
+  const finish = () => { if (linked) router.refresh(); onDone(); };
 
   const getNew = () => start(async () => { const r = await newCode(deviceId); setState(r.code ? r : { ...state, error: r.error }); });
 
@@ -177,7 +195,7 @@ function EnrolCode({ initial, onDone }: { initial: CodeState; onDone: () => void
       <div className="card" role="status">
         <h2>Done — this device is linked</h2>
         <p>{state.childName ? `${state.childName}'s` : "The"} {state.platform === "windows" ? "laptop" : "phone"} is now connected to Novrin. It appears in the list below.</p>
-        <div className="btns"><button className="btn" onClick={onDone}>OK</button></div>
+        <div className="btns"><button className="btn" onClick={finish}>OK</button></div>
       </div>
     );
   }
@@ -185,7 +203,7 @@ function EnrolCode({ initial, onDone }: { initial: CodeState; onDone: () => void
     return (
       <div className="card" role="status">
         <p>This setup was cancelled, so the code no longer works.</p>
-        <div className="btns"><button className="btn secondary" onClick={onDone}>OK</button></div>
+        <div className="btns"><button className="btn secondary" onClick={finish}>OK</button></div>
       </div>
     );
   }
@@ -216,7 +234,7 @@ function EnrolCode({ initial, onDone }: { initial: CodeState; onDone: () => void
           <li>Copy this line, paste it into PowerShell and press Enter:
             <pre className="cmd">{windowsInstallLine(user, code)}</pre>
             <CopyButton text={windowsInstallLine(user, code)} />
-            {" "}If the child&apos;s Windows account is not called <code>{user}</code>, change that word first.
+            {" "}If the child&apos;s Windows account is not called <code>{user}</code>, change that word first (if the name has a space, keep the quotes around it).
           </li>
           <li>Wait for <strong>Novrin Kids is installed.</strong> This page then says the laptop is linked.</li>
         </ol>
