@@ -27,7 +27,7 @@ public class KillBackoffTests
     }
 
     [Fact]
-    public void FailedPidDoesNotBlockAnotherPidOfTheSamePathUntilItIsBackedOff()
+    public void FailedPidDoesNotBlockAnotherPidOfTheSamePath()
     {
         var b = new KillBackoff(new FakeClock());
         b.Record(10, Egui, succeeded: false);
@@ -35,38 +35,18 @@ public class KillBackoffTests
     }
 
     [Fact]
-    public void PathKilledTooOftenIsTriedOncePerMinute()
+    public void AProgramRelaunchedOverAndOverIsStillClosedEveryTime()
     {
+        // A child relaunching a blocked game must earn no play time: only a pid whose kill failed is skipped.
         var c = new FakeClock();
         var b = new KillBackoff(c);
-        const string webview = @"C:\Program Files (x86)\Microsoft\EdgeWebView\msedgewebview2.exe";
-        for (int i = 0; i < KillBackoff.MaxKillsPerWindow; i++)
+        const string game = @"C:\Users\kid\AppData\Local\Game\game.exe";
+        for (int i = 0; i < 50; i++)
         {
-            Assert.True(b.ShouldTry(100 + i, webview));
-            b.Record(100 + i, webview, succeeded: true);
+            Assert.True(b.ShouldTry(100 + i, game));
+            b.Record(100 + i, game, succeeded: true);
             c.Now += TimeSpan.FromSeconds(2);
         }
-        Assert.True(b.ShouldTry(200, webview));          // the limit is "more than N"
-        b.Record(200, webview, succeeded: true);
-        Assert.False(b.ShouldTry(201, webview));         // restarted instantly: backed off
-        c.Now += TimeSpan.FromSeconds(30);
-        Assert.False(b.ShouldTry(202, webview));
-        c.Now += TimeSpan.FromSeconds(31);
-        Assert.True(b.ShouldTry(203, webview));          // once a minute
-        b.Record(203, webview, succeeded: true);
-        Assert.False(b.ShouldTry(204, webview));
-        Assert.True(b.ShouldTry(300, @"C:\Other\app.exe"));   // other paths are unaffected
-    }
-
-    [Fact]
-    public void PathRecoversWhenKillsStopForTheWindow()
-    {
-        var c = new FakeClock();
-        var b = new KillBackoff(c);
-        for (int i = 0; i <= KillBackoff.MaxKillsPerWindow; i++) b.Record(i, Egui, succeeded: true);
-        Assert.False(b.ShouldTry(99, Egui));
-        c.Now += KillBackoff.PathWindow + TimeSpan.FromSeconds(1);
-        Assert.True(b.ShouldTry(99, Egui));
     }
 
     [Fact]
