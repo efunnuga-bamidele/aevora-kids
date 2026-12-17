@@ -7,8 +7,9 @@ namespace Novrin.Tray;
 /// The bedtime / parent-lock screen: borderless, top-most and covering every monitor, shown in the child's session while
 /// the service's status says <see cref="AgentStatus.Locked"/>. The child cannot dismiss it: Alt+F4 and Esc do nothing
 /// and a close request is refused; it hides only when the service says the laptop is unlocked (bedtime over, the parent's
-/// "unlock", or the parent's offline code typed here). Ending the tray process does not help either: the service keeps
-/// closing fun programs whatever this window does.
+/// "unlock", or the parent's offline code typed here). Ending the tray process does not unlock anything either: while
+/// locked the service itself closes every program except always-allowed ones in the child's session, whatever this
+/// window does.
 /// </summary>
 internal sealed class LockForm : Form
 {
@@ -97,10 +98,13 @@ internal sealed class LockForm : Form
         return base.ProcessCmdKey(ref msg, keyData);
     }
 
-    /// <summary>The child cannot close it; Windows shutting down or the tray exiting can.</summary>
+    /// <summary>
+    /// The child cannot close it (Alt+F4, Task Manager's "End task", taskkill without /f, or anything else); only Windows
+    /// shutting down or the tray itself exiting can.
+    /// </summary>
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        if (e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; return; }
+        if (e.CloseReason is not (CloseReason.WindowsShutDown or CloseReason.ApplicationExitCall)) { e.Cancel = true; return; }
         base.OnFormClosing(e);
     }
 
