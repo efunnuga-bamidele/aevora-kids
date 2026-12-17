@@ -327,7 +327,14 @@ public static class Updater
         try
         {
             using (var w = new StreamWriter(xml, false, Encoding.Unicode)) doc.Save(w);
-            RunSystemTool("schtasks.exe", "/Create", "/TN", RollBackTask, "/XML", xml, "/F");
+            try { RunSystemTool("schtasks.exe", "/Create", "/TN", RollBackTask, "/XML", xml, "/F"); }
+            catch (Exception first)
+            {
+                // A task of that name that /F cannot replace (made by someone else): SYSTEM can delete it, then try once more.
+                log(LogLevel.Warning, $"scheduled task {RollBackTask} not registered ({first.Message}); removing the old one and trying again");
+                try { RunSystemTool("schtasks.exe", "/Delete", "/TN", RollBackTask, "/F"); } catch (Exception) { }
+                RunSystemTool("schtasks.exe", "/Create", "/TN", RollBackTask, "/XML", xml, "/F");
+            }
         }
         catch (Exception ex) { log(LogLevel.Warning, $"scheduled task {RollBackTask} not registered ({ex.Message}); going on without it"); }
         finally { File.Delete(xml); }

@@ -18,6 +18,8 @@ public static class UpdateLock
             // A sharing violation; also a brief IsHeld probe by the service.
             catch (IOException) when (DateTime.UtcNow < until) { Thread.Sleep(200); }
             catch (IOException) { return null; }
+            // Not a file we may open (a folder in its place, say): treat as held rather than crash the caller.
+            catch (UnauthorizedAccessException) { return null; }
         }
     }
 

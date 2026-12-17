@@ -197,6 +197,9 @@ Details:
   task cannot be created (for example a child made a task of that name first), the update still goes ahead without it,
   and a new version that fails at start after a restart mid-update is not rolled back automatically; reinstall with
   `install.ps1`.
+  Another known limit: a child who cuts the power during every 2-minute check keeps a good release from landing (it is
+  tried again at each daily check, and the old version keeps protecting the PC meanwhile); so does marking the Wi-Fi as
+  metered, since updates download only on unmetered connections.
 - **Where to look.** Event Viewer, Windows Logs, Application, source `Novrin.Agent` (every step), and
   `%ProgramData%\Novrin\update\update.log` (the updater's steps).
 - **Versions.** Release builds carry the tag's version (`release.yml` passes `/p:Version`). Builds made any other way
