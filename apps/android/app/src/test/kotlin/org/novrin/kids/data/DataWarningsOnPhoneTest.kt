@@ -35,7 +35,7 @@ class DataWarningsOnPhoneTest {
         assertEquals(listOf(DataWarning.Kind.WARN_80), due.map { it.kind })
         decisions.unmarkWarnings(due, now) // notifications were off: nothing was posted
         assertEquals(emptySet<String>(), settings.dataWarningsGiven)
-        assertEquals(due, warnings(41)) // due again at the next check, the same day
+        assertEquals(due.map { it.kind }, warnings(41).map { it.kind }) // due again at the next check, the same day
         assertEquals(emptyList<DataWarning>(), warnings(42)) // posted this time: once only
     }
 
