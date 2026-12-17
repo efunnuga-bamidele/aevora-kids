@@ -162,7 +162,7 @@ export function commandSignature(key, cmd) {
   return crypto.createHmac('sha256', key).update(commandMessage(cmd), 'utf8').digest('hex');
 }
 
-const COMMAND_KINDS = new Set(['lock', 'unlock', 'bedtime', 'bonus', 'data', 'apply_rules', 'status', 'setup_mode', 'release', 'locate']);
+const COMMAND_KINDS = new Set(['lock', 'unlock', 'bedtime', 'bonus', 'data', 'apply_rules', 'status', 'setup_mode', 'release', 'locate', 'approve_install']);
 
 /** Device-side check. Returns 'ok' or the reason it is refused. nowIso: device clock, ISO 8601 UTC. */
 export function verifyCommand(key, cmd, nowIso) {
@@ -186,6 +186,15 @@ export function verifyCommand(key, cmd, nowIso) {
       else if (p.mode === 'add') { if (!only('mode', 'mb') || !Number.isInteger(p.mb) || p.mb < 1 || p.mb > 2048) return 'bad_payload'; }
       else return 'bad_payload';
       break;
+    case 'approve_install': {
+      const optional = extra.includes('package');
+      if (!(optional ? only('app_name', 'minutes', 'package') : only('app_name', 'minutes'))) return 'bad_payload';
+      if (typeof p.app_name !== 'string' || p.app_name.length < 1 || p.app_name.length > 100 || !p.app_name.trim()
+        || /[\u0000-\u001f\u007f]/.test(p.app_name)) return 'bad_payload';
+      if (!Number.isInteger(p.minutes) || p.minutes < 1 || p.minutes > 240) return 'bad_payload';
+      if (optional && (typeof p.package !== 'string' || p.package.length > 255 || !/^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z0-9_]+)+$/.test(p.package))) return 'bad_payload';
+      break;
+    }
     default: if (extra.length) return 'bad_payload';
   }
   return 'ok';

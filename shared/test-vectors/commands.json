@@ -438,6 +438,121 @@
       },
       "now": "2027-03-10T18:00:01Z",
       "expect": "expired"
+    },
+    {
+      "why": "valid approve_install",
+      "command": {
+        "id": "0b9a6f62-1111-4a2b-8c3d-000000000030",
+        "device_id": "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f",
+        "kind": "approve_install",
+        "payload": {
+          "app_name": "Duolingo",
+          "minutes": 60,
+          "package": "com.duolingo",
+          "expires_at": "2027-03-10T18:00:00Z"
+        },
+        "signature": "d2ce2b0d419f0ce4acdf0c632fbf948e818d0a7eb90825dfb397e6b24092ff73"
+      },
+      "now": "2027-03-10T12:00:00Z",
+      "expect": "ok"
+    },
+    {
+      "why": "approve_install with an extra key",
+      "command": {
+        "id": "0b9a6f62-1111-4a2b-8c3d-000000000031",
+        "device_id": "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f",
+        "kind": "approve_install",
+        "payload": {
+          "app_name": "Duolingo",
+          "minutes": 60,
+          "extra": "x",
+          "expires_at": "2027-03-10T18:00:00Z"
+        },
+        "signature": "41907c5e6b740b379370298449a5eee737dab71d9ff3564bb32244dc9a7f2409"
+      },
+      "now": "2027-03-10T12:00:00Z",
+      "expect": "bad_payload"
+    },
+    {
+      "why": "approve_install minutes 0",
+      "command": {
+        "id": "0b9a6f62-1111-4a2b-8c3d-000000000032",
+        "device_id": "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f",
+        "kind": "approve_install",
+        "payload": {
+          "app_name": "Duolingo",
+          "minutes": 0,
+          "expires_at": "2027-03-10T18:00:00Z"
+        },
+        "signature": "f08765a1d1193111b175ffc9c6c0e2a4953f2ad486f48cab5708739ef7829691"
+      },
+      "now": "2027-03-10T12:00:00Z",
+      "expect": "bad_payload"
+    },
+    {
+      "why": "approve_install minutes 241",
+      "command": {
+        "id": "0b9a6f62-1111-4a2b-8c3d-000000000033",
+        "device_id": "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f",
+        "kind": "approve_install",
+        "payload": {
+          "app_name": "Duolingo",
+          "minutes": 241,
+          "expires_at": "2027-03-10T18:00:00Z"
+        },
+        "signature": "24bba128730fb3c367b40d3dd17000dcd5f99f5b0a3bd59c6b722f16f8de0f99"
+      },
+      "now": "2027-03-10T12:00:00Z",
+      "expect": "bad_payload"
+    },
+    {
+      "why": "approve_install blank name",
+      "command": {
+        "id": "0b9a6f62-1111-4a2b-8c3d-000000000034",
+        "device_id": "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f",
+        "kind": "approve_install",
+        "payload": {
+          "app_name": "   ",
+          "minutes": 60,
+          "expires_at": "2027-03-10T18:00:00Z"
+        },
+        "signature": "755635d29c522aa5dac3a979a4365d4f5d8bd3e528a3823eeef84a4c07badf1f"
+      },
+      "now": "2027-03-10T12:00:00Z",
+      "expect": "bad_payload"
+    },
+    {
+      "why": "approve_install name with a control character",
+      "command": {
+        "id": "0b9a6f62-1111-4a2b-8c3d-000000000035",
+        "device_id": "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f",
+        "kind": "approve_install",
+        "payload": {
+          "app_name": "Duo\nlingo",
+          "minutes": 60,
+          "expires_at": "2027-03-10T18:00:00Z"
+        },
+        "signature": "d54e31a4cc16fc7c6df0e99c30042ff278bd133505e4d051ace72d63859f2d73"
+      },
+      "now": "2027-03-10T12:00:00Z",
+      "expect": "bad_payload"
+    },
+    {
+      "why": "approve_install bad package",
+      "command": {
+        "id": "0b9a6f62-1111-4a2b-8c3d-000000000036",
+        "device_id": "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f",
+        "kind": "approve_install",
+        "payload": {
+          "app_name": "Duolingo",
+          "minutes": 60,
+          "package": "duolingo",
+          "expires_at": "2027-03-10T18:00:00Z"
+        },
+        "signature": "8ac606889373cd6a8d07f31eebf1f60bade323e08e7e4d512ddaf697d0f50bce"
+      },
+      "now": "2027-03-10T12:00:00Z",
+      "expect": "bad_payload"
     }
   ]
 }
