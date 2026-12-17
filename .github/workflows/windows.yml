@@ -73,6 +73,15 @@ jobs:
           dotnet publish apps/windows/src/Novrin.Agent/Novrin.Agent.csproj -c Release -r win-x64 --self-contained true -o publish/agent
           dotnet publish apps/windows/src/Novrin.Tray/Novrin.Tray.csproj -c Release -r win-x64 --self-contained true -o publish/tray
           Copy-Item apps/windows/install/*.ps1 publish/
+      - name: Size report of the publish folder (largest files, per folder totals)
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem publish -Recurse -File
+          Write-Host ("Total: {0:N1} MB in {1} files" -f (($files | Measure-Object Length -Sum).Sum / 1MB), $files.Count)
+          foreach ($d in 'agent', 'tray') { $f = @($files | Where-Object { $_.FullName -like "*\publish\$d\*" }); Write-Host ("{0}: {1:N1} MB in {2} files" -f $d, (($f | Measure-Object Length -Sum).Sum / 1MB), $f.Count) }
+          $files | Sort-Object Length -Descending | Select-Object -First 30 | ForEach-Object { Write-Host ("{0,8:N2} MB  {1}" -f ($_.Length / 1MB), $_.FullName.Substring((Resolve-Path publish).Path.Length + 1)) }
+          Compress-Archive -Path publish/* -DestinationPath "$env:RUNNER_TEMP/size-check.zip"
+          Write-Host ("Zipped: {0:N1} MB" -f ((Get-Item "$env:RUNNER_TEMP/size-check.zip").Length / 1MB))
       - name: Install and uninstall on the runner (smoke test, Windows PowerShell 5.1)
         shell: powershell
         timeout-minutes: 15
@@ -314,6 +323,132 @@ jobs:
           Check (-not (Test-Path $dataDir)) 'data folder removed again'
           Remove-Item -LiteralPath $planted -Recurse -Force
           Remove-Item -LiteralPath $marker -Recurse -Force
+          Remove-Item -LiteralPath $secretsFile -Force
+      - name: Self-update test releases (v9.9.9 good; v9.9.10 agent exits at once; v9.9.11 never reports 9.9.11)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # Built and zipped the way release.yml does it, with a higher version than the installed dev build (0.0.0).
+          $rel = Join-Path $env:RUNNER_TEMP 'selfupdate'
+          $good = Join-Path $rel 'v9.9.9'
+          dotnet publish apps/windows/src/Novrin.Agent/Novrin.Agent.csproj -c Release -r win-x64 --self-contained true -o "$good/agent" /p:Version=9.9.9
+          if ($LASTEXITCODE -ne 0) { throw 'publish agent 9.9.9 failed' }
+          dotnet publish apps/windows/src/Novrin.Tray/Novrin.Tray.csproj -c Release -r win-x64 --self-contained true -o "$good/tray" /p:Version=9.9.9
+          if ($LASTEXITCODE -ne 0) { throw 'publish tray 9.9.9 failed' }
+          Copy-Item apps/windows/install/*.ps1 $good
+          ./scripts/New-Sha256Sums.ps1 -Root $good
+          Compress-Archive -Path "$good/*" -DestinationPath "$rel/NovrinKids-Windows-v9.9.9.zip"
+          # The same build with its program assembly replaced by junk: the service process ends as soon as it starts.
+          $bad = Join-Path $rel 'v9.9.10'
+          Copy-Item -Recurse $good $bad
+          [System.IO.File]::WriteAllBytes("$bad/agent/Novrin.Agent.dll", [byte[]](1..4096 | ForEach-Object { $_ % 256 }))
+          Compress-Archive -Path "$bad/*" -DestinationPath "$rel/NovrinKids-Windows-v9.9.10.zip"
+          # A working 9.9.9 offered as v9.9.11: it runs, but its health report never names 9.9.11.
+          Copy-Item "$rel/NovrinKids-Windows-v9.9.9.zip" "$rel/NovrinKids-Windows-v9.9.11.zip"
+          Get-ChildItem $rel -Filter *.zip | ForEach-Object { Write-Host ("{0}: {1:N1} MB" -f $_.Name, ($_.Length / 1MB)) }
+      - name: Self-update end to end (switch to v9.9.9, roll back v9.9.10 and v9.9.11; Windows PowerShell 5.1)
+        shell: powershell
+        timeout-minutes: 20
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Check([bool] $ok, [string] $what) { if (-not $ok) { throw "FAILED: $what" }; Write-Host "ok: $what" }
+          $rel = Join-Path $env:RUNNER_TEMP 'selfupdate'
+          $installDir = 'C:\Program Files\Novrin'
+          $updateDir = Join-Path $env:ProgramData 'Novrin\update'
+          $runKey = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run'
+          function New-Hex([int] $n) { -join (1..$n | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) }) }
+          $deviceId = [guid]::NewGuid().ToString()
+          $secretsFile = Join-Path $env:RUNNER_TEMP 'novrin-secrets-update.json'
+          @{ device_id = $deviceId; child_id = [guid]::NewGuid().ToString(); email = "device-$deviceId@devices.novrin.invalid"
+             password = New-Hex 43; hotp_secret_hex = New-Hex 40; totp_secret_hex = New-Hex 40; command_key_hex = New-Hex 64
+             parent_numbers = @('+2348031234567'); time_zone = 'Africa/Lagos' } | ConvertTo-Json | Set-Content -Path $secretsFile -Encoding ASCII
+          $password = ConvertTo-SecureString ('Aa1!' + [guid]::NewGuid().ToString('N')) -AsPlainText -Force
+          & ./publish/install.ps1 -ChildUser 'novrinupdate' -ChildPassword $password -SecretsFile $secretsFile
+
+          function Show-UpdateLog {
+            Write-Host '--- update.log ---'
+            if (Test-Path "$updateDir\update.log") { Get-Content "$updateDir\update.log" | ForEach-Object { Write-Host $_ } }
+            Get-WinEvent -LogName Application -MaxEvents 60 -ErrorAction SilentlyContinue |
+              Where-Object { $_.ProviderName -match 'Novrin|\.NET Runtime|Application Error|Service Control Manager' } |
+              Select-Object -First 25 | ForEach-Object { Write-Host "[$($_.TimeCreated)] $($_.ProviderName): $($_.Message)" }
+          }
+          function Get-Service-Exe {
+            $svc = Get-CimInstance Win32_Service -Filter "Name='NovrinAgent'"
+            $proc = if ($svc.ProcessId) { Get-CimInstance Win32_Process -Filter "ProcessId=$($svc.ProcessId)" }
+            [pscustomobject]@{ State = $svc.State; PathName = $svc.PathName; Exe = $(if ($proc) { $proc.ExecutablePath }) }
+          }
+          function Get-Health { if (Test-Path "$updateDir\health.json") { Get-Content "$updateDir\health.json" -Raw | ConvertFrom-Json } }
+          function Wait-Health([string] $version) {
+            for ($i = 0; $i -lt 90 -and -not ((Get-Health).Version -eq $version); $i++) { Start-Sleep 1 }
+            Check ((Get-Health).Version -eq $version) "health.json reports $version"
+          }
+          function Get-Tree([string] $dir) { (Get-ChildItem -LiteralPath $dir -Recurse -File | Sort-Object FullName | ForEach-Object { $_.FullName.Substring($dir.Length) + '=' + (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash }) -join "`n" }
+          # Stages a release zip with the running agent's own code (UpdateWorker.Stage, through the test-only
+          # --stage-update switch) and waits for the updater it starts to finish.
+          function Invoke-Stage([string] $tag) {
+            $exe = (Get-Service-Exe).Exe
+            Write-Host "step: stage $tag with $exe"
+            & $exe --stage-update (Join-Path $rel "NovrinKids-Windows-$tag.zip") $tag
+            Check ($LASTEXITCODE -eq 0) "$tag staged and updater started"
+            $updater = @(Get-CimInstance Win32_Process -Filter "Name='Novrin.Agent.exe'" | Where-Object { $_.CommandLine -like '*--apply-update*' })
+            Write-Host "updaters running: $($updater.Count) ($($updater.CommandLine -join '; '))"
+            $started = Get-Date
+            foreach ($u in $updater) { Wait-Process -Id $u.ProcessId -Timeout 300 -ErrorAction SilentlyContinue }
+            $ids = @($updater | ForEach-Object { $_.ProcessId })
+            Check (-not ($ids.Count -and (Get-Process -Id $ids -ErrorAction SilentlyContinue))) 'updater finished'
+            Write-Host ("updater finished after {0:N0} s" -f ((Get-Date) - $started).TotalSeconds)
+            Show-UpdateLog
+            Check (Select-String -Path "$updateDir\update.log" -SimpleMatch "applying $tag" -Quiet) "updater applied $tag"
+          }
+
+          # Installed dev build: running from <InstallDir>\Agent and healthy.
+          Wait-Health '0.0.0'
+          $base = Get-Service-Exe
+          Check ($base.Exe -eq "$installDir\Agent\Novrin.Agent.exe") "installed service runs from $($base.Exe)"
+          $agentTree = Get-Tree "$installDir\Agent"; $trayTree = Get-Tree "$installDir\Tray"
+
+          # 1. A newer, working version: the service and the tray's sign-in entry move to <InstallDir>\v9.9.9.
+          Invoke-Stage 'v9.9.9'
+          $now = Get-Service-Exe
+          Check ($now.State -eq 'Running') 'after v9.9.9: service running'
+          Check ($now.PathName -eq "`"$installDir\v9.9.9\agent\Novrin.Agent.exe`"") "after v9.9.9: service path $($now.PathName)"
+          Check ($now.Exe -eq "$installDir\v9.9.9\agent\Novrin.Agent.exe") "after v9.9.9: service process runs $($now.Exe)"
+          Check ((Get-ItemProperty $runKey).NovrinTray -eq "`"$installDir\v9.9.9\tray\Novrin.Tray.exe`"") "after v9.9.9: Run entry $((Get-ItemProperty $runKey).NovrinTray)"
+          Check ((Get-Health).Version -eq '9.9.9') "after v9.9.9: health.json version $((Get-Health).Version)"
+          $result = Get-Content "$updateDir\result.json" -Raw | ConvertFrom-Json
+          Check ($result.Tag -eq 'v9.9.9' -and $result.Applied) "after v9.9.9: result.json applied ($($result.Detail))"
+          Check ((Get-Tree "$installDir\Agent") -eq $agentTree -and (Get-Tree "$installDir\Tray") -eq $trayTree) 'after v9.9.9: previous folders (Agent, Tray) untouched'
+          Check (-not (Test-Path "$updateDir\plan.json")) 'after v9.9.9: plan.json consumed'
+          $v999Tree = Get-Tree "$installDir\v9.9.9"
+
+          # 2. A version whose agent ends as soon as it starts: rolled back to v9.9.9, tag recorded as failed.
+          # 3. A version that runs but never reports healthy: rolled back after the health timeout.
+          foreach ($tag in 'v9.9.10', 'v9.9.11') {
+            Invoke-Stage $tag
+            $now = Get-Service-Exe
+            Check ($now.State -eq 'Running') "after ${tag}: service running"
+            Check ($now.PathName -eq "`"$installDir\v9.9.9\agent\Novrin.Agent.exe`"") "after ${tag}: service path restored to v9.9.9 ($($now.PathName))"
+            Check ($now.Exe -eq "$installDir\v9.9.9\agent\Novrin.Agent.exe") "after ${tag}: service process runs $($now.Exe)"
+            Check ((Get-ItemProperty $runKey).NovrinTray -eq "`"$installDir\v9.9.9\tray\Novrin.Tray.exe`"") "after ${tag}: Run entry restored ($((Get-ItemProperty $runKey).NovrinTray))"
+            Check (Select-String -Path "$updateDir\update.log" -SimpleMatch "rolled back $tag" -Quiet) "after ${tag}: update.log says rolled back"
+            Check (-not (Test-Path "$installDir\$tag")) "after ${tag}: $tag folder removed"
+            Check ((Get-Tree "$installDir\v9.9.9") -eq $v999Tree) "after ${tag}: previous folder v9.9.9 untouched"
+            # The restarted service reads the updater's result 30 s after it starts and keeps the tag as failed.
+            $state = $null
+            for ($i = 0; $i -lt 90; $i++) {
+              if (Test-Path "$updateDir\state.json") { $state = Get-Content "$updateDir\state.json" -Raw | ConvertFrom-Json }
+              if ($state -and $state.FailedTag -eq $tag) { break }
+              Start-Sleep 1
+            }
+            Check ($state -and $state.FailedTag -eq $tag) "after ${tag}: state.json FailedTag $($state.FailedTag)"
+            Check ((Get-Health).Version -eq '9.9.9') "after ${tag}: health.json version $((Get-Health).Version)"
+          }
+
+          & ./publish/uninstall.ps1
+          Check (-not (Get-Service NovrinAgent -ErrorAction SilentlyContinue)) 'service removed after updates'
+          Check (-not (Test-Path $installDir)) 'install folder (with version folders) removed'
+          Check (-not (Test-Path (Join-Path $env:ProgramData 'Novrin'))) 'data folder removed'
+          Remove-LocalUser -Name 'novrinupdate'
           Remove-Item -LiteralPath $secretsFile -Force
       - name: Release bootstrap (Install-NovrinKids.ps1 parses; verify passes untouched, refuses tampered)
         shell: powershell

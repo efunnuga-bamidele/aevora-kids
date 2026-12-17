@@ -128,6 +128,34 @@ you downloaded the zip from the Novrin Kids releases page or the link you were g
 The installer removes the "downloaded from the internet" mark from the installed programs, so the child does not
 see these warnings when the tray starts.
 
+## Automatic updates
+
+The service updates itself; nobody at the laptop has to do anything.
+
+- **When.** 10 minutes after the service starts, then at most once a day, and only on a connection Windows reports
+  as unmetered (Wi-Fi or Ethernet not set as metered). Metered, roaming, near or over a data limit, or unknown: no
+  check and no download. Set a mobile hotspot's Wi-Fi to **Metered connection** in Windows Settings so it is never
+  used for updates.
+- **What.** The latest published release of this repository only, with a plain `vMAJOR.MINOR.PATCH` tag that is
+  newer than the running version. Drafts, prereleases and tags with a suffix (`v0.3.0-rc1`) are skipped. The zip
+  (`NovrinKids-Windows-<tag>.zip`, about 96 MB) is downloaded to `%ProgramData%\Novrin\update` and checked against the
+  SHA-256 in the same release's `SHA256SUMS.txt`; a mismatch is refused and deleted. Partial and old downloads are
+  deleted. A version that had to be rolled back is not downloaded again.
+- **How.** The new version is extracted to its own folder, `<InstallDir>\v<version>` (for example
+  `C:\Program Files\Novrin\v0.3.0`). The running agent then starts itself as an updater (as SYSTEM), which stops the
+  service, points the service and the tray's sign-in entry at the new folder, and starts the service. If the new
+  version has not reported healthy within 3 minutes, it points both back at the previous folder and starts that
+  again. No program file is overwritten: the previous version's folder is kept, older version folders are removed.
+  The rules, fun-time balance, keys and enrolment in `%ProgramData%\Novrin` are not touched. A tray that is open keeps
+  running; the new tray starts at the next sign-in.
+- **Where to look.** Event Viewer, Windows Logs, Application, source `Novrin.Agent` (every step), and
+  `%ProgramData%\Novrin\update\update.log` (the updater's steps).
+- **Versions.** Release builds carry the tag's version (`release.yml` passes `/p:Version`). Builds made any other way
+  are `0.0.0` and never update themselves, unless an administrator creates an empty file
+  `%ProgramData%\Novrin\update\force`.
+- Running `install.ps1` again still works: it points the service and the tray back at `<InstallDir>\Agent` and
+  `<InstallDir>\Tray`.
+
 ## Uninstall
 
 In PowerShell opened with **Run as administrator**, in the unzipped folder:

@@ -1,0 +1,161 @@
+using System.Security.Cryptography;
+using System.Text;
+using Novrin.Agent.Core;
+using static Novrin.Agent.Core.SelfUpdate;
+
+namespace Novrin.Agent.Tests;
+
+public sealed class SelfUpdateTests : IDisposable
+{
+    private static readonly Version V021 = new(0, 2, 1);
+    private readonly string _dir = Directory.CreateTempSubdirectory("novrin-update-").FullName;
+
+    public void Dispose() => Directory.Delete(_dir, recursive: true);
+
+    private static Release Rel(string tag, bool draft = false, bool pre = false, bool zip = true, bool sums = true)
+    {
+        var assets = new Dictionary<string, string>();
+        if (zip) assets[ZipAssetName(tag)] = $"https://example.invalid/{tag}.zip";
+        if (sums) assets[SumsAsset] = "https://example.invalid/SHA256SUMS.txt";
+        return new Release(tag, draft, pre, assets);
+    }
+
+    [Fact]
+    public void NewerPlainTagUpdates()
+    {
+        var d = Decide(V021, Rel("v0.2.2"));
+        Assert.Equal(Kind.Update, d.Kind);
+        Assert.Equal("NovrinKids-Windows-v0.2.2.zip", d.ZipName);
+        Assert.Equal("https://example.invalid/v0.2.2.zip", d.ZipUrl);
+        Assert.Equal("https://example.invalid/SHA256SUMS.txt", d.SumsUrl);
+        Assert.Equal(Kind.Update, Decide(V021, Rel("v0.10.0")).Kind);   // numeric, not string, comparison
+    }
+
+    [Fact]
+    public void SuffixedTagIsSkippedEvenWhenNewer()
+    {
+        var d = Decide(V021, Rel("v0.3.0-rc1"));
+        Assert.Equal(Kind.Skip, d.Kind);
+        Assert.Contains("prerelease", d.Reason);
+    }
+
+    [Fact]
+    public void EqualAndOlderAreUpToDate()
+    {
+        Assert.Equal(Kind.UpToDate, Decide(V021, Rel("v0.2.1")).Kind);
+        Assert.Equal(Kind.UpToDate, Decide(V021, Rel("v0.2.0")).Kind);
+        Assert.Equal(Kind.UpToDate, Decide(V021, Rel("v0.1.9")).Kind);
+    }
+
+    [Theory]
+    [InlineData("0.2.2")]
+    [InlineData("v0.2")]
+    [InlineData("v0.2.2.1")]
+    [InlineData("release-1")]
+    public void MalformedTagIsSkipped(string tag) => Assert.Equal(Kind.Skip, Decide(V021, Rel(tag)).Kind);
+
+    [Fact]
+    public void DraftsPrereleasesAndMissingAssetsAreSkipped()
+    {
+        Assert.Equal(Kind.Skip, Decide(V021, Rel("v0.2.2", draft: true)).Kind);
+        Assert.Equal(Kind.Skip, Decide(V021, Rel("v0.2.2", pre: true)).Kind);
+        Assert.Equal(Kind.Skip, Decide(V021, Rel("v0.2.2", zip: false)).Kind);
+        Assert.Equal(Kind.Skip, Decide(V021, Rel("v0.2.2", sums: false)).Kind);
+    }
+
+    [Fact]
+    public void DevBuildUpdatesOnlyWhenForced()
+    {
+        var dev = Installed(new Version(0, 0, 0, 0));
+        Assert.Equal(Kind.Skip, Decide(dev, Rel("v0.2.2")).Kind);
+        Assert.Equal(Kind.Update, Decide(dev, Rel("v0.2.2"), force: true).Kind);
+    }
+
+    [Fact]
+    public void ATagThatFailedToApplyIsNotDownloadedAgain()
+    {
+        Assert.Equal(Kind.Skip, Decide(V021, Rel("v0.2.2"), failedTag: "v0.2.2").Kind);
+        Assert.Equal(Kind.Update, Decide(V021, Rel("v0.2.3"), failedTag: "v0.2.2").Kind);
+    }
+
+    [Fact]
+    public void InstalledVersionComesFromTheAssembly()
+    {
+        Assert.Equal(new Version(1, 2, 3), Installed(new Version(1, 2, 3, 0)));
+        Assert.Equal(new Version(0, 0, 0), Installed(null));
+        Assert.Equal(new Version(1, 2, 3), ParseTag("v1.2.3-rc1"));
+        Assert.Null(ParseTag("1.2.3"));
+    }
+
+    [Fact]
+    public void ParsesGitHubLatestRelease()
+    {
+        const string json = """
+            {"tag_name":"v0.2.2","draft":false,"prerelease":false,"assets":[
+              {"name":"NovrinKids-Windows-v0.2.2.zip","browser_download_url":"https://github.com/x/a.zip"},
+              {"name":"SHA256SUMS.txt","browser_download_url":"https://github.com/x/SHA256SUMS.txt"},
+              {"name":7}]}
+            """;
+        var r = ParseRelease(json)!;
+        Assert.Equal("v0.2.2", r.Tag);
+        Assert.False(r.Draft || r.Prerelease);
+        Assert.Equal(2, r.Assets.Count);
+        Assert.True(ParseRelease("""{"tag_name":"v1.0.0","prerelease":true}""")!.Prerelease);
+        Assert.Null(ParseRelease("not json"));
+        Assert.Null(ParseRelease("""{"message":"Not Found"}"""));
+    }
+
+    [Fact]
+    public void ChecksumMismatchRefuses()
+    {
+        var zip = Path.Combine(_dir, "NovrinKids-Windows-v0.2.2.zip");
+        File.WriteAllBytes(zip, Encoding.ASCII.GetBytes("the real zip"));
+        var good = Convert.ToHexStringLower(SHA256.HashData(Encoding.ASCII.GetBytes("the real zip")));
+        var bad = Convert.ToHexStringLower(SHA256.HashData(Encoding.ASCII.GetBytes("something else")));
+        var other = $"{bad}  install.ps1\n";
+        Assert.True(Verify(zip, other + $"{good}  NovrinKids-Windows-v0.2.2.zip\r\n", "NovrinKids-Windows-v0.2.2.zip"));
+        Assert.True(Verify(zip, $"{good.ToUpperInvariant()} *NovrinKids-Windows-v0.2.2.zip\n", "NovrinKids-Windows-v0.2.2.zip"));
+        Assert.False(Verify(zip, other + $"{bad}  NovrinKids-Windows-v0.2.2.zip\n", "NovrinKids-Windows-v0.2.2.zip"));
+        Assert.False(Verify(zip, other, "NovrinKids-Windows-v0.2.2.zip"));   // not listed
+        Assert.False(Verify(zip, $"{good}  NovrinKids-Windows-v0.2.2.zip\n{bad}  NovrinKids-Windows-v0.2.2.zip\n", "NovrinKids-Windows-v0.2.2.zip"));
+    }
+
+    [Theory]
+    [InlineData(NetworkCost.Unmetered, true)]
+    [InlineData(NetworkCost.Metered, false)]
+    [InlineData(NetworkCost.Unknown, false)]
+    public void DownloadsOnlyOnAnUnmeteredConnection(NetworkCost cost, bool allowed) => Assert.Equal(allowed, MayDownload(cost));
+
+    [Fact]
+    public void ChecksAtMostOnceADay()
+    {
+        var now = new DateTimeOffset(2027, 1, 10, 12, 0, 0, TimeSpan.Zero);
+        Assert.True(CheckDue(now, null));
+        Assert.False(CheckDue(now, now.AddHours(-23)));
+        Assert.True(CheckDue(now, now.AddHours(-24)));
+        Assert.True(CheckDue(now, now.AddHours(2)));   // clock moved back
+    }
+
+    [Fact]
+    public void RollsBackWhenTheNewServiceIsNotHealthyInTime()
+    {
+        var switched = new DateTimeOffset(2027, 1, 10, 12, 0, 0, TimeSpan.Zero);
+        var timeout = TimeSpan.FromMinutes(3);
+        var later = switched.AddMinutes(1);
+        Assert.Equal(Verdict.Healthy, AfterSwitch("0.2.2", true, "0.2.2", later, switched, later, timeout));
+        Assert.Equal(Verdict.Wait, AfterSwitch("0.2.2", true, null, null, switched, later, timeout));
+        Assert.Equal(Verdict.RollBack, AfterSwitch("0.2.2", true, null, null, switched, switched.AddMinutes(3), timeout));
+        // A report from the old version, or one written before the switch, or a stopped service, is not health.
+        Assert.Equal(Verdict.RollBack, AfterSwitch("0.2.2", true, "0.2.1", later, switched, switched.AddMinutes(4), timeout));
+        Assert.Equal(Verdict.RollBack, AfterSwitch("0.2.2", true, "0.2.2", switched.AddSeconds(-1), switched, switched.AddMinutes(4), timeout));
+        Assert.Equal(Verdict.RollBack, AfterSwitch("0.2.2", false, "0.2.2", later, switched, switched.AddMinutes(4), timeout));
+    }
+
+    [Fact]
+    public void InstallRootSkipsAVersionFolder()
+    {
+        var root = Path.Combine(_dir, "Novrin");
+        Assert.Equal(root, InstallRoot(Path.Combine(root, "Agent")));
+        Assert.Equal(root, InstallRoot(Path.Combine(root, "v0.2.2", "Agent") + Path.DirectorySeparatorChar));
+    }
+}
