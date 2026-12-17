@@ -124,6 +124,12 @@ public static class FolderSecurity
         }
     }
 
+    /// <summary>
+    /// The same checks and ACL for a folder inside the data folder (the self-update folder): every file in it inherits
+    /// SYSTEM + Administrators only. A folder that is not ours is moved aside and a new one created.
+    /// </summary>
+    public static string? SecureFolder(string dir, ILogger log) => SecureDataFolder(dir, rulesPath: "", secretsPath: "", log);
+
     private static string? Secure(string dir, string rulesPath, string secretsPath)
     {
         byte[] folderSecurity = SecureFolderDescriptor();

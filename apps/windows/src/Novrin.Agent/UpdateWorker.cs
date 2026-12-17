@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.IO.Compression;
 using System.Reflection;
 using System.Security.Principal;
 using System.Text.Json;
@@ -8,7 +7,10 @@ using Windows.Networking.Connectivity;
 
 namespace Novrin.Agent;
 
-/// <summary>Files in %ProgramData%\Novrin\update (SYSTEM and Administrators only, inherited from the data folder).</summary>
+/// <summary>
+/// Files in %ProgramData%\Novrin\update: SYSTEM and Administrators only. The service secures the folder itself at every
+/// start (<see cref="UpdateWorker"/>), the same way as the data folder, so a folder planted there is not trusted.
+/// </summary>
 public static class UpdatePaths
 {
     public static string Dir => Path.Combine(AgentHost.DataDir, "update");
@@ -40,7 +42,8 @@ public static class UpdatePaths
 
 public sealed record UpdateState(DateTimeOffset? LastCheck, string? FailedTag);
 public sealed record HealthReport(string Version, DateTimeOffset At);
-public sealed record UpdatePlan(string Tag, string Version, string NewAgentExe, string NewTrayExe, string NewDir);
+/// <summary>Only the tag: the updater works out the folder and programs itself (<see cref="SelfUpdate.StagedPaths"/>).</summary>
+public sealed record UpdatePlan(string Tag);
 public sealed record UpdateResult(string Tag, bool Applied, string Detail, DateTimeOffset At);
 
 /// <summary>
@@ -60,6 +63,10 @@ public sealed class UpdateWorker(ILogger<UpdateWorker> log) : BackgroundService
     {
         try
         {
+            // A folder a child planted at update\ before the data folder was secured would let them swap the plan or
+            // the download: made safe (or moved aside) like the data folder, or no update at all.
+            try { FolderSecurity.SecureFolder(UpdatePaths.Dir, log); }
+            catch (Exception) { log.LogError("Update: {Dir} could not be made safe; no updates while this service runs", UpdatePaths.Dir); return; }
             await Task.Delay(HealthDelay, ct);
             UpdatePaths.Write(UpdatePaths.Health, new HealthReport(Running.ToString(), DateTimeOffset.UtcNow));
             log.LogInformation("Update: version {Version} running ({Informational})", Running,
@@ -110,16 +117,11 @@ public sealed class UpdateWorker(ILogger<UpdateWorker> log) : BackgroundService
         var cost = Cost();
         if (!SelfUpdate.MayDownload(cost)) { log.LogInformation("Update: check skipped, connection is {Cost}", cost); return; }
 
-        using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(30) };
+        // HTTPS only (.NET never follows a redirect from https to http), a few redirects, no credentials sent.
+        using var http = new HttpClient(new SocketsHttpHandler { MaxAutomaticRedirections = 5, UseCookies = false }) { Timeout = TimeSpan.FromMinutes(30) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd($"{SelfUpdate.UserAgent}/{Running}");
-        string json;
-        using (var req = new HttpRequestMessage(HttpMethod.Get, SelfUpdate.LatestUrl))
-        {
-            req.Headers.Accept.ParseAdd("application/vnd.github+json");
-            using var resp = await http.SendAsync(req, ct);
-            if (!resp.IsSuccessStatusCode) { log.LogInformation("Update: GitHub answered {Status}", (int)resp.StatusCode); return; }
-            json = await resp.Content.ReadAsStringAsync(ct);
-        }
+        var json = await GetTextAsync(http, SelfUpdate.LatestUrl, SelfUpdate.MaxReleaseJsonBytes, ct);
+        if (json is null) return;
         UpdatePaths.Write(UpdatePaths.State, state = state with { LastCheck = DateTimeOffset.UtcNow });
         var release = SelfUpdate.ParseRelease(json);
         if (release is null) { log.LogWarning("Update: the latest-release answer is not a release"); return; }
@@ -127,29 +129,59 @@ public sealed class UpdateWorker(ILogger<UpdateWorker> log) : BackgroundService
         log.LogInformation("Update: {Kind}: {Reason}", d.Kind, d.Reason);
         if (d.Kind != SelfUpdate.Kind.Update) return;
 
-        // Old or partial downloads are never reused.
+        // Old or partial downloads are never reused. The folder is created inside the secured update folder, so only
+        // SYSTEM and Administrators can write to it.
         if (Directory.Exists(UpdatePaths.Download)) Directory.Delete(UpdatePaths.Download, recursive: true);
         Directory.CreateDirectory(UpdatePaths.Download);
         var zip = Path.Combine(UpdatePaths.Download, d.ZipName!);
         try
         {
-            var sums = await http.GetStringAsync(d.SumsUrl, ct);
+            var sums = await GetTextAsync(http, d.SumsUrl!, SelfUpdate.MaxSumsBytes, ct);
+            if (sums is null) return;
             if (SelfUpdate.Sha256For(sums, d.ZipName!) is null) { log.LogWarning("Update: {Sums} does not list {Zip}", SelfUpdate.SumsAsset, d.ZipName); return; }
             if (!SelfUpdate.MayDownload(Cost())) { log.LogInformation("Update: connection became metered; download skipped"); return; }
             log.LogInformation("Update: downloading {Zip}", d.ZipName);
-            await using (var body = await http.GetStreamAsync(d.ZipUrl, ct))
-            await using (var file = File.Create(zip + ".partial"))
-                await body.CopyToAsync(file, ct);
-            File.Move(zip + ".partial", zip);
-            if (!SelfUpdate.Verify(zip, sums, d.ZipName!)) { log.LogWarning("Update: {Zip} does not match its SHA-256 in {Sums}; refused and deleted", d.ZipName, SelfUpdate.SumsAsset); return; }
+            using (var resp = await http.GetAsync(d.ZipUrl, HttpCompletionOption.ResponseHeadersRead, ct))
+            {
+                if (!Fetched(resp, d.ZipUrl!)) return;
+                if (resp.Content.Headers.ContentLength > SelfUpdate.MaxZipBytes) { log.LogWarning("Update: {Zip} is larger than {Max} bytes; refused", d.ZipName, SelfUpdate.MaxZipBytes); return; }
+                await using var body = await resp.Content.ReadAsStreamAsync(ct);
+                await using var file = new FileStream(zip, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                await SelfUpdate.CopyLimitedAsync(body, file, SelfUpdate.MaxZipBytes, ct);
+            }
+            // One handle, writes denied, from the check to the end of the extraction: what is extracted is what was checked.
+            using var verified = new FileStream(zip, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (!SelfUpdate.Verify(verified, sums, d.ZipName!)) { log.LogWarning("Update: {Zip} does not match its SHA-256 in {Sums}; refused and deleted", d.ZipName, SelfUpdate.SumsAsset); return; }
             log.LogInformation("Update: {Zip} verified", d.ZipName);
-            Stage(d.Tag!, zip, AppContext.BaseDirectory, log);
+            Stage(d.Tag!, verified, d.ZipName!, AppContext.BaseDirectory, log);
         }
         finally
         {
             try { Directory.Delete(UpdatePaths.Download, recursive: true); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log.LogWarning(ex, "Update: could not delete {Dir}", UpdatePaths.Download); }
         }
+    }
+
+    /// <summary>A text answer of at most <paramref name="max"/> bytes; null (logged) on an error status.</summary>
+    private async Task<string?> GetTextAsync(HttpClient http, string url, long max, CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+        if (url == SelfUpdate.LatestUrl) req.Headers.Accept.ParseAdd("application/vnd.github+json");
+        using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (!Fetched(resp, url)) return null;
+        await using var body = await resp.Content.ReadAsStreamAsync(ct);
+        using var buffer = new MemoryStream();
+        await SelfUpdate.CopyLimitedAsync(body, buffer, max, ct);
+        return System.Text.Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
+    }
+
+    /// <summary>A success status, still over HTTPS after any redirects.</summary>
+    private bool Fetched(HttpResponseMessage resp, string url)
+    {
+        if (resp.RequestMessage?.RequestUri?.Scheme != Uri.UriSchemeHttps) { log.LogWarning("Update: {Url} did not end on HTTPS; refused", url); return false; }
+        if (resp.IsSuccessStatusCode) return true;
+        log.LogInformation("Update: {Url} answered {Status}", url, (int)resp.StatusCode);
+        return false;
     }
 
     /// <summary>
@@ -162,34 +194,42 @@ public sealed class UpdateWorker(ILogger<UpdateWorker> log) : BackgroundService
 
     public static int StageLocal(string zip, string tag)
     {
-        using (var id = WindowsIdentity.GetCurrent())
-            if (!id.IsSystem && !new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator))
-            { Console.Error.WriteLine($"{StageSwitch} needs an administrator or SYSTEM"); return 5; }
+        if (!IsSystemOrAdmin()) { Console.Error.WriteLine($"{StageSwitch} needs an administrator or SYSTEM"); return 5; }
         if (SelfUpdate.ParseTag(tag) is null || tag.Contains('-')) { Console.Error.WriteLine($"'{tag}' is not vMAJOR.MINOR.PATCH"); return 2; }
         if (!File.Exists(zip)) { Console.Error.WriteLine($"no file {zip}"); return 2; }
         using var factory = LoggerFactory.Create(b => b.AddSimpleConsole(o => o.SingleLine = true));
-        return Stage(tag, Path.GetFullPath(zip), AppContext.BaseDirectory, factory.CreateLogger<UpdateWorker>()) ? 0 : 1;
+        using var stream = new FileStream(zip, FileMode.Open, FileAccess.Read, FileShare.Read);
+        return Stage(tag, stream, Path.GetFileName(zip), AppContext.BaseDirectory, factory.CreateLogger<UpdateWorker>()) ? 0 : 1;
+    }
+
+    public static bool IsSystemOrAdmin()
+    {
+        using var id = WindowsIdentity.GetCurrent();
+        return id.IsSystem || new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator);
     }
 
     /// <summary>
-    /// Extracts to &lt;InstallDir&gt;\vX.Y.Z (inheriting the install folder's ACL) and starts the updater. False when
-    /// nothing was started.
+    /// Extracts to &lt;InstallDir&gt;\vX.Y.Z (inheriting the install folder's ACL: SYSTEM and Administrators full control,
+    /// Users read and run only) and starts the updater. Never a downgrade or the running version. False when nothing
+    /// was started.
     /// </summary>
-    private static bool Stage(string tag, string zip, string agentDir, ILogger log)
+    private static bool Stage(string tag, Stream zip, string zipName, string agentDir, ILogger log)
     {
-        var newDir = Path.Combine(SelfUpdate.InstallRoot(agentDir), tag);
+        if (!SelfUpdate.MayApply(Running, tag)) { log.LogWarning("Update: {Tag} is not newer than the running {Running}; refused", tag, Running); return false; }
+        var paths = SelfUpdate.StagedPaths(SelfUpdate.InstallRoot(agentDir), tag);
+        var newDir = paths.Dir;
         if (string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(agentDir, ".."))), newDir, StringComparison.OrdinalIgnoreCase))
         { log.LogWarning("Update: already running from {Dir}", newDir); return false; }
         var partial = newDir + ".partial";
+        // Directory.Delete removes a link itself, never what it points to.
         foreach (var dir in new[] { partial, newDir }) if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
-        ZipFile.ExtractToDirectory(zip, partial);
+        SelfUpdate.Extract(zip, partial);
         var agentExe = Path.Combine(partial, "agent", "Novrin.Agent.exe");
         var trayExe = Path.Combine(partial, "tray", "Novrin.Tray.exe");
-        if (!File.Exists(agentExe) || !File.Exists(trayExe)) { log.LogWarning("Update: {Zip} has no agent or tray program; refused", Path.GetFileName(zip)); Directory.Delete(partial, true); return false; }
+        if (!File.Exists(agentExe) || !File.Exists(trayExe)) { log.LogWarning("Update: {Zip} has no agent or tray program; refused", zipName); Directory.Delete(partial, true); return false; }
         Directory.Move(partial, newDir);
         log.LogInformation("Update: {Tag} extracted to {Dir}", tag, newDir);
-        var plan = new UpdatePlan(tag, SelfUpdate.ParseTag(tag)!.ToString(), Path.Combine(newDir, "agent", "Novrin.Agent.exe"), Path.Combine(newDir, "tray", "Novrin.Tray.exe"), newDir);
-        UpdatePaths.Write(UpdatePaths.Plan, plan);
+        UpdatePaths.Write(UpdatePaths.Plan, new UpdatePlan(tag));
         // The running program, not the new one, applies the update: it is known to work on this PC, and nothing it
         // runs from is replaced (the new version goes to its own folder; the service is pointed at it).
         var psi = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, CreateNoWindow = true };

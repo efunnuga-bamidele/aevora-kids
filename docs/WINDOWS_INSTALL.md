@@ -130,7 +130,21 @@ see these warnings when the tray starts.
 
 ## Automatic updates
 
-The service updates itself; nobody at the laptop has to do anything.
+The laptop updates itself, about once a day, when it is on normal (not metered) Wi-Fi or a cable. Nobody at the
+laptop has to do anything, and the child cannot stop or undo it.
+
+**To see which version a laptop runs:** sign in with your administrator account, open PowerShell and run
+`Get-Content C:\ProgramData\Novrin\update\health.json` (it shows `"Version": "0.3.1"`, for example; `0.0.0` means a
+test build that does not update itself). The program folder also shows it: `C:\Program Files\Novrin\v0.3.1` is the
+version in use after an automatic update.
+
+**How safe it is.** Updates come only from this project's GitHub releases page, over HTTPS, and only a newer version
+is ever installed (never an older one, never a test release). The download is checked against the release's
+`SHA256SUMS.txt` before anything is unpacked; that check catches a broken or changed download, but because the list
+lives on the same release it does **not** protect against someone who takes over the GitHub account. Everything is
+downloaded, checked and unpacked in folders only administrators can change.
+
+Details:
 
 - **When.** 10 minutes after the service starts, then at most once a day, and only on a connection Windows reports
   as unmetered (Wi-Fi or Ethernet not set as metered). Metered, roaming, near or over a data limit, or unknown: no
@@ -139,7 +153,13 @@ The service updates itself; nobody at the laptop has to do anything.
 - **What.** The latest published release of this repository only, with a plain `vMAJOR.MINOR.PATCH` tag that is
   newer than the running version. Drafts, prereleases and tags with a suffix (`v0.3.0-rc1`) are skipped. The zip
   (`NovrinKids-Windows-<tag>.zip`, about 96 MB) is downloaded to `%ProgramData%\Novrin\update` and checked against the
-  SHA-256 in the same release's `SHA256SUMS.txt`; a mismatch is refused and deleted. Partial and old downloads are
+  SHA-256 in the same release's `SHA256SUMS.txt`; a mismatch is refused and deleted. Download addresses are built from
+  the fixed repository and tag, not taken from GitHub's answer; at most 5 redirects, HTTPS only; size limits 1 MB
+  (release answer), 64 KB (sums), 300 MB (zip). The zip is checked and unpacked through one handle that no one else can
+  write to, and an entry that would land outside its folder is refused. The service re-secures
+  `%ProgramData%\Novrin\update` at every start (SYSTEM and Administrators only; a folder that is not its own is moved
+  aside). The updater only takes a tag from its plan and works out the folder itself, refuses anything not newer than
+  the running version, and runs `sc.exe` from `System32` by full path. Partial and old downloads are
   deleted. A version that had to be rolled back is not downloaded again.
 - **How.** The new version is extracted to its own folder, `<InstallDir>\v<version>` (for example
   `C:\Program Files\Novrin\v0.3.0`). The running agent then starts itself as an updater (as SYSTEM), which stops the

@@ -34,8 +34,16 @@ public static class Updater
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
 
+        // The service starts this as SYSTEM; anyone else cannot change the service anyway.
+        if (!UpdateWorker.IsSystemOrAdmin()) { Log(LogLevel.Error, $"{Switch} needs an administrator or SYSTEM"); return 5; }
         if (UpdatePaths.Read<UpdatePlan>(planPath) is not { } plan) { Log(LogLevel.Error, $"no readable plan at {planPath}"); return 2; }
         File.Delete(planPath);
+        // The plan names only a tag. The folder and programs are worked out here, next to this program, never read
+        // from the plan; and it is never a downgrade (checked again here, not only when staged).
+        if (string.IsNullOrEmpty(plan.Tag) || !SelfUpdate.MayApply(UpdateWorker.Running, plan.Tag)) { Log(LogLevel.Error, $"{plan.Tag} is not newer than the running {UpdateWorker.Running}; nothing changed"); return 2; }
+        var staged = SelfUpdate.StagedPaths(SelfUpdate.InstallRoot(AppContext.BaseDirectory), plan.Tag);
+        if (!File.Exists(staged.AgentExe) || !File.Exists(staged.TrayExe)) { Log(LogLevel.Error, $"{staged.Dir} has no agent or tray program; nothing changed"); return 2; }
+        var version = SelfUpdate.ParseTag(plan.Tag)!.ToString();
         using var svc = new ServiceController(AgentHost.ServiceName);
         string oldImage;
         string? oldTray;
@@ -44,33 +52,33 @@ public static class Updater
         using (var key = Registry.LocalMachine.OpenSubKey(RunKey))
             oldTray = key?.GetValue(TrayValue) as string;
         if (oldImage.Length == 0) { Log(LogLevel.Error, "cannot read the service's program path; nothing changed"); return 2; }
-        Log(LogLevel.Information, $"applying {plan.Tag}: {oldImage} -> \"{plan.NewAgentExe}\"");
+        Log(LogLevel.Information, $"applying {plan.Tag}: {oldImage} -> \"{staged.AgentExe}\"");
 
         bool switched = false;
         try
         {
             StopService(svc, Log);
-            SetImage(svc, $"\"{plan.NewAgentExe}\"");
+            SetImage(svc, $"\"{staged.AgentExe}\"");
             switched = true;
-            SetTray($"\"{plan.NewTrayExe}\"");
+            SetTray($"\"{staged.TrayExe}\"");
             File.Delete(UpdatePaths.Health);
             var switchedAt = DateTimeOffset.UtcNow;
             svc.Refresh();
             svc.Start();
-            Log(LogLevel.Information, $"service started from {plan.NewDir}; waiting up to {HealthTimeout.TotalMinutes:0} min for its health report");
+            Log(LogLevel.Information, $"service started from {staged.Dir}; waiting up to {HealthTimeout.TotalMinutes:0} min for its health report");
             while (true)
             {
                 Thread.Sleep(TimeSpan.FromSeconds(5));
                 svc.Refresh();
                 var health = UpdatePaths.Read<HealthReport>(UpdatePaths.Health);
-                var verdict = SelfUpdate.AfterSwitch(plan.Version, svc.Status == ServiceControllerStatus.Running, health?.Version, health?.At,
+                var verdict = SelfUpdate.AfterSwitch(version, svc.Status == ServiceControllerStatus.Running, health?.Version, health?.At,
                     switchedAt, DateTimeOffset.UtcNow, HealthTimeout);
                 if (verdict == SelfUpdate.Verdict.Wait) continue;
                 if (verdict == SelfUpdate.Verdict.Healthy)
                 {
                     Log(LogLevel.Information, $"{plan.Tag} is healthy; previous version kept at {oldImage}");
                     UpdatePaths.Write(UpdatePaths.Result, new UpdateResult(plan.Tag, true, $"previous: {oldImage}", DateTimeOffset.UtcNow));
-                    RemoveOldVersions(plan.NewDir, oldImage, Log);
+                    RemoveOldVersions(staged.Dir, oldImage, Log);
                     return 0;
                 }
                 throw new System.TimeoutException($"{plan.Tag} did not report healthy within {HealthTimeout.TotalMinutes:0} min (service {svc.Status})");
@@ -93,7 +101,7 @@ public static class Updater
             }
             catch (Exception rex) { Log(LogLevel.Critical, $"rollback failed: {rex.Message}"); }
             UpdatePaths.Write(UpdatePaths.Result, new UpdateResult(plan.Tag, false, ex.Message, DateTimeOffset.UtcNow));
-            if (switched) TryDelete(plan.NewDir, Log);
+            if (switched) TryDelete(staged.Dir, Log);
             return 1;
         }
     }
@@ -112,7 +120,8 @@ public static class Updater
     /// <summary>sc.exe config: the Service Control Manager reads its own copy of the path, not the registry.</summary>
     private static void SetImage(ServiceController svc, string image)
     {
-        var psi = new ProcessStartInfo("sc.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
+        // By full path: never an sc.exe found first in the current folder or on PATH.
+        var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "sc.exe")) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
         foreach (var a in new[] { "config", svc.ServiceName, "binPath=", image }) psi.ArgumentList.Add(a);
         using var p = Process.Start(psi)!;
         var output = p.StandardOutput.ReadToEnd();

@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -11,7 +12,9 @@ namespace Novrin.Agent.Core;
 /// </summary>
 public static partial class SelfUpdate
 {
-    public const string LatestUrl = "https://api.github.com/repos/efunnuga-bamidele/novrin-kids/releases/latest";
+    /// <summary>The only repository updates come from; every URL the updater fetches is built from it (HTTPS only).</summary>
+    public const string Repo = "efunnuga-bamidele/novrin-kids";
+    public const string LatestUrl = $"https://api.github.com/repos/{Repo}/releases/latest";
     public const string UserAgent = "NovrinKids";
     public const string SumsAsset = "SHA256SUMS.txt";
     /// <summary>At most one check a day.</summary>
@@ -19,7 +22,20 @@ public static partial class SelfUpdate
 
     public static string ZipAssetName(string tag) => $"NovrinKids-Windows-{tag}.zip";
 
-    [GeneratedRegex(@"^v(\d{1,9})\.(\d{1,9})\.(\d{1,9})(-[0-9A-Za-z._+-]+)?$")]
+    /// <summary>
+    /// Where a release asset is downloaded from. Built from <see cref="Repo"/> and the checked tag, never taken from the
+    /// release answer, so the answer cannot point the download anywhere else. GitHub redirects it to its own HTTPS storage.
+    /// </summary>
+    public static string DownloadUrl(string tag, string assetName) => $"https://github.com/{Repo}/releases/download/{tag}/{assetName}";
+
+    /// <summary>Size limits: the release answer, the sums file, and the zip (about 96 MB today).</summary>
+    public const long MaxReleaseJsonBytes = 1 << 20;
+    public const long MaxSumsBytes = 64 << 10;
+    public const long MaxZipBytes = 300L << 20;
+
+    // ASCII digits only (\d also matches other scripts' digits, which int.Parse refuses) and \z, not $ (which also
+    // matches before a final newline, letting "v1.2.3\n" through into folder names).
+    [GeneratedRegex(@"^v([0-9]{1,9})\.([0-9]{1,9})\.([0-9]{1,9})(-[0-9A-Za-z._+-]+)?\z")]
     private static partial Regex TagPattern();
 
     [GeneratedRegex(@"^([0-9a-fA-F]{64}) [ *](.+)$")]
@@ -82,9 +98,9 @@ public static partial class SelfUpdate
         if (offered <= installed) return new(Kind.UpToDate, $"{release.Tag} is not newer than {installed}");
         if (release.Tag == failedTag) return new(Kind.Skip, $"{release.Tag} already failed to apply on this PC");
         var zip = ZipAssetName(release.Tag);
-        if (!release.Assets.TryGetValue(zip, out var zipUrl)) return new(Kind.Skip, $"release {release.Tag} has no {zip}");
-        if (!release.Assets.TryGetValue(SumsAsset, out var sumsUrl)) return new(Kind.Skip, $"release {release.Tag} has no {SumsAsset}");
-        return new(Kind.Update, $"{release.Tag} is newer than {installed}", release.Tag, zip, zipUrl, sumsUrl);
+        if (!release.Assets.ContainsKey(zip)) return new(Kind.Skip, $"release {release.Tag} has no {zip}");
+        if (!release.Assets.ContainsKey(SumsAsset)) return new(Kind.Skip, $"release {release.Tag} has no {SumsAsset}");
+        return new(Kind.Update, $"{release.Tag} is newer than {installed}", release.Tag, zip, DownloadUrl(release.Tag, zip), DownloadUrl(release.Tag, SumsAsset));
     }
 
     /// <summary>
@@ -105,10 +121,62 @@ public static partial class SelfUpdate
     /// <summary>True only when the file's SHA-256 is the one the sums file lists for <paramref name="fileName"/>.</summary>
     public static bool Verify(string path, string sums, string fileName)
     {
+        using var f = File.OpenRead(path);
+        return Verify(f, sums, fileName);
+    }
+
+    /// <summary>
+    /// The same check on an open stream, read from the start and left at the start. The updater opens the zip once,
+    /// denying writes, checks it and extracts from that same handle, so nothing can change it in between.
+    /// </summary>
+    public static bool Verify(Stream zip, string sums, string fileName)
+    {
         var expected = Sha256For(sums, fileName);
         if (expected is null) return false;
-        using var f = File.OpenRead(path);
-        return Convert.ToHexStringLower(SHA256.HashData(f)) == expected;
+        zip.Position = 0;
+        var ok = Convert.ToHexStringLower(SHA256.HashData(zip)) == expected;
+        zip.Position = 0;
+        return ok;
+    }
+
+    /// <summary>
+    /// Extracts a verified zip into <paramref name="dir"/>. The framework refuses an entry whose path leads outside
+    /// <paramref name="dir"/> ("../", absolute paths) with an IOException, and zip entries cannot be links.
+    /// </summary>
+    public static void Extract(Stream zip, string dir) => ZipFile.ExtractToDirectory(zip, dir, overwriteFiles: false);
+
+    /// <summary>Copies at most <paramref name="max"/> bytes; more is refused with an InvalidDataException.</summary>
+    public static async Task CopyLimitedAsync(Stream from, Stream to, long max, CancellationToken ct)
+    {
+        var buffer = new byte[81920];
+        long total = 0;
+        int n;
+        while ((n = await from.ReadAsync(buffer, ct)) > 0)
+        {
+            total += n;
+            if (total > max) throw new InvalidDataException($"download is larger than {max} bytes; refused");
+            await to.WriteAsync(buffer.AsMemory(0, n), ct);
+        }
+    }
+
+    /// <summary>
+    /// The last check before the switch, made again by the updater on the plan it is given: a plain vMAJOR.MINOR.PATCH
+    /// tag strictly newer than the running version. Never a downgrade or a reinstall of the same version. A development
+    /// build (0.0.0, which only updates when an administrator forces it) may take any plain tag.
+    /// </summary>
+    public static bool MayApply(Version running, string tag)
+    {
+        if (tag.Contains('-') || ParseTag(tag) is not { } offered) return false;
+        return running == new Version(0, 0, 0) || offered > running;
+    }
+
+    /// <summary>The version folder for <paramref name="tag"/> under the install root and the two programs in it.</summary>
+    public sealed record Staged(string Dir, string AgentExe, string TrayExe);
+
+    public static Staged StagedPaths(string installRoot, string tag)
+    {
+        var dir = Path.Combine(installRoot, tag);
+        return new Staged(dir, Path.Combine(dir, "agent", "Novrin.Agent.exe"), Path.Combine(dir, "tray", "Novrin.Tray.exe"));
     }
 
     /// <summary>Connection cost as Windows reports it; unknown counts as metered.</summary>

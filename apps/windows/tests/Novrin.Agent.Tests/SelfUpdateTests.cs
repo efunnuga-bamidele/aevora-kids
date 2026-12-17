@@ -26,8 +26,9 @@ public sealed class SelfUpdateTests : IDisposable
         var d = Decide(V021, Rel("v0.2.2"));
         Assert.Equal(Kind.Update, d.Kind);
         Assert.Equal("NovrinKids-Windows-v0.2.2.zip", d.ZipName);
-        Assert.Equal("https://example.invalid/v0.2.2.zip", d.ZipUrl);
-        Assert.Equal("https://example.invalid/SHA256SUMS.txt", d.SumsUrl);
+        // The release answer's own URLs (example.invalid here) are never used: only the fixed repository over HTTPS.
+        Assert.Equal("https://github.com/efunnuga-bamidele/novrin-kids/releases/download/v0.2.2/NovrinKids-Windows-v0.2.2.zip", d.ZipUrl);
+        Assert.Equal("https://github.com/efunnuga-bamidele/novrin-kids/releases/download/v0.2.2/SHA256SUMS.txt", d.SumsUrl);
         Assert.Equal(Kind.Update, Decide(V021, Rel("v0.10.0")).Kind);   // numeric, not string, comparison
     }
 
@@ -157,5 +158,74 @@ public sealed class SelfUpdateTests : IDisposable
         var root = Path.Combine(_dir, "Novrin");
         Assert.Equal(root, InstallRoot(Path.Combine(root, "Agent")));
         Assert.Equal(root, InstallRoot(Path.Combine(root, "v0.2.2", "Agent") + Path.DirectorySeparatorChar));
+    }
+
+    [Theory]
+    [InlineData("v1.2.3\n")]
+    [InlineData("v1.2.3\r\n")]
+    [InlineData("v\u0661.2.3")]   // Arabic-Indic digit one: matched by \d, refused by int.Parse
+    [InlineData("v1.2.3/../../x")]
+    public void TagsWithNewlinesOrNonAsciiDigitsAreRefused(string tag)
+    {
+        Assert.Null(ParseTag(tag));
+        Assert.Equal(Kind.Skip, Decide(V021, Rel(tag)).Kind);
+        Assert.False(MayApply(V021, tag));
+    }
+
+    [Fact]
+    public void NeverADowngradeOrTheSameVersion()
+    {
+        Assert.True(MayApply(V021, "v0.2.2"));
+        Assert.False(MayApply(V021, "v0.2.1"));
+        Assert.False(MayApply(V021, "v0.1.9"));
+        Assert.False(MayApply(V021, "v0.3.0-rc1"));
+        Assert.True(MayApply(new Version(0, 0, 0), "v0.1.0"));   // development build, forced by an administrator
+    }
+
+    [Fact]
+    public void VersionFolderIsUnderTheInstallRoot()
+    {
+        var root = Path.Combine(_dir, "Novrin");
+        var p = StagedPaths(root, "v0.2.2");
+        Assert.Equal(Path.Combine(root, "v0.2.2"), p.Dir);
+        Assert.Equal(Path.Combine(root, "v0.2.2", "agent", "Novrin.Agent.exe"), p.AgentExe);
+        Assert.Equal(Path.Combine(root, "v0.2.2", "tray", "Novrin.Tray.exe"), p.TrayExe);
+    }
+
+    [Fact]
+    public async Task DownloadsLargerThanTheLimitAreRefused()
+    {
+        using var to = new MemoryStream();
+        await CopyLimitedAsync(new MemoryStream(new byte[100]), to, 100, CancellationToken.None);
+        Assert.Equal(100, to.Length);
+        await Assert.ThrowsAsync<InvalidDataException>(() => CopyLimitedAsync(new MemoryStream(new byte[101]), new MemoryStream(), 100, CancellationToken.None));
+        Assert.True(MaxSumsBytes < MaxZipBytes && MaxReleaseJsonBytes < MaxZipBytes);
+    }
+
+    [Fact]
+    public void StreamIsVerifiedAndRewoundForExtraction()
+    {
+        var bytes = Encoding.ASCII.GetBytes("the real zip");
+        var good = Convert.ToHexStringLower(SHA256.HashData(bytes));
+        using var s = new MemoryStream(bytes);
+        s.Position = 5;
+        Assert.True(Verify(s, $"{good}  a.zip\n", "a.zip"));
+        Assert.Equal(0, s.Position);
+        Assert.False(Verify(s, $"{good}  b.zip\n", "a.zip"));
+    }
+
+    [Theory]
+    [InlineData("../evil.txt")]
+    [InlineData("agent/../../evil.txt")]
+    public void ZipEntriesOutsideTheFolderAreRefused(string entry)
+    {
+        using var zip = new MemoryStream();
+        using (var a = new System.IO.Compression.ZipArchive(zip, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+        using (var w = new StreamWriter(a.CreateEntry(entry).Open())) w.Write("x");
+        zip.Position = 0;
+        var target = Path.Combine(_dir, "inner", "v0.2.2.partial");
+        Assert.ThrowsAny<IOException>(() => Extract(zip, target));
+        Assert.False(File.Exists(Path.Combine(_dir, "inner", "evil.txt")));
+        Assert.False(File.Exists(Path.Combine(_dir, "evil.txt")));
     }
 }
