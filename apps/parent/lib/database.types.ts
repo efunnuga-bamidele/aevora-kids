@@ -43,6 +43,8 @@ export type Database = {
       >;
       device_app: Table<{ device_id: string; package: string; label: string; system: boolean; updated_at: string }>;
       device_location: Table<{ device_id: string; lat: number; lng: number; accuracy_m: number | null; at: string }>;
+      message: Table<{ id: string; child_id: string; device_id: string | null; source: string; sender: string; approved: boolean; body: string | null; media_kind: string | null; received_at: string }>;
+      sms_command: Table<{ id: string; device_id: string; from_number: string; command: string; code_ok: boolean; result: string | null; received_at: string }>;
       parent_number: Table<{ id: string; family_id: string; phone: string; can_send_sms_commands: boolean }, { family_id: string; phone: string; can_send_sms_commands?: boolean }>;
     };
     Views: { [_ in never]: never };

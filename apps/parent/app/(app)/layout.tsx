@@ -26,9 +26,8 @@ const WIDE: Item[] = [
   { href: "/controls", label: "Phone controls", icon: <ShieldIcon /> },
   { href: "/schedule", label: "Schedule and apps", icon: <ClockIcon /> },
   { href: "/settings", label: "Settings", icon: <SlidersIcon /> },
-  // Next slice: these show "Coming soon" for now.
-  { href: "/commands", label: "Commands", icon: <BoltIcon />, soon: true },
-  { href: "/messages", label: "Messages", icon: <ChatIcon />, soon: true },
+  { href: "/commands", label: "Commands", icon: <BoltIcon /> },
+  { href: "/messages", label: "Messages", icon: <ChatIcon /> },
 ];
 
 export default function AppLayout({ children }: LayoutProps<"/">) {
