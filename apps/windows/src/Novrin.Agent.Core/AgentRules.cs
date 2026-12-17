@@ -150,6 +150,19 @@ public sealed class AgentRules
         return userIsAdmin != true;
     }
 
+    /// <summary>
+    /// Whether <paramref name="user"/> is positively known to be a child, for the lock screen and for closing every
+    /// program while locked: a listed account, or (with no list) an account known not to be a local administrator. An
+    /// unknown user, or an account whose admin membership could not be found out (an Azure AD or domain account), is
+    /// never treated as a child here, so the parent is never locked out of their own session.
+    /// </summary>
+    public bool IsChildAccount(string? user, bool? userIsAdmin)
+    {
+        if (user is null) return false;
+        if (ChildAccounts.Count > 0) return ChildAccounts.Any(a => string.Equals(a, user, StringComparison.OrdinalIgnoreCase));
+        return userIsAdmin == false;
+    }
+
     public int DailyCap(DateTime local)
         => local.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ? Fun.DailyCapWeekend : Fun.DailyCapSchoolDay;
 

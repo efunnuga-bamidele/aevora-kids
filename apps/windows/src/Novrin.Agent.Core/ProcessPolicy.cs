@@ -1,6 +1,7 @@
 namespace Novrin.Agent.Core;
 
-public enum ProcessAction { Ignore, Allow, KillBlocked, KillFun }
+/// <summary><see cref="KillLocked"/>: closed because the child's session is locked (bedtime or a parent's lock).</summary>
+public enum ProcessAction { Ignore, Allow, KillBlocked, KillFun, KillLocked }
 
 /// <param name="ImagePath">Full executable path, or null when it could not be read.</param>
 /// <param name="SessionUserIsAdmin">Whether the session's user is a local administrator; null if it could not be found out.</param>
@@ -33,14 +34,25 @@ public static class ProcessPolicy
         return CategoryOf(p, rules, paths, exeInfo);
     }
 
-    /// <summary>The action for a <see cref="Classify"/> result.</summary>
-    public static ProcessAction Decide(AppCategory? category, bool funAllowed) => category switch
+    /// <summary>
+    /// The action for a <see cref="Classify"/> result. With <paramref name="sessionLocked"/> (the session belongs to a
+    /// child, <see cref="AgentRules.IsChildAccount"/>, and <see cref="LockDecision"/> says locked) every program except
+    /// always-allowed ones is closed (SHARED_RULES.md 4.3 rules 1 and 2); protected and system programs are never
+    /// classified, so Windows, explorer and Novrin's own programs keep running.
+    /// </summary>
+    public static ProcessAction Decide(AppCategory? category, bool funAllowed, bool sessionLocked = false) => category switch
     {
         null => ProcessAction.Ignore,
         AppCategory.Blocked => ProcessAction.KillBlocked,
+        AppCategory.Always => ProcessAction.Allow,
+        _ when sessionLocked => ProcessAction.KillLocked,
         AppCategory.Fun => funAllowed ? ProcessAction.Allow : ProcessAction.KillFun,
         _ => ProcessAction.Allow,
     };
+
+    /// <summary>Whether the lock applies to <paramref name="p"/>'s session: only a positively known child's.</summary>
+    public static bool SessionLocked(ProcessInfo p, AgentRules rules, bool locked)
+        => locked && rules.IsChildAccount(p.SessionUser, p.SessionUserIsAdmin);
 
     /// <summary>
     /// Matches the process name and the exe's OriginalFilename and InternalName; the most restrictive match wins.

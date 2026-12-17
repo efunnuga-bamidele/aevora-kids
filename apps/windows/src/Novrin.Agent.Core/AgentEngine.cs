@@ -28,7 +28,7 @@ public sealed record TimeRequest(DateTimeOffset At, int Minutes, string? Note)
 /// <summary>Parent commands that stay in force until changed (DEVICE_SYNC.md section 4), saved as control.json.</summary>
 public sealed class ControlState
 {
-    /// <summary>"lock": fun programs are closed until "unlock" (or a later offline unlock code).</summary>
+    /// <summary>"lock": the child's sessions are locked (every program but always-allowed ones closed) until "unlock" (or a later offline unlock code).</summary>
     public bool Locked { get; set; }
     /// <summary>"bedtime on": bedtime mode until "bedtime off", whatever the schedule says.</summary>
     public bool BedtimeOn { get; set; }
@@ -146,7 +146,7 @@ public sealed class AgentEngine
 
     public bool Locked { get { lock (_lock) return _control.Locked; } }
 
-    /// <summary>Parent "lock" command: fun programs are closed from the next tick until <see cref="RemoteUnlock"/>.</summary>
+    /// <summary>Parent "lock" command: from the next tick every program but always-allowed ones is closed in child sessions until <see cref="RemoteUnlock"/>.</summary>
     public void Lock(DateTimeOffset now)
     {
         lock (_lock)
@@ -177,6 +177,7 @@ public sealed class AgentEngine
         lock (_lock)
         {
             _control.BedtimeOn = on;
+            if (on) _overrideUntil = null;   // like Lock: the newer parent decision wins over an earlier offline unlock
             _controlDirty = true;
             QueueEvent(new(now, "remote_bedtime", on ? "bedtime on" : "bedtime off"));
             Flush();
@@ -246,9 +247,10 @@ public sealed class AgentEngine
                 categories[i] = ProcessPolicy.Classify(processes[i], _rules, selfPid, paths, _exeInfo);
             AccountFunCore(now, categories.Any(c => c == AppCategory.Fun), elapsed);
             bool funAllowed = FunAllowed(now);
+            bool locked = LockedCore(now, withEnd: false).Locked;
             var actions = new ProcessAction[processes.Count];
             for (int i = 0; i < processes.Count; i++)
-                actions[i] = ProcessPolicy.Decide(categories[i], funAllowed);
+                actions[i] = ProcessPolicy.Decide(categories[i], funAllowed, ProcessPolicy.SessionLocked(processes[i], _rules, locked));
             Flush();
             return actions;
         }
@@ -343,24 +345,50 @@ public sealed class AgentEngine
         }
     }
 
-    public AgentStatus Status(DateTimeOffset now)
+    /// <summary>
+    /// Whether a child's session must be locked now (<see cref="LockDecision"/>). The end of a scheduled bedtime is
+    /// looked for outside the engine's lock, on a snapshot of the state, so status requests never hold up a tick.
+    /// </summary>
+    public LockState LockNow(DateTimeOffset now)
+    {
+        bool overrideActive, parentLocked, bedtimeCommand;
+        AgentRules rules;
+        lock (_lock)
+        {
+            overrideActive = _overrideUntil is { } u && now < u;
+            parentLocked = _control.Locked;
+            bedtimeCommand = _control.BedtimeOn;
+            rules = _rules;
+        }
+        return LockDecision.Decide(now, overrideActive, parentLocked, bedtimeCommand, rules);
+    }
+
+    /// <summary><see cref="LockNow"/> for a caller that holds the lock.</summary>
+    private LockState LockedCore(DateTimeOffset now, bool withEnd)
+        => LockDecision.Decide(now, _overrideUntil is { } u && now < u, _control.Locked, _control.BedtimeOn, _rules, withEnd);
+
+    /// <param name="forChild">Whether the asking session is one the rules apply to; only such a session is told to lock.</param>
+    public AgentStatus Status(DateTimeOffset now, bool forChild = true)
     {
         bool fun = FunAllowed(now);
+        var locked = forChild ? LockNow(now) : LockState.Open;
         lock (_lock)
         {
             var local = Local(now);
             DateTimeOffset? ov = _overrideUntil is { } u && now < u ? u : null;
             // TODO(slice: learning-plan): today's plan comes from the synced daily plan.
-            return new(Ledger.Balance, Ledger.UsedToday, _rules.DailyCap(local), ModeCore(local).ToString().ToLowerInvariant(), fun, ov, "Today's plan will appear here.");
+            return new(Ledger.Balance, Ledger.UsedToday, _rules.DailyCap(local), ModeCore(local).ToString().ToLowerInvariant(), fun, ov, "Today's plan will appear here.",
+                locked.Locked, locked.Reason, locked.Until);
         }
     }
 
-    public PipeResponse Handle(PipeRequest? req, DateTimeOffset now)
+    /// <param name="callerIsChild">Whether the pipe client's session is one the rules apply to (see <see cref="Status"/>).</param>
+    public PipeResponse Handle(PipeRequest? req, DateTimeOffset now, bool callerIsChild = true)
     {
         switch (req?.Type)
         {
             case "status":
-                return new(true, Status: Status(now));
+                return new(true, Status: Status(now, callerIsChild));
 
             case "foreground":
                 // Accepted for older trays but ignored: any user can send it, so it must not affect fun-time spending.
