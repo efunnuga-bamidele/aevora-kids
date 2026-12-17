@@ -15,6 +15,10 @@ can read and write.
    expires_at timestamptz)`. It creates the `device` row (`owner_status = 'pending'`) and a one-time code:
    - 8 digits, shown as `1234 5678`; valid **30 minutes**; usable **once**; stored only as a SHA-256 hash.
    - A new code for the same device replaces the old one.
+   - **Re-use, don't pile up:** if the child already has a device of that platform with `owner_status = 'pending'`
+     and no `auth_user_id`, the app calls `renew_enrolment_code(p_device_id)` on the newest such device instead of
+     creating another one. If that device was set up in the meantime (`device not found or already enrolled`), it
+     falls back to `create_enrolment_code`.
 2. **Device** sends `POST {SUPABASE_URL}/functions/v1/enrol-device` with headers `apikey: <publishable key>`,
    `Content-Type: application/json` and body `{"code": "12345678", "platform": "android" | "windows", "model": "..."}`
    (spaces in the code are ignored).

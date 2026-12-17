@@ -67,7 +67,7 @@ async function Device({ params }: { params: PageProps<"/devices/[id]">["params"]
         )}
         {d.owner_status === "pending" && (
           <div className="card-foot">
-            <p>This device has not been set up yet.</p>
+            <p>Waiting to be set up. Get a new code to link it, or cancel it if you added it by mistake.</p>
             <NewCodeButton deviceId={d.id} />
             <DeletePendingButton deviceId={d.id} />
           </div>

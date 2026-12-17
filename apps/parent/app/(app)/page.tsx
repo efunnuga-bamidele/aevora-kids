@@ -86,7 +86,7 @@ async function Home() {
             {mine.length === 0 ? (
               <div className="child-empty">
                 <p className="muted">No device set up yet.</p>
-                <Link href="/devices" className="btn small"><PlusIcon size={18} /> Add a device</Link>
+                <Link href={`/children/${c.id}#child-devices`} className="btn small"><PlusIcon size={18} /> Add a device</Link>
               </div>
             ) : (
               <ul className="list">

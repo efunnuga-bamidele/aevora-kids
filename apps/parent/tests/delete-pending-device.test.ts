@@ -48,3 +48,16 @@ describe("releasedIds", () => {
     expect(releasedIds(null).size).toBe(0);
   });
 });
+
+describe("deletePendingDevice from a child's page", () => {
+  beforeEach(() => { eqs.length = 0; redirect.mockClear(); result = { data: [{ id: ID }], error: null }; });
+  const CHILD = "5f0c3a8e-1b2d-4c6e-9f10-2a3b4c5d6e7f";
+
+  it("goes back to that child's page", async () => {
+    await expect(deletePendingDevice(ID, CHILD)).rejects.toThrow(`REDIRECT /children/${CHILD}?notice=setup_cancelled replace`);
+  });
+
+  it("ignores a malformed child id and goes to the Devices list", async () => {
+    await expect(deletePendingDevice(ID, "../x")).rejects.toThrow("REDIRECT /devices?notice=device_removed replace");
+  });
+});

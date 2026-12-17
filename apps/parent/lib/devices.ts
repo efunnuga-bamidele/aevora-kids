@@ -137,3 +137,66 @@ export function locationText(loc: { at: string; accuracy_m: number | null }, now
 export function mapUrl(lat: number, lng: number): string {
   return `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=17/${lat}/${lng}`;
 }
+
+/**
+ * The device to give a new code to instead of adding another one: the newest of this child's devices of this platform
+ * that is still waiting to be set up and was never linked. Rows are the child's devices. null when there is none.
+ */
+export function reusablePendingDevice(
+  rows: { id: string; platform: string; owner_status: string; auth_user_id: string | null; created_at: string }[],
+  platform: string,
+): string | null {
+  const waiting = rows.filter((d) => d.platform === platform && d.owner_status === "pending" && d.auth_user_id === null);
+  waiting.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  return waiting[0]?.id ?? null;
+}
+
+/** "Expires in 29 min", "Expires in less than a minute", or null once expired (or the time is unknown). */
+export function expiresIn(expiresAtMs: number, nowMs: number): string | null {
+  const ms = expiresAtMs - nowMs;
+  if (!(ms > 0)) return null;
+  const min = Math.floor(ms / 60_000);
+  return min < 1 ? "Expires in less than a minute" : `Expires in ${min} min`;
+}
+
+/** The one PowerShell line that installs Novrin Kids on a Windows laptop (docs/WINDOWS_INSTALL.md), code filled in. */
+export function windowsInstallLine(childUser: string, code: string): string {
+  return `powershell -ExecutionPolicy Bypass -File .\\Install-NovrinKids.ps1 -ChildUser "${childUser}" -EnrolCode "${formatEnrolCode(code)}"`;
+}
+
+/** Whether the code screen shows: a code exists and the parent has not closed that very code (a re-used device gets a new code under the same device id). */
+export function codeScreenVisible(code: string | undefined, dismissedCode: string | undefined): boolean {
+  return !!code && code !== dismissedCode;
+}
+
+/**
+ * One link check at a time: calling the returned function while the previous check is still running does nothing
+ * (returns false). Otherwise it runs `check` and passes a settled result to `onResult`.
+ */
+export function singleFlight<T>(check: () => Promise<T>, onResult: (r: T) => void): () => Promise<boolean> {
+  let busy = false;
+  return async () => {
+    if (busy) return false;
+    busy = true;
+    try { onResult(await check()); } finally { busy = false; }
+    return true;
+  };
+}
+
+/** Shown when the browser could not reach the website at all. */
+export const OFFLINE_TEXT = "Could not connect. Check your internet connection and try again.";
+
+/**
+ * A plain sentence for an error from a setup-code request (RPC create_enrolment_code / renew_enrolment_code, or the
+ * device lookup before it). Never passes database text through.
+ */
+export function enrolErrorText(err: { message?: string; code?: string } | null | undefined): string {
+  const msg = `${err?.message ?? ""}`.toLowerCase();
+  const code = err?.code ?? "";
+  if (msg.includes("not your child")) return "This child is not in your family any more. Refresh the page and choose the child again.";
+  if (msg.includes("already enrolled")) return "This device is already set up, or was removed. Refresh the page to see it.";
+  if (code === "PGRST301" || code === "PGRST303" || msg.includes("jwt")) return "You have been signed out. Sign in again, then try again.";
+  if (msg.includes("fetch failed") || msg.includes("network") || msg.includes("timeout") || msg.includes("econn"))
+    return OFFLINE_TEXT;
+  return "Could not make a setup code. Please try again in a minute.";
+}

@@ -79,6 +79,14 @@ Setting it up from another country, with the phone plugged into the child's lapt
 If the phone says it has no internet during setup: finish setup, open **Novrin Kids**, type the 8-digit code under
 **Enter setup code** (get a new code in Novrin Parent if 30 minutes have passed) and tap **Set up**.
 
+**Novrin Kids already on the phone** (for example after the no-wipe setup)? You only need the code: open
+**Novrin Kids** on the phone, tap **Enter setup code**, type the 8 digits and tap **Set up**. On the website the code
+screen says **Done — this device is linked** as soon as the phone has used it.
+
+Asked for a code twice? That is fine: if the child already has a phone (or laptop) **waiting to be set up**, it gets
+the new code instead of a second entry being added, and the older code stops working. A device that is waiting shows
+**Get a new code** and **Cancel** (cancel removes it; nothing changes on any phone or laptop).
+
 Do **not** take or send a photo of the QR code.
 
 ---
@@ -99,7 +107,8 @@ Do **not** take or send a photo of the QR code.
    cd "$env:USERPROFILE\Downloads\NovrinKids-Windows-v0.1.0"
    ```
 
-7. On **your** phone, in Novrin Parent: **Devices →** find the child's name **→ Add a device →** (or, right after adding a child, the **Add … phone or laptop** button on their page) **→ Windows laptop or PC**. Note the 8-digit code.
+7. On **your** phone, in Novrin Parent: **Devices →** find the child's name **→ Add a device →** (or, right after adding a child, the **Add … phone or laptop** button on their page) **→ Windows laptop or PC**. Note the 8-digit code. On the website, the code screen shows the whole line below with
+   the code already filled in, and a **Copy** button.
 8. Type this line, with the child's account name and the code, and press Enter:
 
    ```powershell

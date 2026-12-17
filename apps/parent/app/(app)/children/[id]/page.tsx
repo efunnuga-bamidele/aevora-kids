@@ -6,7 +6,8 @@ import { loadClassesAndSubjects } from "@/lib/queries";
 import { CURRENT_SESSION, UUID_RE } from "@/lib/child-form";
 import { PLATFORM_LABELS, deviceHealth, releasedIds } from "@/lib/devices";
 import { ChevronIcon, DeviceIcon } from "@/components/icons";
-import { AddDevice } from "@/components/DeviceEnrol";
+import { AddDevice, DeletePendingButton, NewCodeButton } from "@/components/DeviceEnrol";
+import { Notice } from "@/components/Notice";
 import { ChildForm } from "@/components/ChildForm";
 import { saveChild } from "../actions";
 
@@ -38,6 +39,7 @@ async function EditChild({ params, searchParams }: { params: PageProps<"/childre
   const now = requestTime();
   return (
     <>
+      <Notice code={sp.notice} />
       {sp.added === "1" && <p className="notice" role="status">Added {child.name}. Now add their phone or laptop.</p>}
       <section className="card" aria-labelledby="child-devices">
         <h2 id="child-devices">{child.name}&apos;s devices</h2>
@@ -57,6 +59,12 @@ async function EditChild({ params, searchParams }: { params: PageProps<"/childre
                     <span className={`status ${h.tone}`}>{h.label}</span>
                     <ChevronIcon size={20} />
                   </Link>
+                  {d.owner_status === "pending" && (
+                    <div className="list-sub">
+                      <NewCodeButton deviceId={d.id} />
+                      <DeletePendingButton deviceId={d.id} childId={child.id} />
+                    </div>
+                  )}
                 </li>
               );
             })}
