@@ -141,6 +141,48 @@ public class LockTests
         Assert.Equal(locked, e.Tick(Wed5pm, AgentEngine.TickInterval, Mix, 999, Paths));
     }
 
+    [Theory]
+    [InlineData(@"C:\Windows\Speech\Common\sapisvr.exe")]
+    [InlineData(@"C:\Program Files\Common Files\microsoft shared\ink\TabTip.exe")]
+    [InlineData(@"C:\Program Files (x86)\Common Files\microsoft shared\ink\TabTip.exe")]
+    [InlineData(@"C:\Program Files\NVDA\nvda.exe")]
+    [InlineData(@"C:\Program Files (x86)\NVDA\nvda_slave.exe")]
+    [InlineData(@"C:\Program Files (x86)\NVDA\nvdaHelperRemoteLoader.exe")]
+    [InlineData(@"C:\Program Files\Freedom Scientific\JAWS\2025\jfw.exe")]
+    public void AssistiveToolsSurviveTheLock(string path)
+    {
+        var e = new AgentEngine(AgentRules.Parse(AppRules), new FunLedger { Day = "2027-03-10", Balance = 10 }, [], Secret, new MemoryStore(), new FakeExeInfo());
+        ProcessInfo[] procs = [P(Path.GetFileNameWithoutExtension(path), path)];
+        e.Lock(Wed5pm);
+        Assert.Equal(new[] { ProcessAction.Allow }, e.Tick(Wed5pm, AgentEngine.TickInterval, procs, 999, Paths));
+    }
+
+    [Theory]
+    [InlineData(@"C:\Users\kid\Downloads\nvda.exe")]
+    [InlineData(@"C:\Users\kid\Downloads\jfw.exe")]
+    [InlineData(@"C:\Users\kid\Downloads\sapisvr.exe")]
+    [InlineData(@"C:\Users\kid\Downloads\TabTip.exe")]
+    [InlineData(@"C:\Games\Speech\Common\sapisvr.exe")]
+    [InlineData(@"C:\Windows\Temp\nvda.exe")]
+    public void AssistiveNamesInUserWritableFoldersAreStillClosed(string path)
+    {
+        var e = new AgentEngine(AgentRules.Parse(AppRules), new FunLedger { Day = "2027-03-10", Balance = 10 }, [], Secret, new MemoryStore(), new FakeExeInfo());
+        ProcessInfo[] procs = [P(Path.GetFileNameWithoutExtension(path), path)];
+        e.Lock(Wed5pm);
+        Assert.Equal(new[] { ProcessAction.KillLocked }, e.Tick(Wed5pm, AgentEngine.TickInterval, procs, 999, Paths));
+    }
+
+    [Fact]
+    public void AssistiveToolsAreOnlyExemptWhileLocked()
+    {
+        var rules = """{ "apps": { "fun": ["nvda"] }, "child_accounts": ["tobi"] }""";
+        var e = new AgentEngine(AgentRules.Parse(rules), new FunLedger { Day = "2027-03-10", Balance = 0 }, [], Secret, new MemoryStore(), new FakeExeInfo());
+        ProcessInfo[] procs = [P("nvda", @"C:\Program Files\NVDA\nvda.exe")];
+        Assert.Equal(new[] { ProcessAction.KillFun }, e.Tick(Wed5pm, AgentEngine.TickInterval, procs, 999, Paths));
+        e.Lock(Wed5pm);
+        Assert.Equal(new[] { ProcessAction.Allow }, e.Tick(Wed5pm, AgentEngine.TickInterval, procs, 999, Paths));
+    }
+
     [Fact]
     public void ScheduledBedtimeClosesStudyProgramsInChildSessions()
     {

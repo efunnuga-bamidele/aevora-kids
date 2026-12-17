@@ -100,6 +100,12 @@ is needed.
   06:00."). The child cannot close it; it goes away when bedtime ends, the parent unlocks, or the parent's 6-digit
   offline unlock code is typed on it. A parent's (administrator) account is never locked. Running out of fun time
   does not lock the laptop: only fun programs are closed, so study programs still work.
+- While locked, Novrin closes every program except the ones in `always`, Windows itself, and a built-in set of
+  assistive and input tools that stay open so the lock screen can be read and the unlock code typed: Windows speech
+  (`sapisvr.exe`), the touch keyboard (`TabTip.exe`), and the NVDA and JAWS screen readers when installed under
+  `Program Files` or `Program Files (x86)`. Other assistive tools can be added to `always` in the rules.
+  Known limits: a game re-stamped with a fake version resource as, for example, `Zoom.exe` could count as `always`
+  if Zoom is always-allowed; and administrator programs started inside the child's session are closed during lock.
 
 ## Next: set the rules
 

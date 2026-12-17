@@ -250,7 +250,10 @@ public sealed class AgentEngine
             bool locked = LockedCore(now, withEnd: false).Locked;
             var actions = new ProcessAction[processes.Count];
             for (int i = 0; i < processes.Count; i++)
-                actions[i] = ProcessPolicy.Decide(categories[i], funAllowed, ProcessPolicy.SessionLocked(processes[i], _rules, locked));
+            {
+                bool sessionLocked = ProcessPolicy.SessionLocked(processes[i], _rules, locked);
+                actions[i] = ProcessPolicy.Decide(ProcessPolicy.ForLock(categories[i], processes[i], sessionLocked, paths), funAllowed, sessionLocked);
+            }
             Flush();
             return actions;
         }

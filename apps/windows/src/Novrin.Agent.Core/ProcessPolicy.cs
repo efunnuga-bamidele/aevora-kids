@@ -50,6 +50,15 @@ public static class ProcessPolicy
         _ => ProcessAction.Allow,
     };
 
+    /// <summary>
+    /// During a lock, assistive and input tools (<see cref="SystemPaths.IsAssistive"/>) count as always-allowed, so a
+    /// screen reader or the touch keyboard keeps working on the lock screen. Blocked programs stay blocked.
+    /// </summary>
+    public static AppCategory? ForLock(AppCategory? category, ProcessInfo p, bool sessionLocked, SystemPaths paths)
+        => sessionLocked && category is not (null or AppCategory.Blocked) && p.ImagePath is not null && paths.IsAssistive(p.ImagePath)
+            ? AppCategory.Always
+            : category;
+
     /// <summary>Whether the lock applies to <paramref name="p"/>'s session: only a positively known child's.</summary>
     public static bool SessionLocked(ProcessInfo p, AgentRules rules, bool locked)
         => locked && rules.IsChildAccount(p.SessionUser, p.SessionUserIsAdmin);
