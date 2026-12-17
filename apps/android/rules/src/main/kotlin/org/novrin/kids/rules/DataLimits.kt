@@ -79,11 +79,7 @@ object DataLimits {
             remaining += r.limitMb - used
         }
 
-        val dayRule = of(DataRule.Kind.DATE).firstOrNull { it.onDate == input.date }
-            ?: of(DataRule.Kind.WEEKDAY).firstOrNull { it.weekday == isoWeekday(input.date) }
-            ?: of(DataRule.Kind.DAILY).firstOrNull()
-        if (dayRule != null) {
-            val limit = dayRule.limitMb!! + input.bonusTodayMb
+        todayLimitMb(input)?.let { limit ->
             if (todayTotal >= limit) return block(DataDecision.Reason.DAILY_LIMIT)
             remaining += limit - todayTotal
         }
@@ -99,6 +95,18 @@ object DataLimits {
         }
 
         return allow(DataDecision.Reason.WITHIN_LIMITS, remaining.minOrNull())
+    }
+
+    /**
+     * Today's limit (step 5): the first that exists of the `date` rule for today, the `weekday` rule for today's
+     * weekday and the `daily` rule, plus today's bonus. Null when none exists.
+     */
+    fun todayLimitMb(input: DataInput): Double? {
+        val dayRule = input.rules.firstOrNull { it.kind == DataRule.Kind.DATE && it.onDate == input.date }
+            ?: input.rules.firstOrNull { it.kind == DataRule.Kind.WEEKDAY && it.weekday == isoWeekday(input.date) }
+            ?: input.rules.firstOrNull { it.kind == DataRule.Kind.DAILY }
+            ?: return null
+        return dayRule.limitMb!! + input.bonusTodayMb
     }
 
     private fun allow(reason: DataDecision.Reason, remainingMb: Double?) =

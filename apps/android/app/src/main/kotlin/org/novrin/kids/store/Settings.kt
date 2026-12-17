@@ -328,6 +328,11 @@ class Settings(private val store: KeyValueStore) {
         get() = store.get(APPS_UPLOADED_DIGEST)
         set(value) = store.put(APPS_UPLOADED_DIGEST, value)
 
+    /** Keys of the mobile-data warnings already shown in their current periods ([org.novrin.kids.rules.DataWarnings]). */
+    var dataWarningsGiven: Set<String>
+        get() = store.get(DATA_WARNINGS_GIVEN)?.split(',')?.filter { it.isNotEmpty() }?.toSet() ?: emptySet()
+        set(value) = store.put(DATA_WARNINGS_GIVEN, value.takeIf { it.isNotEmpty() }?.sorted()?.joinToString(","))
+
     /** Clears every secret and the enrolment, so this phone can no longer act on a command (SMS or sync). */
     fun forgetEnrolment() {
         for (k in listOf(
@@ -391,6 +396,7 @@ class Settings(private val store: KeyValueStore) {
         const val SAFE_BROWSING_SUSPENDED_UNTIL = "safe_browsing_suspended_until"
         const val SAFE_BROWSING_SUSPENDED_DIGEST = "safe_browsing_suspended_digest"
         const val PRIVATE_DNS_BROKEN_COUNT = "private_dns_broken_count"
+        const val DATA_WARNINGS_GIVEN = "data_warnings_given"
     }
 }
 
