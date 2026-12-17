@@ -42,13 +42,17 @@ class DevicePageTest {
         assertEquals(listOf("Waiting" to Tone.WARN, "Failed" to Tone.DANGER, "Done" to Tone.OK, "weird" to Tone.MUTED), lines.map { it.status.label to it.status.tone })
     }
 
-    @Test fun `the set-up code counts down, and once expired says so and New code gets a fresh one`() = runBlocking {
+    @Test fun `the set-up code says until when it works in local time, once expired says so and Get a new code gets a fresh one`() = runBlocking {
         val code = EnrolCode("d1", "android", "Tobi", "12345678", "2026-12-13T12:30:00Z")
-        assertEquals(SetupCodeUi("1234 5678", "Expires in 30:00. Use it once.", expired = false), setupCode(code, AT))
-        assertEquals("Expires in 0:01. Use it once.", setupCode(code, AT + 30 * 60_000 - 1).line)
+        val lagos = java.time.ZoneId.of("Africa/Lagos")
+        assertEquals(
+            SetupCodeUi("1234 5678", "Works until 13:30 (expires in 30 min). Use it once.", expired = false),
+            setupCode(code, AT, zone = lagos, locale = java.util.Locale.UK),
+        )
+        assertEquals("Works until 13:30 (expires in 1 min). Use it once.", setupCode(code, AT + 30 * 60_000 - 1, zone = lagos, locale = java.util.Locale.UK).line)
         val expired = setupCode(code, AT + 30 * 60_000)
         assertTrue(expired.expired)
-        assertEquals("This code has expired. Get a new one.", expired.line)
+        assertEquals("Expired — get a new code.", expired.line)
 
         val fake = FakeDevices().apply { detail = page("pending") }
         val h = holder(fake, this, code)
@@ -57,6 +61,47 @@ class DevicePageTest {
         assertEquals(listOf("renew"), fake.writes)
         assertEquals("87654321", h.state.value.code!!.code)
         assertFalse(setupCode(h.state.value.code!!, AT + 30 * 60_000).expired)
+    }
+
+    @Test fun `once the device uses the code the card says it is linked, even after the code's time is up`() {
+        val code = EnrolCode("d1", "android", "Tobi", "12345678", "2026-12-13T12:30:00Z")
+        assertFalse(setupCode(code, AT).linked)
+        val linked = setupCode(code, AT + 60 * 60_000, ownerStatus = "active")
+        assertTrue(linked.linked)
+        assertFalse(linked.expired)
+        assertEquals("Done — this device is linked.", linked.line)
+    }
+
+    @Test fun `next steps say what to do on the phone, and give a laptop the installer line with the code filled in`() {
+        val phone = EnrolCode("d1", "android", "Tobi", "12345678", "2026-12-13T12:30:00Z")
+        assertEquals("On the child's phone, open Novrin Kids and tap Enter setup code. Then type this code.", setupSteps(phone))
+        val laptop = phone.copy(platform = "windows", childName = "Ada-Grace O.")
+        assertEquals(
+            "powershell -ExecutionPolicy Bypass -File .\\Install-NovrinKids.ps1 -ChildUser adagraceo -EnrolCode \"1234 5678\"",
+            windowsInstallLine(laptop),
+        )
+        assertTrue(setupSteps(laptop).contains("change adagraceo to that name"))
+        assertEquals("child", windowsUserName(null))
+    }
+
+    @Test fun `Get a new code and Cancel from a list are done once the waiting device's page has loaded`() = runBlocking {
+        val fake = FakeDevices().apply { detail = page("pending") }
+        val renew = DeviceScreenState("d1", fake, this, onSignedOut = {}, io = Dispatchers.Unconfined, nowMs = { AT }, firstStep = PendingStep.NEW_CODE)
+        renew.load()
+        assertEquals(listOf("renew"), fake.writes)
+        assertEquals("87654321", renew.state.value.code!!.code)
+        renew.load()
+        assertEquals(listOf("renew"), fake.writes, "only once")
+
+        val cancel = DeviceScreenState("d1", fake, this, onSignedOut = {}, io = Dispatchers.Unconfined, nowMs = { AT }, firstStep = PendingStep.CANCEL)
+        cancel.load()
+        assertEquals(OwnerAction.DELETE_PENDING, cancel.state.value.asking, "asks first; nothing is deleted yet")
+        assertEquals(listOf("renew"), fake.writes)
+
+        fake.detail = page("active")
+        val linked = DeviceScreenState("d1", fake, this, onSignedOut = {}, io = Dispatchers.Unconfined, nowMs = { AT }, firstStep = PendingStep.NEW_CODE)
+        linked.load()
+        assertEquals(listOf("renew"), fake.writes, "a device already set up gets no code")
     }
 
     @Test fun `the code made by Add a device is shown on the new device's page at once`() = runBlocking {

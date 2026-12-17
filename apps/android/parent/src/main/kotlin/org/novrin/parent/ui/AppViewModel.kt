@@ -84,11 +84,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _tab.value = tab
     }
 
-    /** Opens a device's page; [code] is the set-up code just made by Add a device, shown there at once. */
-    fun openDevice(id: String, code: EnrolCode? = null) {
+    /**
+     * Opens a device's page; [code] is the set-up code just made by Add a device, shown there at once. [step] is a waiting
+     * device's "Get a new code" or "Cancel" tapped in a list, done once the page has loaded.
+     */
+    fun openDevice(id: String, code: EnrolCode? = null, step: PendingStep? = null) {
         _device.value = DeviceScreenState(
             id, deps.devices, viewModelScope, ::forgetEverything, initialCode = code,
-            onLeft = { closeDevice(); devices.refresh() },
+            onLeft = { closeDevice(); devices.refresh(); children.refreshPage() },
+            firstStep = step,
         )
     }
 

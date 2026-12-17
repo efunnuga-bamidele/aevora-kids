@@ -85,7 +85,9 @@ class DevicesStateTest {
         assertTrue(groups[2].devices.isEmpty())
 
         val pending = groups[0].devices[0]
-        assertEquals("Not set up yet", pending.detail)
+        assertEquals("Waiting to be set up", pending.detail)
+        assertTrue(pending.pending)
+        assertFalse(groups[0].devices[1].pending)
         assertEquals(Tone.WARN, pending.health.tone)
         assertEquals("Lost", groups[0].devices[1].health.label)
 

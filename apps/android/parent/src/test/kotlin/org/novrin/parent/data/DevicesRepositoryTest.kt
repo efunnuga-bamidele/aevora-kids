@@ -170,6 +170,23 @@ class DevicesRepositoryTest {
         assertEquals(3, server.requestCount)
     }
 
+    private fun raised(message: String) =
+        MockResponse.Builder().code(400).body("""{"code":"P0001","details":null,"hint":null,"message":"$message"}""").build()
+
+    @Test
+    fun `the server's refusals are said in plain words`() {
+        server.enqueue(raised("device not found or already enrolled"))
+        assertEquals(
+            CodeOutcome.Failed("This device is already linked, or was removed. Refresh the list."),
+            repo().renewCode(DeviceRow("d9", "c1", "android", null, "pending", null, null, null), "Tobi"),
+        )
+        server.enqueue(ok("[]"))
+        server.enqueue(raised("not your child"))
+        assertEquals(CodeOutcome.Failed("This child is not on your account. Sign out and in again."), repo().addDevice(ChildNameRow("c1", "Tobi"), "android"))
+        server.enqueue(raised("permission denied for table device_enrolment"))
+        assertEquals(CodeOutcome.Failed("Could not create a code. The device may already be set up."), repo().renewCode(DeviceRow("d9", "c1", "android", null, "pending", null, null, null), "Tobi"))
+    }
+
     @Test
     fun `add device creates the code through the RPC`() {
         server.enqueue(ok("[]"))  // no device of this child and type is waiting to be set up

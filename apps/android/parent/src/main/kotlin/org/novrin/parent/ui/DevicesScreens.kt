@@ -119,7 +119,12 @@ private fun LoadingOrError(loading: Boolean, error: String?, retry: () -> Unit) 
 /** The Devices tab: each child with their devices, and "Add a device". */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DevicesScreen(holder: DevicesListState, open: (String) -> Unit, closeAdd: () -> Unit = holder::closeAdd) {
+fun DevicesScreen(
+    holder: DevicesListState,
+    open: (String) -> Unit,
+    closeAdd: () -> Unit = holder::closeAdd,
+    openStep: (String, PendingStep) -> Unit = { id, _ -> open(id) },
+) {
     val state by holder.state.collectAsState()
     val now = rememberNow()
     val context = LocalContext.current
@@ -159,7 +164,7 @@ fun DevicesScreen(holder: DevicesListState, open: (String) -> Unit, closeAdd: ()
                     } else {
                         group.devices.forEachIndexed { i, d ->
                             if (i > 0) HorizontalDivider()
-                            DeviceListLine(d) { open(d.id) }
+                            DeviceListLine(d, { open(d.id) }, { openStep(d.id, it) })
                         }
                     }
                 }
@@ -171,7 +176,7 @@ fun DevicesScreen(holder: DevicesListState, open: (String) -> Unit, closeAdd: ()
 }
 
 @Composable
-private fun DeviceListLine(d: DeviceLineUi, onClick: () -> Unit) {
+private fun DeviceListLine(d: DeviceLineUi, onClick: () -> Unit, onStep: (PendingStep) -> Unit) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(Icons.Device, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -179,12 +184,28 @@ private fun DeviceListLine(d: DeviceLineUi, onClick: () -> Unit) {
                 Text(d.title, fontWeight = FontWeight.SemiBold)
                 Text(d.detail, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            StatusChip(d.health)
+            if (!d.pending) StatusChip(d.health)  // a waiting device's line already says so
             Icon(Icons.Chevron, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         d.warning?.let { NoteBox(it, Devices.Tone.WARN) }
+        if (d.pending) PendingButtons({ onStep(PendingStep.NEW_CODE) }, { onStep(PendingStep.CANCEL) })
     }
 }
+
+/** A waiting device's two actions, in a list: each opens the device's page, which then gets the code or asks before cancelling. */
+@Composable
+internal fun PendingButtons(newCode: () -> Unit, cancel: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(newCode, Modifier.weight(1f)) { Text(GET_NEW_CODE) }
+        OutlinedButton(
+            cancel, Modifier.weight(1f),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+        ) { Text(CANCEL_DEVICE) }
+    }
+}
+
+internal const val GET_NEW_CODE = "Get a new code"
+internal const val CANCEL_DEVICE = "Cancel"
 
 @Composable
 private fun AddDeviceDialog(
@@ -279,7 +300,7 @@ fun DeviceScreen(holder: DeviceScreenState, back: () -> Unit) {
                     val busy = state.sending != null
                     if (d.controllable) item { ControlsCard(d, busy, holder::request) }
                     if (d.controllable && d.device.platform == "android") item { LocateCard(d, busy, now, holder::request) }
-                    if (d.device.ownerStatus == "pending") item { SetupCodeCard(state, holder) }
+                    if (d.device.ownerStatus == "pending" || (state.code != null && d.device.ownerStatus == "active")) item { SetupCodeCard(state, holder, d.device.ownerStatus) }
                     if (d.device.ownerStatus != "pending") {
                         item {
                             Column {
@@ -336,7 +357,7 @@ private fun DeviceHeader(d: DeviceDetail, now: Long) {
         if (d.released) {
             NoteBox("Novrin was removed from this phone. You can uninstall Novrin Kids from the phone's Settings, then remove the device.", Devices.Tone.MUTED)
         }
-        if (d.device.ownerStatus == "pending") Text("This device has not been set up yet.")
+        if (d.device.ownerStatus == "pending") Text("$WAITING_LINE.")
     }
 }
 
@@ -436,36 +457,55 @@ private fun ReleaseCard(busy: Boolean, send: (DeviceAction) -> Unit) {
 @Composable
 private fun CardTitle(text: String) = Text(text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
 
-/** A device added but not set up: its set-up code with a countdown, New code, and Delete. */
+/**
+ * A device added but not set up: its set-up code, when it stops working, what to do on the child's device (for a laptop,
+ * the installer line with a Copy button), Get a new code and Cancel. Once the device uses the code (the page re-reads
+ * itself every 30 s), the card says it is linked.
+ */
 @Composable
-private fun SetupCodeCard(state: DeviceScreenState.State, holder: DeviceScreenState) {
+private fun SetupCodeCard(state: DeviceScreenState.State, holder: DeviceScreenState, ownerStatus: String) {
     val now = rememberNow(1_000)
+    val context = LocalContext.current
+    val code = state.code
+    val ui = code?.let { setupCode(it, now, ownerStatus) }
     AppCard {
-        val code = state.code
-        if (code == null) {
+        if (code != null && ui != null && ui.linked) {
+            CardTitle(LINKED_TITLE)
+            Text("It now shows in the list and follows the rules you set. You don't need this code any more.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Button(holder::hideCode, Modifier.fillMaxWidth().height(52.dp)) { Text("OK") }
+            return@AppCard
+        }
+        if (ownerStatus != "pending") return@AppCard
+        if (code == null || ui == null) {
             CardTitle("Set-up code")
             Text("Get a code to set this device up. Each code works once, for 30 minutes.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            val ui = setupCode(code, now)
             CardTitle("Set-up code" + (code.childName?.let { " for $it" } ?: ""))
             Text(ui.code, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
             Text(ui.line, color = if (ui.expired) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
             if (!ui.expired) {
+                Text(setupSteps(code))
                 if (code.platform == "windows") {
-                    Text("On the laptop, sign in to your own administrator account. Open PowerShell as Administrator in the Novrin folder and run the installer with this code.")
-                } else {
-                    Text("On the phone, open Novrin Kids and type this code under Enter setup code. To set up a new phone with the QR code, open Devices on the website.")
+                    val line = windowsInstallLine(code)
+                    Text(
+                        line, style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(8.dp),
+                    )
+                    OutlinedButton({
+                        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Novrin set-up line", line))
+                        holder.say("Copied. Paste it into PowerShell on the laptop.")
+                    }, Modifier.fillMaxWidth()) { Text("Copy") }
                 }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button({ holder.newCode() }, Modifier.weight(1f), enabled = !state.codeBusy) { Text(if (state.codeBusy) "Creating code…" else "New code") }
-            if (code != null) OutlinedButton(holder::hideCode, Modifier.weight(1f)) { Text("Done") }
+            Button({ holder.newCode() }, Modifier.weight(1f), enabled = !state.codeBusy) { Text(if (state.codeBusy) "Creating code…" else GET_NEW_CODE) }
+            if (ui?.expired == false) OutlinedButton(holder::hideCode, Modifier.weight(1f)) { Text("Hide code") }
         }
         OutlinedButton(
             { holder.ask(OwnerAction.DELETE_PENDING) }, Modifier.fillMaxWidth(), enabled = !state.ownerBusy,
             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-        ) { Text("Delete this device") }
+        ) { Text(CANCEL_DEVICE) }
     }
 }
 
