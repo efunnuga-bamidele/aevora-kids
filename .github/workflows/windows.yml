@@ -324,7 +324,7 @@ jobs:
           Remove-Item -LiteralPath $planted -Recurse -Force
           Remove-Item -LiteralPath $marker -Recurse -Force
           Remove-Item -LiteralPath $secretsFile -Force
-      - name: Self-update test releases (v9.9.9 good; v9.9.10 agent exits at once; v9.9.11 never reports 9.9.11)
+      - name: Self-update test releases (v9.9.9 good; v9.9.10 agent exits at once; v9.9.11 never reports 9.9.11; v9.9.12 also hangs on stop)
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -345,12 +345,20 @@ jobs:
           Compress-Archive -Path "$bad/*" -DestinationPath "$rel/NovrinKids-Windows-v9.9.10.zip"
           # A working 9.9.9 offered as v9.9.11: it runs, but its health report never names 9.9.11.
           Copy-Item "$rel/NovrinKids-Windows-v9.9.9.zip" "$rel/NovrinKids-Windows-v9.9.11.zip"
+          # Like v9.9.11, but built so that its service never finishes stopping (the rollback has to end its process).
+          $hang = Join-Path $rel 'v9.9.12'
+          Copy-Item -Recurse $good $hang
+          dotnet publish apps/windows/src/Novrin.Agent/Novrin.Agent.csproj -c Release -r win-x64 --self-contained true -o "$hang/agent" /p:Version=9.9.9 /p:NovrinE2EHangOnStop=true
+          if ($LASTEXITCODE -ne 0) { throw 'publish agent 9.9.12 (hangs on stop) failed' }
+          Compress-Archive -Path "$hang/*" -DestinationPath "$rel/NovrinKids-Windows-v9.9.12.zip"
           Get-ChildItem $rel -Filter *.zip | ForEach-Object { Write-Host ("{0}: {1:N1} MB" -f $_.Name, ($_.Length / 1MB)) }
-      - name: Self-update end to end (switch to v9.9.9, roll back v9.9.10 and v9.9.11; Windows PowerShell 5.1)
+      - name: Self-update end to end (switch to v9.9.9, roll back v9.9.10, v9.9.11 and v9.9.12; Windows PowerShell 5.1)
         shell: powershell
-        timeout-minutes: 20
+        timeout-minutes: 35
         run: |
           $ErrorActionPreference = 'Stop'
+          # --stage-update (no checksum) is refused unless this is set, in addition to administrator or SYSTEM.
+          $env:NOVRIN_E2E = '1'
           function Check([bool] $ok, [string] $what) { if (-not $ok) { throw "FAILED: $what" }; Write-Host "ok: $what" }
           $rel = Join-Path $env:RUNNER_TEMP 'selfupdate'
           $installDir = 'C:\Program Files\Novrin'
@@ -393,7 +401,7 @@ jobs:
             $updater = @(Get-CimInstance Win32_Process -Filter "Name='Novrin.Agent.exe'" | Where-Object { $_.CommandLine -like '*--apply-update*' })
             Write-Host "updaters running: $($updater.Count) ($($updater.CommandLine -join '; '))"
             $started = Get-Date
-            foreach ($u in $updater) { Wait-Process -Id $u.ProcessId -Timeout 300 -ErrorAction SilentlyContinue }
+            foreach ($u in $updater) { Wait-Process -Id $u.ProcessId -Timeout 480 -ErrorAction SilentlyContinue }
             $ids = @($updater | ForEach-Object { $_.ProcessId })
             Check (-not ($ids.Count -and (Get-Process -Id $ids -ErrorAction SilentlyContinue))) 'updater finished'
             Write-Host ("updater finished after {0:N0} s" -f ((Get-Date) - $started).TotalSeconds)
@@ -423,7 +431,8 @@ jobs:
 
           # 2. A version whose agent ends as soon as it starts: rolled back to v9.9.9, tag recorded as failed.
           # 3. A version that runs but never reports healthy: rolled back after the health timeout.
-          foreach ($tag in 'v9.9.10', 'v9.9.11') {
+          # 4. The same, but its service never finishes stopping: the path is restored first and its process ended.
+          foreach ($tag in 'v9.9.10', 'v9.9.11', 'v9.9.12') {
             Invoke-Stage $tag
             $now = Get-Service-Exe
             Check ($now.State -eq 'Running') "after ${tag}: service running"

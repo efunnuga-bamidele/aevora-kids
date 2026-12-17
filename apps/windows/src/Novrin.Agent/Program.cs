@@ -21,5 +21,11 @@ builder.Services.AddHostedService<SyncWorker>();
 builder.Services.AddHostedService<UpdateWorker>();
 // TODO(slice: data-limits): per-program data counting and Windows Firewall blocks (PLAN.md 7.9).
 // TODO(slice: hotspot-sync): phone hotspot sync.
-builder.Build().Run();
+var host = builder.Build();
+#if NOVRIN_E2E_HANG_ON_STOP
+// CI's self-update test build only (/p:NovrinE2EHangOnStop=true): the service's stop request never finishes, like a
+// version that hangs on stop. The callback runs inside the service's OnStop, which therefore never returns.
+host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping.Register(() => Thread.Sleep(Timeout.Infinite));
+#endif
+host.Run();
 return 0;
