@@ -33,7 +33,10 @@ class ReapplyReceiver : BroadcastReceiver() {
         val policy = PhoneSchedule.policy(context, settings)
         // Both calls are no-ops unless Device Owner.
         val applied = policy.applyProtections()
-        if (applied) policy.grantSmsPermission()
+        if (applied) {
+            policy.grantSmsPermission()
+            policy.grantNotificationPermission()
+        }
         Log.i(TAG, "$action: protections re-applied: $applied")
         // The first sync after boot fetches the rules even on mobile data (SyncEngine.rulesDue).
         if (action == Intent.ACTION_BOOT_COMPLETED) {

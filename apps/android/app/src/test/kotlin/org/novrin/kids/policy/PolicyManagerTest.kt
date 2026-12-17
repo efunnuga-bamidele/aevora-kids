@@ -55,6 +55,25 @@ class PolicyManagerTest {
     }
 
     @Test
+    fun `Device Owner grants the notification permission, so the data warnings can show, and release hands it back`() {
+        val dpm = FakeGateway(isDeviceOwner = true)
+        val policy = PolicyManager(dpm, settings)
+
+        assertTrue(policy.grantNotificationPermission())
+        assertEquals(setOf(Manifest.permission.POST_NOTIFICATIONS), dpm.granted)
+
+        policy.release()
+        assertEquals(emptySet<String>(), dpm.granted)
+    }
+
+    @Test
+    fun `without Device Owner nothing grants the notification permission`() {
+        val dpm = FakeGateway(isDeviceOwner = false)
+        assertFalse(PolicyManager(dpm, settings).grantNotificationPermission())
+        assertEquals(emptySet<String>(), dpm.granted)
+    }
+
+    @Test
     fun `a parent can relax one restriction`() {
         val dpm = FakeGateway(isDeviceOwner = true)
         val policy = PolicyManager(dpm, settings)

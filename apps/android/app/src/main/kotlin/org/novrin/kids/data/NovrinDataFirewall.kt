@@ -151,9 +151,16 @@ object DataFirewall {
         val network = networkKind(context)
         val candidates = DataCandidates.candidates(installed(context), exempt)
         val usage = if (network == NetworkKind.MOBILE) usageSnapshot(context, exempt, now) else null
-        val blocked = DataFirewallPlan(DataDecisions(settings)).blocked(network, candidates, usage, now)
+        val decisions = DataDecisions(settings)
+        val blocked = DataFirewallPlan(decisions).blocked(network, candidates, usage, now)
         FirewallDriver.drive(blocked, NovrinDataFirewall.instance, gateway, policy)
         Log.i(TAG, "network $network: ${blocked.size} of ${candidates.size} apps blocked")
+        // Usage only grows on mobile data, so the warnings are checked with the usage already read for the firewall.
+        if (usage != null) {
+            val due = decisions.warnings(usage.today.byApp, usage.weekBytes, usage.monthBytes, now)
+            // Not posted (notifications are off): not given, so it shows later the same period.
+            if (!DataWarningNotification.show(context, due)) decisions.unmarkWarnings(due, now)
+        }
     }
 
     private fun registerNetworkCallback(context: Context) {

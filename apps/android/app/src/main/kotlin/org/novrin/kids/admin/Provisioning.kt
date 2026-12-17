@@ -29,6 +29,7 @@ object Provisioning {
         val policy = PolicyManager(AndroidDevicePolicyGateway(context), settings)
         policy.applyProtections()
         policy.grantSmsPermission()
+        policy.grantNotificationPermission()
     }
 
     fun adminExtras(intent: Intent): PersistableBundle? =
